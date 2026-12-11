@@ -1,0 +1,14 @@
+{
+  "build": {
+    "content": [{ "files": ["*.md", "toc.yml", "zh-tw/*.md", "zh-tw/toc.yml"] }],
+    "resource": [{ "files": ["CNAME"] }],
+    "dest": "_site",
+    "template": ["default"],
+    "disableGitFeatures": true,
+    "globalMetadata": {
+      "_appTitle": "WPF DevTools MCP",
+      "_appName": "WPF DevTools MCP",
+      "_enableSearch": true
+    }
+  }
+}

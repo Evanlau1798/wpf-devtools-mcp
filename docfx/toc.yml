@@ -1,0 +1,6 @@
+- name: Platform status
+  href: index.md
+- name: Checking a diagnosis
+  href: diagnosis.md
+- name: 繁體中文
+  href: zh-tw/index.md

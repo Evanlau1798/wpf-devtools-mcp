@@ -1,0 +1,6 @@
+- name: 平台進度
+  href: index.md
+- name: 如何驗證診斷結果
+  href: diagnosis.md
+- name: English
+  href: ../index.md

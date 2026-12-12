@@ -232,6 +232,8 @@ Import `WpfDevTools.WinUI`. Use 1–64 unique field identifiers of up to 64 ASCI
 
 Call `Begin`, `Publish` and `Cancel` on the UI thread. Every new ticket supersedes prior work. A late completion returns false. A data context change or unload invalidates the batch and selection. Call `Invalidate()` before switching records in place on the same objects. Routine updates of one record only require a new ticket. Recreate the form and listener for replacement controls. A shared publication revision cannot establish that two fields represent the same record.
 
+The SDK watches the path that supplies each registered field's data. An inherited change can invalidate a ticket even when a parent handles the event and restores the old object immediately. Changing the local data source can also invalidate the selection even when the effective value looks identical. A stable local data context shields the field from unrelated changes above that source. After invalidation, reselect the field and check for a new publication. Disconnecting does not preserve obsolete results.
+
 A single window has one entry even when it also uses the WinApp launcher below. `winui-sdk` needs no WinApp. `winui-headless` keeps its WinApp tools and can also include the SDK. `ping` checks the SDK Dispatcher (`winui-dispatcher` alone) and the original surface when present. In a combined session it reports `dispatcherElapsedMs` and `surfaceElapsedMs` separately. A newly added provider requires a new connection. If one provider disappears, reconnect and reselect. The two providers issue separate element IDs. Switching the selected field clears prior field and visual IDs. Only WinApp selections support visual queries and text reads.
 
 ## Check visual states on a WinUI 3 root
@@ -243,7 +245,7 @@ using var roots = new WinUiVisualStates(window, ("Main", layoutGrid, choices));
 await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, validation: null, visualStates: roots);
 ```
 
-To share a listener with form validation, pass the form in the fourth argument. Use 1–64 distinct roots with fixed development identifiers following the same rules as the form. Keep your existing references alive. Call `roots.Invalidate()` before reusing the same objects for another record without a DataContext change. Stop listening before disposing the registration.
+To share a listener with form validation, pass the form in the fourth argument. Use 1–64 distinct roots with fixed development identifiers following the same rules as the form. Keep your existing references alive. Call `roots.Invalidate()` before reusing the same objects for another record without a DataContext change. Stop listening before disposing the registration. During a selection the SDK tracks inherited changes on the selected path. If it changes, request a new root selection. Changes to another root do not by themselves invalidate the selected one.
 
 1. Check for the SDK capability `visualStates` in `connect`. Call `select_winui_field(targetId, rootKey="Main")`, then `get_triggers(targetId, elementId)`. WinApp tree IDs and validation keys cannot identify a state root.
 2. In each entry of `groups`, `current` is a zero-based index in that group's `states`, or null when no state is current. A state's `triggers` array reports built-in StateTrigger flags. Any active flag can enable that state. Other trigger types and names outside the identifier rules are returned as null. Programmatic state changes may have no triggers.

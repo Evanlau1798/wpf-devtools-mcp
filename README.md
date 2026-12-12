@@ -65,6 +65,17 @@ Use `connect(framework="winui")`. Check `providers` for `customValidation`. Read
 
 To distinguish states with the same effective value, register a layout root and one group already held by your app using `WinUiVisualStates`. With the `visualStates` capability, call `select_winui_field(targetId, rootKey="Main")` and pass its `elementId` to `get_triggers`. The current state alone cannot prove which setter won.
 
+The SDK tracks inherited data changes even if a parent handles the notification. Reselect a field or state root after a data or local source change. Call `Invalidate()` if the same objects start representing a different record without an observable change.
+
+To check the SDK against the local server on Windows x64 with the Windows App SDK 1.8 runtime, run the following after the solution build. The check creates its own offscreen WinUI window and starts a dedicated STDIO server.
+
+```powershell
+dotnet restore tests/WinUI/ContextChecks --locked-mode
+dotnet build tests/WinUI/ContextChecks --no-restore
+$server = (Get-Item -LiteralPath ./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe).FullName
+dotnet run --no-build --project tests/WinUI/ContextChecks -- $server
+```
+
 ### Use WinApp for visual and text queries
 
 Build a trusted local Windows x64 unpackaged C# Debug project. Use the same server registration and PowerShell 7.4 or later. Point the launcher at the complete [official WinApp CLI 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). For a Debug-Unpackaged build, add `-Configuration Debug-Unpackaged`.

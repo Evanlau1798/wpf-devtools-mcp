@@ -20,7 +20,7 @@ public sealed class WinUiValidation : IDisposable
     private readonly DispatcherQueue queue;
     private readonly string[] keys;
     private readonly TextBox[] boxes;
-    private readonly WeakReference<object>?[] data;
+    private WinUiDataContext? context;
     private readonly CancellationTokenSource closed = new();
     private long generation, revision;
     private Ticket pending;
@@ -46,13 +46,7 @@ public sealed class WinUiValidation : IDisposable
             boxes.Distinct(ReferenceEqualityComparer.Instance).Count() != boxes.Length ||
             boxes.Any(b => b == null || !Owned(b)))
             throw new ArgumentException("Use distinct identifiers and loaded text boxes in this window.", nameof(fields));
-        data = new WeakReference<object>?[fields.Length];
         Invalidate();
-        foreach (var box in boxes)
-        {
-            box.Unloaded += Unloaded;
-            box.DataContextChanged += Changed;
-        }
     }
 
     internal CancellationToken Lifetime(Window owner)
@@ -70,8 +64,8 @@ public sealed class WinUiValidation : IDisposable
         generation++;
         revision = 0;
         Clear();
-        for (int i = 0; i < boxes.Length; i++)
-            data[i] = boxes[i].DataContext is { } value ? new(value) : null;
+        context?.Dispose();
+        context = null;
     }
 
     /// <summary>Start a new validation work item, superseding all prior results and tickets.</summary>
@@ -87,7 +81,7 @@ public sealed class WinUiValidation : IDisposable
     public bool Cancel(Ticket work)
     {
         CheckAccess();
-        if (pending == default || pending != work) return false;
+        if (pending == default || pending != work || !Current()) return false;
         Clear();
         return true;
     }
@@ -196,14 +190,17 @@ public sealed class WinUiValidation : IDisposable
 
     private bool Current()
     {
-        for (int i = 0; i < boxes.Length; i++)
+        if (boxes.Any(box => !Owned(box)))
         {
-            if (!Owned(boxes[i])) return false;
-            object? value = boxes[i].DataContext;
-            if (data[i] == null ? value != null : !data[i]!.TryGetTarget(out var previous) ||
-                !ReferenceEquals(previous, value)) return false;
+            if (context != null) Invalidate();
+            return false;
         }
-        return true;
+        // No ticket, result or selection survives Invalidate. Rebuild on the next
+        // access so a reattached field starts with its new parent chain.
+        context ??= new WinUiDataContext(window.Content, boxes, Invalidate);
+        if (context.Current()) return true;
+        Invalidate();
+        return false;
     }
 
     private void CheckAccess()
@@ -211,18 +208,6 @@ public sealed class WinUiValidation : IDisposable
         if (!queue.HasThreadAccess) throw new InvalidOperationException("Use the window's UI thread.");
         ObjectDisposedException.ThrowIf(disposed, this);
     }
-
-    private void Changed(FrameworkElement sender, DataContextChangedEventArgs args)
-    {
-        // WinApp can raise this event again for the same inherited object while inspecting an ancestor.
-        // Check the event value too, so a transient change followed by a return still invalidates the batch.
-        int index = Array.FindIndex(boxes, box => ReferenceEquals(box, sender));
-        if (index >= 0 && ReferenceEquals(sender.DataContext, args.NewValue) &&
-            (data[index] == null ? args.NewValue == null :
-                data[index]!.TryGetTarget(out var previous) && ReferenceEquals(previous, args.NewValue))) return;
-        Invalidate();
-    }
-    private void Unloaded(object sender, RoutedEventArgs args) => Invalidate();
 
     private void Clear()
     {
@@ -238,13 +223,9 @@ public sealed class WinUiValidation : IDisposable
         disposed = true;
         closed.Cancel();
         closed.Dispose();
-        foreach (var box in boxes)
-        {
-            box.Unloaded -= Unloaded;
-            box.DataContextChanged -= Changed;
-        }
+        context?.Dispose();
+        context = null;
         Clear();
-        Array.Clear(data);
         Array.Clear(boxes);
     }
 }

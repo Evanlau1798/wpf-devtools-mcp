@@ -23,16 +23,6 @@ public sealed class WinUiVisualStates : IDisposable
         internal readonly WeakReference<FrameworkElement> Root = new(root);
         internal readonly WeakReference<VisualStateGroup> Witness = new(group);
         internal long Generation;
-        private WeakReference<object>? data;
-
-        internal void Changed(FrameworkElement element)
-        {
-            Generation++;
-            data = element.DataContext is { } value ? new(value) : null;
-        }
-
-        internal bool SameData(FrameworkElement element) => data == null ? element.DataContext == null :
-            data.TryGetTarget(out var previous) && ReferenceEquals(previous, element.DataContext);
     }
 
     // Projected group wrappers can disappear even while their native groups are still live.
@@ -45,6 +35,7 @@ public sealed class WinUiVisualStates : IDisposable
         internal readonly VisualStateGroup[] Groups = groups;
         internal readonly long Started = Environment.TickCount64;
         internal Timer? Timer;
+        internal WinUiDataContext? Context;
     }
 
     private const int Duration = 120_000;
@@ -72,13 +63,7 @@ public sealed class WinUiVisualStates : IDisposable
                 group == null || !group.DispatcherQueue.HasThreadAccess || !Owned(element) ||
                 VisualStateManager.GetVisualStateGroups(element).IndexOf(group) < 0)
                 throw new ArgumentException("Use distinct loaded roots with existing groups in this window.", nameof(roots));
-            var entry = entries[i] = new(key, element, group);
-            entry.Changed(element);
-        }
-        foreach (var (_, element, _) in roots)
-        {
-            element.DataContextChanged += Changed;
-            element.Unloaded += Unloaded;
+            entries[i] = new(key, element, group);
         }
     }
 
@@ -95,8 +80,6 @@ public sealed class WinUiVisualStates : IDisposable
     {
         CheckAccess();
         Release();
-        foreach (var entry in entries)
-            if (entry.Root.TryGetTarget(out var root)) entry.Changed(root);
     }
 
     private bool Owned(FrameworkElement element)
@@ -116,7 +99,7 @@ public sealed class WinUiVisualStates : IDisposable
     private IList<VisualStateGroup>? VerifiedGroups(Entry entry)
     {
         if (!entry.Root.TryGetTarget(out var element) || !entry.Witness.TryGetTarget(out var group) ||
-            !Owned(element) || !entry.SameData(element)) return null;
+            !Owned(element)) return null;
         var live = VisualStateManager.GetVisualStateGroups(element);
         // On WinUI 1.8 an index read can instantiate deferred template content. Verify membership first.
         return live.IndexOf(group) < 0 ? null : live;
@@ -130,8 +113,13 @@ public sealed class WinUiVisualStates : IDisposable
 
     private void Drop(Selection active)
     {
-        if (ReferenceEquals(Interlocked.CompareExchange(ref selected, null, active), active))
-            active.Timer?.Dispose();
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref selected, null, active), active)) return;
+        active.Timer?.Dispose();
+        // Disconnection or the expiry timer may run on a worker thread.
+        // An old callback must never tear down a newer selection.
+        if (active.Context is not { } context) return;
+        if (queue.HasThreadAccess) context.Dispose();
+        else queue.TryEnqueue(context.Dispose);
     }
 
     internal WinUiMessage Inspect(WinUiMessage request)
@@ -150,9 +138,11 @@ public sealed class WinUiVisualStates : IDisposable
             var entry = entries.FirstOrDefault(e => e.Key == request.RootKey);
             if (entry == null) return reply with { Error = "FieldNotFound" };
             var live = VerifiedGroups(entry);
-            if (live == null) return stale;
+            if (live == null || !entry.Root.TryGetTarget(out var root)) return stale;
             var groups = live.Count > PublishedStates.MaxGroups ? [] : live.ToArray();
+            entry.Generation++;
             var next = new Selection(entry, request.Session, groups);
+            next.Context = new WinUiDataContext(window.Content, [root], () => Drop(next));
             next.Timer = new Timer(_ => Drop(next), null, Duration, Timeout.Infinite);
             Volatile.Write(ref selected, next);
             return reply with { Generation = next.Generation };
@@ -175,7 +165,7 @@ public sealed class WinUiVisualStates : IDisposable
     private bool Current(Selection active)
     {
         if (active.Entry.Generation != active.Generation || Environment.TickCount64 - active.Started >= Duration ||
-            !ReferenceEquals(active, Volatile.Read(ref selected))) return false;
+            !ReferenceEquals(active, Volatile.Read(ref selected)) || active.Context?.Current() != true) return false;
         var live = VerifiedGroups(active.Entry);
         if (live == null) return false;
         if (active.Groups.Length == 0) return live.Count > PublishedStates.MaxGroups;
@@ -224,23 +214,6 @@ public sealed class WinUiVisualStates : IDisposable
         static string? Identifier(string? value) => WinUiMessage.ValidKey(value) ? value : null;
     }
 
-    private void Unloaded(object sender, RoutedEventArgs args) => Change((FrameworkElement)sender, null, true);
-
-    private void Changed(FrameworkElement sender, DataContextChangedEventArgs args) =>
-        Change(sender, args.NewValue, false);
-
-    private void Change(FrameworkElement sender, object? value, bool unloaded)
-    {
-        foreach (var entry in entries)
-        {
-            if (!entry.Root.TryGetTarget(out var root) || !ReferenceEquals(root, sender)) continue;
-            if (!unloaded && ReferenceEquals(root.DataContext, value) && entry.SameData(root)) return;
-            if (Volatile.Read(ref selected) is { } active && active.Entry == entry) Drop(active);
-            entry.Changed(root);
-            return;
-        }
-    }
-
     private void CheckAccess()
     {
         if (!queue.HasThreadAccess) throw new InvalidOperationException("Use the window's UI thread.");
@@ -255,11 +228,5 @@ public sealed class WinUiVisualStates : IDisposable
         Release();
         stopped.Cancel();
         stopped.Dispose();
-        foreach (var entry in entries)
-        {
-            if (!entry.Root.TryGetTarget(out var root)) continue;
-            root.DataContextChanged -= Changed;
-            root.Unloaded -= Unloaded;
-        }
     }
 }

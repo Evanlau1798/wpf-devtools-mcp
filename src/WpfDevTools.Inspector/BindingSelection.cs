@@ -16,6 +16,8 @@ internal sealed class BindingSelection
 {
     private readonly WeakReference<BindingExpression> expression;
     private readonly WeakReference<object>? source;
+    private readonly BindingStatus initialStatus;
+    internal bool MetadataOnly { get; }
 
     private readonly TimeProvider clock;
     private long? offeredAt;
@@ -25,15 +27,20 @@ internal sealed class BindingSelection
     {
         this.clock = clock ?? TimeProvider.System;
         expression = new(binding);
-        if (binding.ResolvedSource is { } row)
-            source = new(row);
+        initialStatus = binding.Status;
+        var row = binding.ResolvedSource;
+        if (row != null) source = new(row);
+        // Different rows can share the same unresolved source on a broken path.
+        MetadataOnly = initialStatus != BindingStatus.Active || row == null ||
+            ReferenceEquals(row, DependencyProperty.UnsetValue);
     }
 
     internal bool IsCurrent(FrameworkElement field)
     {
         var property = field is ButtonBase ? ButtonBase.CommandProperty : TextBlock.TextProperty;
         if (!expression.TryGetTarget(out var binding) ||
-            !ReferenceEquals(binding, BindingOperations.GetBindingExpression(field, property)))
+            !ReferenceEquals(binding, BindingOperations.GetBindingExpression(field, property)) ||
+            field is TextBlock && binding.Status != initialStatus)
             return false;
         return source == null ? binding.ResolvedSource == null :
             source.TryGetTarget(out var row) && ReferenceEquals(row, binding.ResolvedSource);
@@ -55,8 +62,8 @@ internal sealed class BindingSelection
         string? path = binding.ParentBinding.Path?.Path;
         if (!SimplePath(path))
             return new(status.ToString(), null, null, "UnsupportedPath");
-        if (status != BindingStatus.Active)
-            return new(status.ToString(), path, null, "Inactive");
+        if (MetadataOnly)
+            return new(status.ToString(), path, null, "UnresolvedSource");
         if (!HasLayout(window, field))
             return new(status.ToString(), path, null, "LayoutUnavailable");
 

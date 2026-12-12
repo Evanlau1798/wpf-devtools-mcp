@@ -29,6 +29,8 @@ For WPF, call `get_ui_summary(targetId, kind="boundText")`, then `get_binding(ta
 
 `bindingStatus` and `bindingPath` describe the current simple binding. Compare a `PathError` with the source declaration. A null intermediate object can give the same symptom. The inspector does not walk the source or run the getter again. `visibleText` is a target value after layout checks, not pixel verification. Clipped, trimmed, inactive or unsupported fields can have a null result. Check `textState` before interpreting a blank.
 
+`textState="UnresolvedSource"` means the inspector could not verify the source row. The result describes the binding on the control once, without returning its text or enabling a getter. Rows can change before the first read and still have the same broken path. Request a fresh summary before another check. Verify the data row separately.
+
 An `Active` binding can still show stale text. Repeat the read after each independently driven action and check the displayed value against the expected state. A single observation cannot prove a change notification occurred.
 
 ### Optional source comparison

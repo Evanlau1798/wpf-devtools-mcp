@@ -131,6 +131,7 @@ public sealed class WindowInspection(Window window)
             if (selections.TryGetValue(elementId, out var selected) &&
                 selected.Binding is { } text && Resolve(selected) is TextBlock field)
             {
+                if (text.MetadataOnly) selections.Remove(elementId);
                 var result = text.Read(window, field);
                 cancellation.ThrowIfCancellationRequested();
                 if (result != null && ReferenceEquals(field, Resolve(selected)) && text.IsCurrent(field))

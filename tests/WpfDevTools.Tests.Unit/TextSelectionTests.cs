@@ -58,6 +58,67 @@ public sealed class TextSelectionTests
         Assert.Equal(reason == "long" ? "Unavailable" : "LayoutUnavailable", result.TextState);
     }
 
+    [StaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnresolvedBindingOffersOnlyOneDescriptionEvenWhenTheSameViewModelSwitchesRows(bool beforeFirstRead)
+    {
+        using var screen = new Screen();
+        var first = new Item("125");
+        var second = new Item("219");
+        screen.Row.Order = first;
+        screen.Field.SetBinding(TextBlock.TextProperty, new Binding("Order.Ttoal") { FallbackValue = "Private" });
+        screen.Flush();
+        var binding = screen.Field.GetBindingExpression(TextBlock.TextProperty)!;
+        Assert.Equal(BindingStatus.PathError, binding.Status);
+        var unresolved = binding.ResolvedSource;
+        Assert.NotSame(first, unresolved);
+        string id = screen.Select();
+        if (beforeFirstRead) ChangeRow();
+
+        var reads = screen.Row.Reads;
+        var info = screen.Session.InspectText(id);
+        Assert.NotNull(info);
+        Assert.Equal("PathError", info.BindingStatus);
+        Assert.Equal("Order.Ttoal", info.BindingPath);
+        Assert.Null(info.VisibleText);
+        Assert.False(info.SourceReadAvailable);
+        Assert.False(info.SourceEvaluated);
+        Assert.Equal(reads, screen.Row.Reads);
+        if (!beforeFirstRead) ChangeRow();
+
+        Assert.Null(screen.Session.InspectText(id));
+        Assert.Equal("UnresolvedSource", info.TextState);
+        Assert.Equal("PathError", screen.Session.InspectText(screen.Select())!.BindingStatus);
+
+        void ChangeRow()
+        {
+            screen.Row.Order = second;
+            screen.Flush();
+            Assert.Same(binding, screen.Field.GetBindingExpression(TextBlock.TextProperty));
+            Assert.NotSame(second, binding.ResolvedSource);
+            Assert.Same(unresolved, binding.ResolvedSource);
+            Assert.Equal("Private", screen.Field.Text);
+        }
+    }
+
+    [StaFact]
+    public void UnresolvedBindingCannotBecomeAValueReadWhenTheSourceAppears()
+    {
+        using var screen = new Screen();
+        screen.Row.Order = null;
+        screen.Flush();
+        var info = screen.Session.InspectText(screen.Select());
+        Assert.NotNull(info);
+        Assert.Null(info.VisibleText);
+        Assert.Equal("UnresolvedSource", info.TextState);
+        var id = screen.Select();
+        screen.Row.Order = new Item("219");
+        screen.Flush();
+        Assert.Null(screen.Session.InspectText(id));
+        Assert.Equal("219", screen.Session.InspectText(screen.Select())!.VisibleText);
+    }
+
     [StaFact]
     public void ReplacingFinalSourceOnTheSameViewModelInvalidatesTheSelection()
     {
@@ -159,9 +220,10 @@ public sealed class TextSelectionTests
     private sealed class Model : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
+        public int Reads { get; private set; }
         public Item? Order
         {
-            get;
+            get { Reads++; return field; }
             set
             {
                 field = value;

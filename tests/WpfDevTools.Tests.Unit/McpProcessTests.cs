@@ -142,6 +142,16 @@ public sealed partial class McpProcessTests
             Assert.Equal(expectedText, result.GetProperty("visibleText").GetString());
             Assert.Equal(reads, order.Reads);
             Assert.False(result.GetProperty("sourceEvaluated").GetBoolean());
+            if (expectedStatus == "PathError")
+            {
+                Assert.Equal("UnresolvedSource", result.GetProperty("textState").GetString());
+                Assert.False(result.GetProperty("sourceReadAvailable").GetBoolean());
+                var replay = await client.Tool("get_binding", new { targetId, elementId }, success: false);
+                Assert.Equal("StaleElement", replay.GetProperty("code").GetString());
+                var denied = await client.Tool("read_binding_number", new { targetId, elementId }, success: false);
+                Assert.Equal("StaleElement", denied.GetProperty("code").GetString());
+                Assert.Equal(reads, order.Reads);
+            }
             text.DataContext = new { Order = new Order() };
             var stale = await client.Tool("get_binding", new { targetId, elementId }, success: false);
             Assert.Equal("StaleElement", stale.GetProperty("code").GetString());

@@ -1,6 +1,7 @@
 using System.IO;
 using ModelContextProtocol.Protocol;
 using WpfDevTools.Inspector;
+using WpfDevTools.Mcp.Server.WinUI;
 
 namespace WpfDevTools.Mcp.Server;
 
@@ -11,6 +12,46 @@ internal sealed partial class PreviewSession
 
     public Task<CallToolResult> ClippingInfo(string targetId, string elementId, CancellationToken cancellationToken) =>
         Property(targetId, "clipping", elementId, new(null), cancellationToken);
+
+    private async Task<CallToolResult> SdkGeometry(string targetId, string? elementId, string method,
+        CancellationToken token)
+    {
+        if (winSdk?.LayoutGeometry != true)
+            return Failure("Unsupported", "Use a WinUI SDK with layout geometry support.");
+        if (sdkElement is not { } selected || selected.Id != elementId)
+            return WinUiError("StaleElement");
+
+        var result = await winSdk.Geometry(selected.Generation, token);
+        if (result.Error == "StaleElement")
+        {
+            sdkElement = null;
+            return WinUiError(result.Error);
+        }
+        if (result.Error == "GeometryUnavailable")
+            return Failure(result.Error, "Choose a loaded element with a bounded two-dimensional XAML path.");
+
+        var g = result.Geometry!;
+        if (method == "layout")
+            return Result(new
+            {
+                success = true, targetId, elementId, framework = "winui", source = "sdk", unit = "dip",
+                space = "xamlRoot", g.Actual, g.Desired, g.Render, g.RootSize, rasterizationScale = g.Scale,
+                rootOrigin = g.Corners[0], g.ParentOrigin, g.Corners,
+                rootBounds = WinUiIntersection.Bounds(g.Corners), layoutValidity = "Unknown"
+            });
+        var intersection = WinUiIntersection.Calculate(g);
+        return Result(new
+        {
+            success = true, targetId, elementId, framework = "winui", source = "sdk", unit = "dip",
+            space = "xamlRoot", g.RootSize, rasterizationScale = g.Scale, coverage = "xamlClipAndRoot",
+            clips = g.Clips.Select(c => new
+            {
+                c.Distance, c.Kind, shape = "RectangleGeometry", c.Corners, bounds = WinUiIntersection.Bounds(c.Corners)
+            }),
+            intersectionBounds = intersection.Bounds, intersection.Area, empty = intersection.Area == 0,
+            approximate = true, layoutValidity = "Unknown", occlusion = "Unknown"
+        });
+    }
 
     private static CallToolResult LayoutReport(string targetId, string? elementId, string method, PropertyResult result)
     {

@@ -33,16 +33,27 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         return (await Call("select_winui_field", args)).GetProperty("elementId").GetString()!;
     }
 
-    internal Task<JsonElement> Read(string name, string? elementId = null, bool stale = false) =>
-        Call(name, elementId == null ? new { targetId } : new { targetId, elementId }, stale);
+    internal async Task Highlight(string elementId, int duration, string expected)
+    {
+        var result = await Call("highlight_element", new { targetId, elementId, duration });
+        if (result.GetProperty("status").GetString() != expected)
+            throw new InvalidOperationException($"Expected {expected}.");
+    }
 
-    private async Task<JsonElement> Call(string name, object arguments, bool stale = false)
+    internal Task<JsonElement> Read(string name, string? elementId = null, bool stale = false) =>
+        Call(name, elementId == null ? new { targetId } : new { targetId, elementId }, stale ? "StaleElement" : null);
+
+    internal async Task RequireSkipped(string sdkName) =>
+        await Call("select_winui_field", new { targetId, sdkName }, "FieldNotFound");
+
+    private async Task<JsonElement> Call(string name, object arguments, string? expectedError = null)
     {
         var result = await Request("tools/call", new { name, arguments });
         var data = result.GetProperty("structuredContent");
-        if (result.GetProperty("isError").GetBoolean() != stale || data.GetProperty("success").GetBoolean() == stale ||
-            stale && data.GetProperty("code").GetString() != "StaleElement")
-            throw new InvalidOperationException($"Unexpected {name} result. Expected stale = {stale}.");
+        bool failed = expectedError != null;
+        if (result.GetProperty("isError").GetBoolean() != failed || data.GetProperty("success").GetBoolean() == failed ||
+            failed && data.GetProperty("code").GetString() != expectedError)
+            throw new InvalidOperationException($"Unexpected {name} result. Expected {expectedError ?? "success"}.");
         return data;
     }
 

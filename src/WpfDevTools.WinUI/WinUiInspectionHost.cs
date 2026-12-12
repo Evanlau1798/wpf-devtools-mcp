@@ -31,18 +31,27 @@ public static class WinUiInspectionHost
         if (!endpoint.Window.IsCurrent()) throw new InvalidOperationException("The window has closed.");
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop, validation?.Lifetime(window) ?? default,
             visualStates?.Lifetime(window) ?? default);
+        var elements = new WinUiElements(root, Current);
+        using var cancel = lifetime.Token.Register(() => elements.Release());
+        window.VisibilityChanged += VisibilityChanged;
         window.Closed += Closed;
         root.Unloaded += Unloaded;
         try
         {
-            await Listen(endpoint, Path.GetFullPath(serverExecutable), queue, Current, validation, visualStates, lifetime.Token);
+            await Listen(endpoint, Path.GetFullPath(serverExecutable), queue, Current, validation, visualStates, elements, lifetime.Token);
         }
         finally
         {
+            elements.Release();
+            window.VisibilityChanged -= VisibilityChanged;
             root.Unloaded -= Unloaded;
             window.Closed -= Closed;
         }
 
+        void VisibilityChanged(object sender, WindowVisibilityChangedEventArgs args)
+        {
+            if (!args.Visible) elements.Release();
+        }
         void Closed(object sender, WindowEventArgs args) => lifetime.Cancel();
         void Unloaded(object sender, RoutedEventArgs args) => lifetime.Cancel();
         bool Current() => window.Visible && root.IsLoaded && ReferenceEquals(window.Content, root) &&
@@ -51,7 +60,8 @@ public static class WinUiInspectionHost
     }
 
     private static async Task Listen(WinUiSdkEndpoint endpoint, string serverExecutable, DispatcherQueue queue,
-        Func<bool> current, WinUiValidation? validation, WinUiVisualStates? visualStates, CancellationToken stop)
+        Func<bool> current, WinUiValidation? validation, WinUiVisualStates? visualStates,
+        WinUiElements elements, CancellationToken stop)
     {
         using var pipe = new NamedPipeServerStream(endpoint.PipeName, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly |
@@ -64,7 +74,7 @@ public static class WinUiInspectionHost
                 if (WindowEndpoint.GetNamedPipeClientProcessId(pipe.SafePipeHandle, out int pid) &&
                     PeerProcess.FromId(pid) is { } requester &&
                     StringComparer.OrdinalIgnoreCase.Equals(requester.Executable, serverExecutable))
-                    await Serve(pipe, endpoint, requester, queue, current, validation, visualStates, stop).ConfigureAwait(false);
+                    await Serve(pipe, endpoint, requester, queue, current, validation, visualStates, elements, stop).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception e) when (e is IOException or JsonException or InvalidDataException or OperationCanceledException)
@@ -76,7 +86,8 @@ public static class WinUiInspectionHost
     }
 
     private static async Task Serve(NamedPipeServerStream pipe, WinUiSdkEndpoint endpoint, PeerProcess requester,
-        DispatcherQueue queue, Func<bool> current, WinUiValidation? validation, WinUiVisualStates? visualStates, CancellationToken stop)
+        DispatcherQueue queue, Func<bool> current, WinUiValidation? validation, WinUiVisualStates? visualStates,
+        WinUiElements elements, CancellationToken stop)
     {
         Guid session = Guid.Empty;
         try
@@ -89,21 +100,26 @@ public static class WinUiInspectionHost
                 bound.CancelAfter(TimeSpan.FromSeconds(4));
                 if (request.Version != WinUiMessage.Current || request.Id != id || request.Registration != endpoint.Registration ||
                     request.Session != session || (id == 1) != (request.Method == "connect") ||
-                    !request.ValidRequest(validation != null, visualStates != null) || !ValidPeer()) return;
+                    !request.ValidRequest(validation != null, visualStates != null, elementsAvailable: true, geometryAvailable: true) || !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
-                var reply = await Dispatch(queue, current, validation, visualStates, request with { Session = session }, bound.Token)
+                var reply = await Dispatch(queue, current, validation, visualStates, elements, request with { Session = session }, bound.Token)
                     .ConfigureAwait(false);
                 if (reply == null || !reply.ValidResponse(request) || !ValidPeer()) return;
                 await reply.Write(pipe, bound.Token).ConfigureAwait(false);
             }
         }
-        finally { visualStates?.Release(session); }
+        finally
+        {
+            elements.Release(session);
+            visualStates?.Release(session);
+        }
 
         bool ValidPeer() => endpoint.Window.IsCurrent() && PeerProcess.FromId(requester.Id) == requester;
     }
 
     private static async Task<WinUiMessage?> Dispatch(DispatcherQueue queue, Func<bool> current,
-        WinUiValidation? validation, WinUiVisualStates? visualStates, WinUiMessage request, CancellationToken token)
+        WinUiValidation? validation, WinUiVisualStates? visualStates, WinUiElements elements,
+        WinUiMessage request, CancellationToken token)
     {
         var completion = new TaskCompletionSource<WinUiMessage?>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!queue.TryEnqueue(() =>
@@ -112,10 +128,13 @@ public static class WinUiInspectionHost
             try
             {
                 if (!current()) { completion.TrySetResult(null); return; }
+                if (request.Method is "selectRoot" or "selectField") elements.Release();
+                if (request.Method == "selectElement") visualStates?.Release();
                 var reply = request.Method switch
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
-                        VisualStates = visualStates == null ? null : true },
+                        VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true },
+                    "selectElement" or "highlight" or "clearElement" or "geometry" => elements.Inspect(request),
                     "selectRoot" or "states" or "clearRoot" => visualStates!.Inspect(request),
                     "ping" => request,
                     _ => validation!.Inspect(request)

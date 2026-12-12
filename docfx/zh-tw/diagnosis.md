@@ -103,17 +103,27 @@
 - `CaptureUnavailable` 表示無法確認完整範圍。請選擇已排版且完整位於祖先裁切範圍內的可見子元素。已測範圍包含一般按鈕、文字、凍結的純色和漸層筆刷，以及記憶體中的凍結 CachedBitmap。密碼框、文字輸入框、外部視覺筆刷、未確認的繪圖資源、動畫和遮罩等情況會停止擷取。
 - `CaptureLimit` 表示單邊超過 4,096 像素、總數超過 2,097,152 像素或 PNG 超過 1 MiB。可改選較小的元素。失敗時不回傳部分影像。
 
-## 在 WPF 視窗中標示所選元素
+## 標示所選元素
 
-確認 `connect` 回覆包含 `highlightElement`。將最新的視覺樹或摘要代號傳給 `highlight_element(targetId, elementId)`，可在目前視窗中加入黑白雙線框。這項操作會暫時改變畫面。線框不接收鍵盤焦點或滑鼠輸入。WinUI 3 目前回覆 `Unsupported`。
+確認 `connect` 回覆包含 `highlightElement`。呼叫 `highlight_element(targetId, elementId)` 可在目前視窗中暫時加入黑白雙線框。線框不接收鍵盤焦點或指標輸入。WPF 使用最新的視覺樹或摘要代號。WinUI 3 使用下方 SDK 選取流程取得的代號。
 
-- `duration` 使用整數毫秒，預設 2,000，可指定 1 至 30,000。期限到達後由應用的 UI 執行緒移除。若執行緒忙碌，移除可能延後。`Added` 表示已加入裝飾層。遮擋、裁切或太短的時間仍可能讓你看不到標示。
+- `duration` 使用整數毫秒，預設 2,000，可指定 1 至 30,000。期限到達後由應用的 UI 執行緒移除。若執行緒忙碌，移除可能延後。`Added` 表示已加入標示。遮擋、裁切或太短的時間仍可能讓你看不到標示。
 - 要提前清除，使用相同代號呼叫 `highlight_element(targetId, elementId, duration=0)`。`Cleared` 表示已移除，`Inactive` 表示此代號沒有作用中的標示。這不會移除其他元素的標示。
-- 每個連線一次只標示一個元素。改標其他元素、重新取得視覺樹或摘要、元素隱藏、卸載、資料切換或斷線會移除原有標示。若讀到 `StaleElement`，請重新定位預期的資料列。`HighlightUnavailable` 表示目前無法核實可見性、排版、路徑或裝飾層。
+- 每個連線一次只標示一個元素。WPF 中，改標其他元素、重新取得視覺樹或摘要、元素隱藏、卸載、資料切換或斷線會移除原有標示。若讀到 `StaleElement`，請重新定位預期的資料列。`HighlightUnavailable` 表示目前無法核實可見性、排版、路徑或裝飾層。
+
+### 用 WinUI 3 開發用 SDK 標示元素
+
+1. 視窗載入後呼叫 `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken)`。無須提供表單或逐一登錄元素。請搭配同一版 Server 與 SDK，舊 Server 可能拒絕新版 SDK 的握手。
+2. 用 `connect(framework="winui")` 連入目標視窗。確認 SDK 來源有 `namedElements` 和 `highlightElement`。只連入 WinApp 或舊 SDK 未宣告能力時會回覆 `Unsupported`。
+3. 呼叫 `select_winui_field(targetId, sdkName="SaveButton")`。僅傳入專案中的確切名稱作為選取條件。將回傳的 `elementId` 交給 `highlight_element`。WinApp 樹代號、驗證欄位與狀態根的代號不能用來標示。
+
+SDK 搜尋視窗內已載入的內容，保留延遲載入，略過 TextBox、PasswordBox、RichEditBox、NumberBox、AutoSuggestBox、ItemsControl 和 ItemsRepeater 分支。在這個範圍內名稱須唯一，最多 128 個字母、數字或底線，開頭限字母或底線。同名會回覆 `AmbiguousElement`。搜尋上限為 12,000 個節點，選取路徑最多檢查 128 層。
+
+選擇可見、至少 8 × 8 DIP 的元素。應用已占用合成子視覺位置時會回覆 `HighlightUnavailable`。若應用在標示期間換上自己的視覺，清除時會保留它。應用自行擷取的影像可能包含線框。重選、隱藏、卸載、資料切換、斷線或停止監聽時會清除標示。選取兩分鐘後失效，再次標示不會延長期限。換資料或收到 `StaleElement` 後請重新選取。
 
 ## 控制項有尺寸，為什麼看不見
 
-從 `get_visual_tree` 選取元素，使用同一組 `targetId` 和 `elementId` 呼叫 `get_layout_info`。先核對 `layoutInfo` 能力。尺寸以 DIP 表示。`desired` 是排版要求，可能包含邊距。`actual` 與 `render` 是框架回報的尺寸。查詢不會強制排版。
+從 `get_visual_tree` 或 WinUI SDK 的具名元素取得代號後，使用同一組 `targetId` 和 `elementId` 呼叫 `get_layout_info`。先核對 `layoutInfo` 能力。尺寸以 DIP 表示。`desired` 是排版要求，可能包含邊距。`actual` 與 `render` 是框架回報的尺寸。查詢不會強制排版。
 
 ### WPF
 
@@ -124,6 +134,12 @@
 查詢上限為 128 層、32 個裁切區，每個展平後的路徑最多 128 個圖形與 2,048 個線段端點。支援矩形、橢圓、PathGeometry 和 StreamGeometry。特效或不支援的路徑會回報 `LayoutUnavailable`，超限回報 `LayoutLimit`。遇到 `LayoutCollapsed` 先查收合位置。`LayoutPending` 代表仍待排版。
 
 ### WinUI 3
+
+使用 WinUI SDK 時，先查 `providers` 中 SDK 這一筆是否包含 `layoutInfo` 和 `clippingInfo`。用 `select_winui_field(targetId, sdkName="SaveButton")` 取得兩個工具共用的代號。每次查詢各自讀取當下狀態，請確認回覆的 `source` 是 `sdk`。
+
+- `get_layout_info` 提供框架回報的尺寸，`corners` 是呈現框變換後的四角，座標使用 XamlRoot DIP。第一個角為 `rootOrigin`，旋轉後可能與 `rootBounds` 左上角不同。視窗內容根在選取路徑內沒有 `parentOrigin`。用 `rasterizationScale` 換算像素。排版有效性仍為未知。
+- `get_clipping_info` 計算變換後的呈現框與根範圍、視覺祖先路徑上各層 XAML `Clip` 矩形的交集。距離 0 代表元素本身，每增加 1 代表往視覺父層移動一層。捲動區可檢查 `ScrollContentPresenter`。工具使用旋轉後的四角求交集，再取最終外接框。面積以平方 DIP 表示。
+- `empty=true` 表示幾何交集面積為零。交集也可能全被其他控制項蓋住，所以遮擋狀態仍為未知。計算範圍不含遮罩、隱含繪圖限制和僅存在於合成層的裁切。路徑含 3D 變換、超過 32 個裁切區或座標超出支援範圍時，可能回覆 `GeometryUnavailable`。請選擇已載入、可見且路徑為平面變換的元素。
 
 使用 WinApp 的視覺樹代號或已選取的靜態 TextBlock。`rootOrigin` 和 `parentOrigin` 分別是相對根與父層的原點。缺少欄位時傳回空值。框架可能保留收合前的尺寸，`layoutValidity` 為 `Unknown`。這些欄位不足以重建旋轉或縮放後的外框，也無法驗證裁切。只登錄 SDK 視覺狀態根無法提供這些讀值。
 
@@ -225,7 +241,7 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
 
 匯入 `WpfDevTools.WinUI`。每份表單可登錄 1 至 64 個不同欄位。鍵以英文字母開頭，只能用 ASCII 字母、數字和底線，上限 64 字元。不要使用輸入值或業務列代號。錯誤編號為同批內唯一的正整數。`Field` 指一欄，`Shared` 指多欄，`Form` 與 `Unassigned` 不帶欄位。規則有 `Required`、`Range`、`Cross` 和 `Other`。SDK 不傳送訊息、輸入值或資料物件。
 
-1. 正常啟動程式，呼叫 `get_processes(framework="winui")` 和 `connect(framework="winui", processId=..., windowHandle=...)`。確認 `providers` 有 SDK 協定 1 與 `customValidation`。未提供表單時，SDK 只提供 Dispatcher 回應檢查。
+1. 正常啟動程式，呼叫 `get_processes(framework="winui")` 和 `connect(framework="winui", processId=..., windowHandle=...)`。確認 `providers` 有 SDK 協定 1 與 `customValidation`。未提供表單時，仍可檢查 Dispatcher 回應和標示具名元素。
 2. 用 `get_validation_errors(targetId)` 查登錄的整份表單。每筆錯誤的 `fields` 是 `registered` 由零開始的索引。`unregistered` 和 `protectedBranches` 分列已建立但未登錄的文字框及略過的密碼分支。SDK 不會重新執行驗證或讀取原生驗證訊息。
 3. 查單欄時，用 `select_winui_field(targetId, validationKey="Amount")` 取得 `elementId`，再傳給 `get_validation_errors`。只列影響該欄的錯誤，共同錯誤保留類別且只列索引零。過期代號不會自動改查整窗。
 4. 空清單要配合 `state` 判讀。`Published` 表示最近一批已完成，`Pending` 表示應用程式已開始新工作，`Unobserved` 表示目前沒有可用結果。超過 64 筆錯誤或全窗掃描超過 12,000 個節點會回 `ValidationLimit`，不提供局部結果。

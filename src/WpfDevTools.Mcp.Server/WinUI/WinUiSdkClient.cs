@@ -11,6 +11,8 @@ internal sealed class WinUiSdkClient : IDisposable
     private Guid session;
     internal bool CustomValidation { get; private set; }
     internal bool VisualStates { get; private set; }
+    internal bool NamedElements { get; private set; }
+    internal bool LayoutGeometry { get; private set; }
     private long sequence;
     internal WindowEndpoint Window => endpoint.Window;
 
@@ -27,6 +29,8 @@ internal sealed class WinUiSdkClient : IDisposable
             client.session = hello.Session;
             client.CustomValidation = hello.CustomValidation == true;
             client.VisualStates = hello.VisualStates == true;
+            client.NamedElements = hello.NamedElements == true;
+            client.LayoutGeometry = hello.LayoutGeometry == true;
             return client;
         }
         catch
@@ -51,13 +55,24 @@ internal sealed class WinUiSdkClient : IDisposable
 
     internal Task<WinUiMessage> ClearRoot(CancellationToken token) => Exchange("clearRoot", token);
 
+    internal Task<WinUiMessage> SelectElement(string name, CancellationToken token) =>
+        Exchange("selectElement", token, sdkName: name);
+
+    internal Task<WinUiMessage> ClearElement(CancellationToken token) => Exchange("clearElement", token);
+
+    internal Task<WinUiMessage> Highlight(long generation, int duration, CancellationToken token) =>
+        Exchange("highlight", token, generation: generation, duration: duration);
+
+    internal Task<WinUiMessage> Geometry(long generation, CancellationToken token) =>
+        Exchange("geometry", token, generation: generation);
+
     private async Task<WinUiMessage> Exchange(string method, CancellationToken token,
-        string? key = null, long? generation = null, string? rootKey = null)
+        string? key = null, long? generation = null, string? rootKey = null, string? sdkName = null, int? duration = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
-            ValidationKey: key, Generation: generation, RootKey: rootKey);
-        if (!request.ValidRequest(CustomValidation, VisualStates)) throw new InvalidDataException();
+            ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration);
+        if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry)) throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);
         if (!response.ValidResponse(request) || !Window.IsCurrent())

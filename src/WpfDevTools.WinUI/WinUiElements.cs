@@ -1,0 +1,197 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using WpfDevTools.Inspector;
+
+namespace WpfDevTools.WinUI;
+
+internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
+{
+    private const int Lifetime = 120_000;
+    private readonly DispatcherQueue queue = root.DispatcherQueue;
+    private Selection? selected;
+    private long generation;
+
+    // All selection state and all visual changes belong to the window thread.
+    // A delayed disconnect can only release the session that issued it.
+    internal void Release(Guid? session = null)
+    {
+        if (!queue.HasThreadAccess)
+        {
+            queue.TryEnqueue(DispatcherQueuePriority.High, () => Release(session));
+            return;
+        }
+        if (selected is not { } active || session != null && active.Session != session) return;
+        selected = null;
+        active.Dispose();
+    }
+
+    internal WinUiMessage Inspect(WinUiMessage request)
+    {
+        if (request.Method == "clearElement")
+        {
+            Release(request.Session);
+            return request;
+        }
+        if (request.Method == "selectElement")
+        {
+            Release();
+            var reply = request with { SdkName = null };
+            var (element, error) = Find(request.SdkName!);
+            if (element == null) return reply with { Error = error };
+            if (!Visible(element)) return reply with { Error = "StaleElement" };
+            var next = new Selection(this, element, request.Session, ++generation);
+            selected = next;
+            return reply with { Generation = next.Generation };
+        }
+
+        var active = selected;
+        if (active == null || active.Session != request.Session || active.Generation != request.Generation)
+            return request with { Error = "StaleElement" };
+        if (!active.Current())
+        {
+            Release();
+            return request with { Error = "StaleElement" };
+        }
+        if (request.Method == "geometry")
+        {
+            var facts = active.Measure(root);
+            if (!active.Current())
+            {
+                Release();
+                return request with { Error = "StaleElement" };
+            }
+            return facts == null ? request with { Error = "GeometryUnavailable" } :
+                request with { Generation = null, Geometry = facts };
+        }
+        if (request.Duration == 0)
+            return request with { Status = active.Outline.Clear() ? "Cleared" : "Inactive" };
+        if (!active.Outline.Add(request.Duration!.Value))
+            return request with { Error = "HighlightUnavailable" };
+        if (active.Current()) return request with { Status = "Added" };
+        Release();
+        return request with { Error = "StaleElement" };
+    }
+
+    // Walk only realized nodes, without FindName or template expansion.
+    // A partial search cannot establish uniqueness.
+    private (FrameworkElement? Element, string? Error) Find(string name)
+    {
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        FrameworkElement? match = null;
+        int remaining = 12_000;
+        while (stack.TryPop(out var node))
+        {
+            remaining--;
+            if (node is PasswordBox or TextBox or RichEditBox or NumberBox or AutoSuggestBox or
+                ItemsRepeater or ItemsControl) continue;
+            if (node is FrameworkElement { IsLoaded: true } element && element.Name == name)
+            {
+                if (match != null) return (null, "AmbiguousElement");
+                match = element;
+            }
+            int count = VisualTreeHelper.GetChildrenCount(node);
+            if (count > remaining - stack.Count) return (null, "TreeLimit");
+            for (int i = 0; i < count; i++) stack.Push(VisualTreeHelper.GetChild(node, i));
+        }
+        return match == null ? (null, "FieldNotFound") : (match, null);
+    }
+
+    private bool Visible(FrameworkElement element)
+    {
+        if (!element.IsLoaded || !ReferenceEquals(element.XamlRoot, root.XamlRoot)) return false;
+        DependencyObject? node = element;
+        for (int i = 0; node != null && i < 128; i++)
+        {
+            if (node is UIElement ui && (ui.Visibility != Visibility.Visible || !(ui.Opacity > 0))) return false;
+            if (ReferenceEquals(node, root)) return true;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return false;
+    }
+
+    private sealed class Selection : IDisposable
+    {
+        private readonly WinUiElements owner;
+        private readonly FrameworkElement element;
+        private readonly string name;
+        private readonly long started = Environment.TickCount64;
+        private readonly WinUiDataContext context;
+        private readonly DispatcherQueueTimer timer;
+        private readonly List<(DependencyObject Node, DependencyProperty Property, long Token)> watches = [];
+        internal readonly WinUiOutline Outline;
+        internal readonly Guid Session;
+        internal readonly long Generation;
+
+        internal Selection(WinUiElements owner, FrameworkElement element, Guid session, long generation)
+        {
+            this.owner = owner;
+            this.element = element;
+            name = element.Name;
+            Session = session;
+            Generation = generation;
+            Outline = new(element);
+            timer = owner.queue.CreateTimer();
+            context = new(owner.Root, [element], Invalidate);
+            try
+            {
+                Watch(element, FrameworkElement.NameProperty);
+                for (DependencyObject? node = element; node != null; node = VisualTreeHelper.GetParent(node))
+                {
+                    if (node is UIElement)
+                    {
+                        Watch(node, UIElement.VisibilityProperty);
+                        Watch(node, UIElement.OpacityProperty);
+                    }
+                    if (ReferenceEquals(node, owner.Root)) break;
+                }
+                timer.Interval = TimeSpan.FromMilliseconds(Lifetime);
+                timer.IsRepeating = false;
+                timer.Tick += Expired;
+                timer.Start();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        private void Watch(DependencyObject node, DependencyProperty property) =>
+            watches.Add((node, property, node.RegisterPropertyChangedCallback(property, Changed)));
+
+        private void Changed(DependencyObject node, DependencyProperty property)
+        {
+            if (property == FrameworkElement.NameProperty || !owner.Visible(element)) Invalidate();
+        }
+
+        private void Expired(DispatcherQueueTimer sender, object args) => Invalidate();
+
+        private void Invalidate()
+        {
+            if (ReferenceEquals(this, owner.selected)) owner.Release();
+        }
+
+        internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
+
+        internal bool Current() => ReferenceEquals(this, owner.selected) && Environment.TickCount64 - started < Lifetime &&
+            owner.IsCurrent() && context.Current() && owner.Visible(element) &&
+            ReferenceEquals(owner.Find(name).Element, element);
+
+        public void Dispose()
+        {
+            timer.Stop();
+            timer.Tick -= Expired;
+            foreach (var watch in watches)
+                watch.Node.UnregisterPropertyChangedCallback(watch.Property, watch.Token);
+            watches.Clear();
+            context.Dispose();
+            Outline.Clear();
+        }
+    }
+
+    private FrameworkElement Root => root;
+    private bool IsCurrent() => current();
+}

@@ -1,3 +1,5 @@
+using Microsoft.UI.Composition;
+using Preview = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WpfDevTools.WinUI;
@@ -24,7 +26,7 @@ internal sealed class Scenario
 {
     private readonly Window window = new();
     private readonly StackPanel parent = new();
-    private readonly Grid scene = new();
+    private readonly Grid scene = new() { Name = "SelectedPanel", Width = 96, Height = 64 };
     private readonly TextBox box = new();
     private readonly VisualStateGroup group = new();
     private readonly object record = new();
@@ -37,6 +39,11 @@ internal sealed class Scenario
         VisualStateManager.GetVisualStateGroups(scene).Add(group);
         parent.Children.Add(scene);
         parent.Children.Add(box);
+        parent.Children.Add(new NumberBox { Name = "AmountInput" });
+        parent.Children.Add(new AutoSuggestBox { Name = "SuggestionInput" });
+        parent.Children.Add(new PasswordBox { Name = "PasswordInput" });
+        parent.Children.Add(new RichEditBox { Name = "NotesInput" });
+        box.Name = "DirectInput";
         parent.DataContext = record;
         parent.DataContextChanged += (sender, change) =>
         {
@@ -90,6 +97,8 @@ internal sealed class Scenario
                         batch.GetProperty("errors").GetArrayLength() == 0, "The old batch survived.");
                 }
 
+                await CheckOutline(client);
+                await CheckGeometry(client);
                 restoreInsideHandler = false;
                 box.DataContext = record;
                 var local = await client.Select("validationKey", "Amount");
@@ -107,11 +116,83 @@ internal sealed class Scenario
                 try { await listening.WaitAsync(TimeSpan.FromSeconds(5)); }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             }
-            Console.WriteLine("Inherited changes, reentrancy, local data and stale selections verified.");
+            Console.WriteLine("Inherited changes, reentrancy, local data, stale selections, input exclusions, outlines and geometry verified.");
             Environment.ExitCode = 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); }
         finally { window.Close(); }
+    }
+
+    private async Task CheckGeometry(Client client)
+    {
+        string id = await client.Select("sdkName", "SelectedPanel");
+        var layout = await client.Read("get_layout_info", id);
+        Require(layout.GetProperty("source").GetString() == "sdk" &&
+            layout.GetProperty("render").GetProperty("width").GetDouble() == scene.RenderSize.Width &&
+            layout.GetProperty("layoutValidity").GetString() == "Unknown", "Wrong layout source or size.");
+        var clip = new Microsoft.UI.Xaml.Media.RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(4, 5, 40, 22)
+        };
+        scene.Clip = clip;
+        try
+        {
+            var visible = await client.Read("get_clipping_info", id);
+            Require(visible.GetProperty("area").GetDouble() == 880 &&
+                visible.GetProperty("clips")[0].GetProperty("distance").GetInt32() == 0 &&
+                visible.GetProperty("occlusion").GetString() == "Unknown", "Self clip was not applied.");
+            clip.Rect = new Windows.Foundation.Rect(110, 0, 30, 30);
+            var hidden = await client.Read("get_clipping_info", id);
+            Require(hidden.GetProperty("empty").GetBoolean() &&
+                hidden.GetProperty("area").GetDouble() == 0, "Disjoint clip was treated as visible.");
+            SwitchRecord();
+            await client.Read("get_layout_info", id, stale: true);
+            await client.Read("get_clipping_info", id, stale: true);
+        }
+        finally { scene.Clip = null; }
+    }
+
+    private async Task CheckOutline(Client client)
+    {
+        foreach (var name in new[] { "AmountInput", "SuggestionInput", "PasswordInput", "NotesInput", "DirectInput" })
+            await client.RequireSkipped(name);
+
+        string id = await client.Select("sdkName", "SelectedPanel");
+        await client.Highlight(id, 30000, "Added");
+        var visual = Preview.GetElementChildVisual(scene);
+        Require(visual is ContainerVisual { IsHitTestVisible: false } ring &&
+            ring.Children.Count == 8 && ring.Children.All(child => !child.IsHitTestVisible), "Invalid outline.");
+        await client.Highlight(id, 0, "Cleared");
+        Require(Preview.GetElementChildVisual(scene) == null, "Explicit removal left a visual.");
+
+        var replacement = Preview.GetElementVisual(scene).Compositor.CreateSpriteVisual();
+        await client.Highlight(id, 30000, "Added");
+        Preview.SetElementChildVisual(scene, replacement);
+        await client.Highlight(id, 0, "Inactive");
+        await client.Select("rootKey", "Panel");
+        Require(ReferenceEquals(Preview.GetElementChildVisual(scene), replacement), "Replaced an app visual.");
+        Preview.SetElementChildVisual(scene, null);
+        await client.Read("highlight_element", id, stale: true);
+
+        foreach (bool nested in new[] { false, true })
+        {
+            restoreInsideHandler = nested;
+            id = await client.Select("sdkName", "SelectedPanel");
+            await client.Highlight(id, 30000, "Added");
+            SwitchRecord();
+            Require(Preview.GetElementChildVisual(scene) == null, "A mark followed another record.");
+            await client.Read("highlight_element", id, stale: true);
+        }
+        id = await client.Select("sdkName", "SelectedPanel");
+        await client.Highlight(id, 30000, "Added");
+        parent.Opacity = 0;
+        parent.Opacity = 1;
+        Require(Preview.GetElementChildVisual(scene) == null, "The hidden mark came back.");
+        await client.Read("highlight_element", id, stale: true);
+        id = await client.Select("sdkName", "SelectedPanel");
+        await client.Highlight(id, 30000, "Added");
+        await client.Select("validationKey", "Amount");
+        Require(Preview.GetElementChildVisual(scene) == null, "Selection change left a mark.");
     }
 
     private void SwitchRecord()

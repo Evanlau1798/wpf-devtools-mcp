@@ -15,6 +15,7 @@ internal sealed partial class PreviewSession
         Failure("Unsupported", "This operation requires a WinApp debug session.");
     private FieldPath? fieldPath;
     private string? fieldId;
+    private (string Id, long Generation)? sdkElement;
 
     private async Task<CallToolResult> ConnectWinUi(string? choiceId, TargetScope scope, CancellationToken token)
     {
@@ -82,16 +83,19 @@ internal sealed partial class PreviewSession
             sdk.Add("dispatcherPing");
             if (winSdk.CustomValidation) sdk.Add("customValidation");
             if (winSdk.VisualStates) sdk.Add("visualStates");
+            if (winSdk.LayoutGeometry) sdk.AddRange(["layoutInfo", "clippingInfo"]);
+            if (winSdk.NamedElements) sdk.AddRange(["namedElements", "highlightElement"]);
         }
         var providers = new List<object>();
         if (winApp != null) providers.Add(new { source = "winapp", version = "0.8.0", capabilities = official });
         if (winSdk != null) providers.Add(new { source = "sdk", version = "1", capabilities = sdk });
         return Result(new { success = true, targetId = address, mode = winApp == null ? "winui-sdk" : "winui-headless",
-            capabilities = official.Concat(sdk), providers });
+            capabilities = official.Concat(sdk).Distinct(), providers });
     }
 
     public Task<CallToolResult> SelectWinUi(string targetId, CancellationToken cancellationToken,
-        string? name = null, string? automationId = null, string? validationKey = null, string? rootKey = null) =>
+        string? name = null, string? automationId = null, string? validationKey = null, string? rootKey = null,
+        string? sdkName = null) =>
         WinUiOperation(targetId, async token =>
     {
         if (stateRoot != null)
@@ -99,10 +103,28 @@ internal sealed partial class PreviewSession
             await winSdk!.ClearRoot(token);
             stateRoot = null;
         }
+        if (sdkElement != null)
+        {
+            await winSdk!.ClearElement(token);
+            sdkElement = null;
+        }
         validationSelection = null;
         fieldId = null;
         fieldPath = null;
         winApp?.ClearTree();
+        if (sdkName != null)
+        {
+            if (name != null || automationId != null || validationKey != null || rootKey != null ||
+                !WpfDevTools.Inspector.WinUiMessage.ValidName(sdkName))
+                return Failure("InvalidField", "Use sdkName alone with the exact name of one loaded element.");
+            if (winSdk?.NamedElements != true)
+                return Failure("Unsupported", "This window did not advertise namedElements in its SDK provider.");
+            var result = await winSdk.SelectElement(sdkName, token);
+            if (result.Error != null) return WinUiError(result.Error);
+            string elementId = Guid.NewGuid().ToString("N");
+            sdkElement = (elementId, result.Generation!.Value);
+            return Result(new { success = true, targetId, elementId, source = "sdk" });
+        }
         if (rootKey != null)
         {
             if (name != null || automationId != null || validationKey != null ||
@@ -125,7 +147,7 @@ internal sealed partial class PreviewSession
         await winApp.VerifyKey(fieldPath, token);
         fieldId = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId, elementId = fieldId });
-    }, cancellationToken, fromSdk: validationKey != null || rootKey != null);
+    }, cancellationToken, fromSdk: validationKey != null || rootKey != null || sdkName != null);
 
     public Task<CallToolResult> ReadWinUi(string targetId, string elementId, string field,
         CancellationToken cancellationToken) => WinUiOperation(targetId, async token =>
@@ -197,7 +219,7 @@ internal sealed partial class PreviewSession
     {
         "ConflictingSources" => "Check for duplicate providers on the same WinUI window. No source was chosen.",
         "FieldNotFound" or "StaleElement" => "Select the current instance again using the trusted source.",
-        "AmbiguousField" => "Use a unique x:Name. No candidate was selected.",
+        "AmbiguousField" or "AmbiguousElement" => "Use a unique x:Name. No candidate was selected.",
         "UnsupportedField" => "Use a static TextBlock under two supported containers.",
         "FieldNotVisible" => "Check regionVisibility, parentVisibility and visibility. Verify the record ID.",
         "InvalidField" => "Use text, textBinding, regionVisibility, parentVisibility or visibility. Append Source to a visibility field for its origin.",

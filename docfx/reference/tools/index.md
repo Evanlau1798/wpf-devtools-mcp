@@ -17,10 +17,10 @@ This development build exposes 28 tools over STDIO. Start with `connect`. If the
 | `get_template_tree` | `targetId`, `elementId` | Realized parts, names and parents for a WPF Control. Check `state`, `namesVerified` and `skippedBranches`. |
 | `get_triggers` | `targetId`, `elementId` | WPF trigger conditions, stored evidence and per-setter effects. Unknown conditions may still match. For a WinUI SDK root, inspect visual state groups and current indices. |
 | `get_resource_chain` | `targetId`, `elementId`, `resourceKey`, optional `propertyName` | WPF dictionary order and optional local dynamic reference. The first key match may differ from the current value source. |
-| `get_layout_info` | `targetId`, `elementId` | Read reported actual, desired and render sizes. Check `pathValid` on WPF. WinApp supplies available sizes and origins. |
-| `get_clipping_info` | `targetId`, `elementId` | Approximate intersection of a WPF render box with the client area and visual clips. Occlusion stays unknown. |
+| `get_layout_info` | `targetId`, `elementId` | Read reported actual, desired and render sizes. Check `pathValid` on WPF. WinApp supplies available sizes and origins. WinUI SDK selections add transformed corners. |
+| `get_clipping_info` | `targetId`, `elementId` | Intersect a WPF render box with client and visual clips, or a WinUI SDK selection with XAML clips and its root. Occlusion stays unknown. |
 | `element_screenshot` | `targetId`, `elementId` | Request one offscreen PNG of a WPF element and its visible children. Use test data suitable for the host to receive. |
-| `highlight_element` | `targetId`, `elementId`, optional `duration` | Temporarily outline the selected WPF element for 2,000 ms by default, up to 30,000 ms. Pass 0 with the same ID to clear it early. |
+| `highlight_element` | `targetId`, `elementId`, optional `duration` | Temporarily outline the WPF element or WinUI SDK `sdkName` selection for 2,000 ms by default, up to 30,000 ms. Pass 0 with the same ID to clear it early. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
@@ -31,7 +31,7 @@ This development build exposes 28 tools over STDIO. Start with `connect`. If the
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |
 | `get_binding` | `targetId`, `elementId` | Simple WPF TextBlock binding and, when available, target text. An unresolved source permits a single metadata read. |
 | `read_binding_number` | `targetId`, `elementId` | Runs a marked WPF application getter once per eligible ID. Use only if explicitly requested and `sourceReadAvailable` is true. Unavailable after late attachment. |
-| `select_winui_field` | `targetId` plus `name` and `automationId` together, or just `validationKey` or `rootKey` | Select a unique static WinApp TextBlock, SDK validation TextBox or SDK visual state root. Replaces the last field and clears tree IDs. |
+| `select_winui_field` | `targetId` plus `name` and `automationId` together, or one of `validationKey`, `rootKey`, `sdkName` | Select a unique static WinApp TextBlock, SDK validation TextBox, SDK visual state root or named SDK element for layout, clipping or highlighting. Clears the previous selection, its outline and tree IDs. |
 | `read_winui_field` | `targetId`, `elementId`, `field` | Reads one of `text`, `textBinding` (Binding or Unknown), `visibility`, `parentVisibility`, `regionVisibility` or the matching visibility field with `Source` appended. |
 | `disconnect` | `targetId` | Ends this session and invalidates its IDs. The debug host may remain available for reconnection. |
 

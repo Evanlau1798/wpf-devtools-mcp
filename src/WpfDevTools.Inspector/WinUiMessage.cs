@@ -12,7 +12,13 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedValidation? Validation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? VisualStates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RootKey = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedStates? StateGroups = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedStates? StateGroups = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NamedElements = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SdkName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Duration = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Status = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutGeometry = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedGeometry? Geometry = null)
 {
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
@@ -24,10 +30,29 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     internal static bool ValidKey(string? key) => key is { Length: > 0 and <= 64 } &&
         char.IsAsciiLetter(key[0]) && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
-    internal bool ValidRequest(bool available, bool statesAvailable = false)
+    internal static bool ValidName(string? name) => name is { Length: > 0 and <= 128 } &&
+        (name[0] == '_' || char.IsLetter(name[0])) && name.All(c => char.IsLetterOrDigit(c) || c == '_');
+
+    internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
+        bool geometryAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
-            StateGroups != null) return false;
+            StateGroups != null || NamedElements != null || Status != null) return false;
+        if (LayoutGeometry != null || Geometry != null) return false;
+        if (Method == "geometry")
+            return elementsAvailable && geometryAvailable && Generation > 0 && RootKey == null &&
+                ValidationKey == null && SdkName == null && Duration == null;
+        if (Method is "selectElement" or "clearElement" or "highlight")
+        {
+            if (!elementsAvailable || RootKey != null || ValidationKey != null) return false;
+            return Method switch
+            {
+                "selectElement" => ValidName(SdkName) && Duration == null && Generation == null,
+                "clearElement" => SdkName == null && Duration == null && Generation == null,
+                _ => SdkName == null && Generation > 0 && Duration is >= 0 and <= 30_000
+            };
+        }
+        if (SdkName != null || Duration != null) return false;
         if (Method is "selectRoot" or "states")
             return statesAvailable && ValidationKey == null && ValidKey(RootKey) &&
                 (Method == "selectRoot" ? Generation == null : Generation > 0);
@@ -49,6 +74,28 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
         if (RootKey != null || VisualStates != null && (Method != "connect" || VisualStates != true)) return false;
+        if (SdkName != null || NamedElements != null && (Method != "connect" || NamedElements != true)) return false;
+        if (LayoutGeometry != null && (Method != "connect" || LayoutGeometry != true || NamedElements != true)) return false;
+        if (Method == "geometry")
+        {
+            if (Validation != null || StateGroups != null || Duration != null || Status != null) return false;
+            return Error == null ? Generation == null && Geometry?.Valid(request.Generation) == true :
+                Geometry == null && Generation == request.Generation && Error is "StaleElement" or "GeometryUnavailable";
+        }
+        if (Geometry != null) return false;
+        if (Method is "selectElement" or "clearElement" or "highlight")
+        {
+            if (Validation != null || StateGroups != null) return false;
+            if (Method == "highlight")
+                return Generation == request.Generation && Duration == request.Duration &&
+                    (Error != null ? Status == null && Error is "StaleElement" or "HighlightUnavailable" :
+                    Duration == 0 ? Status is "Cleared" or "Inactive" : Status == "Added");
+            if (Duration != null || Status != null) return false;
+            if (Method == "clearElement") return Generation == null && Error == null;
+            return Error == null ? Generation > 0 : Generation == null &&
+                Error is "FieldNotFound" or "AmbiguousElement" or "StaleElement" or "TreeLimit";
+        }
+        if (Duration != null || Status != null) return false;
         if (Method is "selectRoot" or "states")
         {
             if (Validation != null) return false;
@@ -141,3 +188,43 @@ internal sealed record PublishedStates(long Generation, string Key, StateGroup[]
 
 internal sealed record StateGroup(string? Name, int? Current, StateItem[] States);
 internal sealed record StateItem(string? Name, bool?[] Triggers);
+
+internal sealed record PublishedClip(int Distance, string Kind, LayoutPoint[] Corners);
+
+internal sealed record PublishedGeometry(long Generation, LayoutSize Actual, LayoutSize Desired,
+    LayoutSize Render, double Scale, LayoutSize RootSize, LayoutPoint? ParentOrigin,
+    LayoutPoint[] Corners, PublishedClip[] Clips)
+{
+    internal const int MaxClips = 32;
+
+    internal bool Valid(long? generation)
+    {
+        if (Generation <= 0 || Generation != generation || !Size(Actual) || !Size(Desired) || !Size(Render) ||
+            !Size(RootSize) || Scale is not (> 0 and <= 100) || ParentOrigin != null && !Point(ParentOrigin) ||
+            !Quad(Corners) || Clips.Length > MaxClips) return false;
+        int last = -1;
+        foreach (var clip in Clips)
+        {
+            if (clip == null || clip.Distance <= last || clip.Distance >= 128 ||
+                clip.Kind is not ("Element" or "ScrollContentPresenter") || !Quad(clip.Corners)) return false;
+            last = clip.Distance;
+        }
+        return true;
+    }
+
+    private static bool Size(LayoutSize value) => value is
+        { Width: >= 0 and <= 10_000_000, Height: >= 0 and <= 10_000_000 };
+
+    private static bool Point(LayoutPoint value) => value != null &&
+        Math.Abs(value.X) <= 10_000_000 && Math.Abs(value.Y) <= 10_000_000;
+
+    // A two-dimensional affine transform of a rectangle preserves its diagonals' midpoint.
+    // XAML returns single-precision coordinates, including for rotated corners.
+    private static bool Quad(LayoutPoint[] points)
+    {
+        if (points.Length != 4 || !points.All(Point)) return false;
+        var tolerance = 0.001 + points.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Y))) * 0.0000005;
+        return Math.Abs((points[0].X + points[2].X) - (points[1].X + points[3].X)) <= tolerance &&
+            Math.Abs((points[0].Y + points[2].Y) - (points[1].Y + points[3].Y)) <= tolerance;
+    }
+}

@@ -59,14 +59,14 @@ var options = new McpServerOptions
         Tool("element_screenshot", "Request one offscreen PNG of the selected WPF element and its rendered children. " +
             "The image may contain visible app data. Use only for an explicit pixel request. Desktop occlusion is unknown.",
             session.Screenshot, false),
-        Tool("highlight_element", "Temporarily outline a selected WPF element. Duration is in milliseconds " +
+        Tool("highlight_element", "Outline a WPF element or a WinUI SDK selection made with sdkName. Duration is in milliseconds " +
             "(default 2000, maximum 30000). Use duration 0 with the same ID to clear it. Added confirms the " +
-            "adorner was installed. Occlusion can still hide it.", session.Highlight, false),
+            "outline was installed. Occlusion can still hide it.", session.Highlight, false),
         Tool("get_layout_info", "Read the selected visual's reported DIP sizes and coordinates without forcing layout. " +
-            "Check WPF validity before using window bounds. WinApp reports origins only. Neither proves visibility.",
+            "Check WPF validity. WinApp provides origins and the WinUI SDK adds transformed corners. Visibility is unknown.",
             session.LayoutInfo, true),
-        Tool("get_clipping_info", "Intersect the WPF render box with realized visual clips and the client area. " +
-            "Bounds are approximate window DIPs. Occlusion and painted pixels remain unknown.", session.ClippingInfo, true),
+        Tool("get_clipping_info", "Intersect a WPF render box or WinUI sdkName selection with its clips and root. " +
+            "Bounds use window or XamlRoot DIPs. Occlusion and painted pixels remain unknown.", session.ClippingInfo, true),
         Tool("get_triggers", "Check WPF style, theme, ControlTemplate and element triggers. Inspect each setter " +
             "effect separately. For WinUI, select an SDK rootKey to read visual state groups and current indices.",
             session.Triggers, true),
@@ -102,6 +102,7 @@ var options = new McpServerOptions
             session.Inspect, true),
         Tool("select_winui_field", "Use name and automationId together for a static WinApp TextBlock, or validationKey " +
             "alone for an SDK validation TextBox, or rootKey alone for a registered SDK visual state root. " +
+            "Use sdkName alone for a unique, loaded SDK element. Check provider capabilities. " +
             "Replaces the last field selection and clears visual IDs. No text is returned.", session.SelectWinUi, true),
         Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
             "For a visible field, textBinding returns Binding or Unknown without the text. Unknown includes compiled x:Bind. " +

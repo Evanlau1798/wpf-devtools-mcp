@@ -103,17 +103,27 @@ Check for `elementScreenshot` in the connection capabilities. When you need pixe
 - For `CaptureUnavailable`, choose a visible, laid-out child fully inside its ancestors' clips. Tested examples include simple buttons, text, frozen solid and gradient brushes and frozen in-memory CachedBitmap images. The inspector declines branches with password or text inputs, external visual brushes, unverified drawing resources, animations or masks.
 - For `CaptureLimit`, select a smaller element. The limits are 4,096 pixels per side, 2,097,152 pixels total and 1 MiB of PNG data. Failures return no partial image.
 
-## Locate the selected element in a WPF window
+## Locate the selected element
 
-Check for `highlightElement` in the connection capabilities. Call `highlight_element(targetId, elementId)` with a current visual tree or summary ID. This temporarily adds a black and white double outline to the window. The outline accepts neither keyboard focus nor pointer input. WinUI 3 currently returns `Unsupported`.
+Check for `highlightElement` in the connection capabilities. Call `highlight_element(targetId, elementId)` to add a temporary black and white outline. It accepts neither keyboard focus nor pointer input. In WPF use a current visual tree or summary ID. In WinUI 3 use an SDK selection as described below.
 
-- Set `duration` in whole milliseconds from 1 through 30,000. The default is 2,000. Removal runs on the app's UI thread and can be delayed while it is busy. `Added` confirms installation in the adorner layer. A very short duration, clipping or occlusion can still keep it out of view.
+- Set `duration` in whole milliseconds from 1 through 30,000. The default is 2,000. Removal runs on the app's UI thread and can be delayed while it is busy. `Added` confirms installation. A very short duration, clipping or occlusion can still keep it out of view.
 - To clear early, call `highlight_element(targetId, elementId, duration=0)` with the same ID. `Cleared` confirms removal. `Inactive` leaves any outline on a different element untouched.
-- Each session has one outline. Replacing it, requesting a new visual tree or summary, hiding or unloading the element, changing its data context or disconnecting removes it. On `StaleElement`, locate the intended row again. On `HighlightUnavailable`, check visibility, layout, the visual path and the adorner layer.
+- Each session has one outline. In WPF, replacing it, requesting a new visual tree or summary, hiding or unloading the element, changing its data context or disconnecting removes it. On `StaleElement`, locate the intended row again. On `HighlightUnavailable`, check visibility, layout, the visual path and the adorner layer.
+
+### WinUI 3 with the development SDK
+
+1. After the window loads, call `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken)`. No form or per-element registration is needed. Use matching builds. An older server may reject the newer SDK handshake.
+2. Call `connect(framework="winui")` for the intended window. Look for `namedElements` and `highlightElement` on the SDK provider. WinApp alone and older SDKs without these capabilities return `Unsupported`.
+3. Call `select_winui_field(targetId, sdkName="SaveButton")`. Use only `sdkName`. Take the exact name from the project. Pass its returned `elementId` to `highlight_element`. A WinApp tree ID, a validation selection or a state root cannot identify this element.
+
+The SDK searches the loaded window content without expanding deferred content. It skips TextBox, PasswordBox, RichEditBox, NumberBox, AutoSuggestBox, ItemsControl and ItemsRepeater branches. Use a unique name within that scope, up to 128 letters, digits or underscores, starting with a letter or underscore. Duplicate matches return `AmbiguousElement`. The search stops at 12,000 nodes and checks up to 128 levels on the selected path.
+
+Choose a visible element at least 8 by 8 DIPs with an empty composition child slot. An occupied slot returns `HighlightUnavailable`. If the app replaces the outline, clearing it preserves the app's new visual. The outline may appear in the app's own captures. Reselecting, hiding or unloading the element, changing its data context, disconnecting or stopping the listener clears the mark. The selection expires after two minutes even if you request another outline. Select again after a data change or `StaleElement`.
 
 ## Why can a control have a size and still be missing?
 
-Select a node in `get_visual_tree` and call `get_layout_info` with the same `targetId` and `elementId`. Check the `layoutInfo` capability first. Sizes use device-independent pixels (DIPs). The requested `desired` size can include margins. The framework reports `actual` and `render` sizes. The query never forces a layout pass.
+Select a node in `get_visual_tree` or a named WinUI SDK element and call `get_layout_info` with the same `targetId` and `elementId`. Check the `layoutInfo` capability first. Sizes use device-independent pixels (DIPs). The requested `desired` size can include margins. The framework reports `actual` and `render` sizes. The query never forces a layout pass.
 
 ### WPF
 
@@ -125,7 +135,13 @@ Queries support up to 128 levels and 32 clips. Each flattened path is limited to
 
 ### WinUI 3
 
-Use a WinApp tree ID or a selected static TextBlock. The `rootOrigin` and `parentOrigin` are relative to the root and parent respectively. Missing measurements are null. Collapsed controls can retain previous sizes and `layoutValidity` is `Unknown`. These fields cannot reconstruct rotated or scaled bounds or verify clipping. Registering an SDK visual state root alone does not provide these measurements.
+For the WinUI SDK, check its own entry in `providers` for `layoutInfo` and `clippingInfo`. Use `select_winui_field(targetId, sdkName="SaveButton")` to get one ID for both tools. The two queries take separate snapshots. Check `source="sdk"` in each reply.
+
+- `get_layout_info` returns reported sizes and the render box's four transformed `corners` in XamlRoot DIPs. The first corner is `rootOrigin`. For a rotated box it can differ from the top left of `rootBounds`. The content root has no `parentOrigin` within the selected path. Use `rasterizationScale` to convert DIPs to pixels. Layout validity remains unknown.
+- `get_clipping_info` intersects the transformed box with the root extent and the XAML `Clip` rectangles along the visual path. A distance of 0 identifies the element. Each additional step moves one visual parent up. Check `ScrollContentPresenter` for a scroll viewport. The calculation uses the rotated corners before taking the final enclosing bounds. The area is in square DIPs.
+- `empty=true` means the geometric intersection has zero area. Another control can cover the entire intersection, so occlusion stays unknown. This calculation excludes masks, implicit drawing constraints and composition-only clips. A path with 3D transforms, more than 32 clips or unsupported coordinates can return `GeometryUnavailable`. Select a loaded, visible element with a two-dimensional path.
+
+For WinApp, use a tree ID or a selected static TextBlock. The `rootOrigin` and `parentOrigin` are relative to the root and parent respectively. Missing measurements are null. Collapsed controls can retain previous sizes and `layoutValidity` is `Unknown`. These fields cannot reconstruct rotated or scaled bounds or verify clipping. Registering an SDK visual state root alone does not provide these measurements.
 
 ## Count realized visuals in either framework
 
@@ -225,7 +241,7 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
 
 Import `WpfDevTools.WinUI`. Use 1–64 unique field identifiers of up to 64 ASCII letters, digits or underscores, starting with a letter. Keep them independent of user input and record IDs. Issue numbers are positive and unique within each batch. Use `Field` for one registered box, `Shared` for several and `Form` or `Unassigned` without keys. Rules are `Required`, `Range`, `Cross` and `Other`. No messages, input values or data objects are sent.
 
-1. Start the app normally. Call `get_processes(framework="winui")` and `connect(framework="winui", processId=..., windowHandle=...)`. Check `providers` for SDK protocol 1 and `customValidation`. An SDK listener without a form offers only a Dispatcher check.
+1. Start the app normally. Call `get_processes(framework="winui")` and `connect(framework="winui", processId=..., windowHandle=...)`. Check `providers` for SDK protocol 1 and `customValidation`. A listener without a form still supports the Dispatcher check and named element highlighting.
 2. Call `get_validation_errors(targetId)` for the registered form. The `fields` in each issue are zero-based indices into `registered`. Count unregistered realized text boxes and skipped password branches separately using `unregistered` and `protectedBranches`. The SDK never runs validation or reads native validation messages.
 3. For one box call `select_winui_field(targetId, validationKey="Amount")` and pass this `elementId` to `get_validation_errors`. Only issues affecting that box are included. Shared issues keep their kind with the selected box at index zero. A stale ID never widens the query to the entire form.
 4. Interpret an empty list only with `state`. `Published` reports the most recent completed batch, `Pending` means the app started new work and `Unobserved` means no current result. More than 64 issues or a window scan over 12,000 nodes returns `ValidationLimit` without partial results.

@@ -47,6 +47,9 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method is "layout" or "clipping" && winSdk != null &&
+            (winApp == null || sdkElement is { } active && active.Id == elementId))
+            return await WithWinUiErrors(limit => SdkGeometry(targetId, elementId, method, limit), token, fromSdk: true);
         if (method == "clipping" && HasWinUi)
             return Failure("Unsupported", "WinApp layout metrics do not identify clip geometry or occlusion.");
         if (method == "resources" && HasWinUi)

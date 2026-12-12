@@ -3,10 +3,12 @@ using System.Text.Json.Serialization;
 namespace WpfDevTools.Inspector;
 
 internal sealed record TreeQuery(int? Depth = null, string? Filter = null, bool? Compact = null,
-    int? PageSize = null, string? Cursor = null)
+    int? PageSize = null, string? Cursor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CompareVisual = null)
 {
-    internal bool Valid(string? elementId)
+    internal bool Valid(string? elementId, bool logical = false)
     {
+        if (CompareVisual != null && (!logical || Cursor != null)) return false;
         if (Cursor != null)
             return IsId(Cursor) && elementId == null && Depth == null && Filter == null &&
                 Compact == null && PageSize == null;
@@ -18,12 +20,16 @@ internal sealed record TreeQuery(int? Depth = null, string? Filter = null, bool?
     private static bool IsId(string value) => value.Length == 32 && Guid.TryParseExact(value, "N", out _);
 }
 
+internal sealed record TreeRelation(string Side, string? Presence, int? OtherIndex, string? Skipped);
+
 internal sealed record TreeNode(int Index, int? ParentIndex, int Depth, string Type, string? ElementId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ChildCount = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ChildCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TreeRelation? Relation = null);
 
 internal sealed record TreePage(string SnapshotId, string RootKind, int Scanned, int Visited, int Matched,
-    bool DepthLimited, string? NextCursor, IReadOnlyList<TreeNode> Nodes);
+    bool DepthLimited, string? NextCursor, IReadOnlyList<TreeNode> Nodes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SkippedBranches = 0);
 
 internal sealed record TreeResult(TreePage? Page, string? Error = null)
 {
@@ -31,7 +37,7 @@ internal sealed record TreeResult(TreePage? Page, string? Error = null)
 }
 
 internal sealed record TreeEntry<T>(int? Parent, int Depth, string Type, string? Name, int Children,
-    T Anchor, bool Addressable) where T : class;
+    T Anchor, bool Addressable, TreeRelation? Relation = null) where T : class;
 
 // One bounded projection per connection. Framework-specific identities stay in the
 // process that owns them. Only returned nodes ever receive an address.
@@ -45,6 +51,7 @@ internal sealed class VisualPages<T> where T : class
     private int[] matches = [];
     private int offset;
     private bool depthLimited;
+    private int skippedBranches;
 
     internal IReadOnlyList<TreeEntry<T>> Entries { get; private set; } = [];
     internal bool CanResume(string value) => value == cursor;
@@ -77,6 +84,7 @@ internal sealed class VisualPages<T> where T : class
         snapshot = Id();
         Entries = entries;
         depthLimited = entries.Any(e => query.Depth == e.Depth && e.Children > 0);
+        skippedBranches = entries.Count(e => e.Relation?.Skipped != null);
         matches = Enumerable.Range(0, entries.Count)
             .Where(i => query.Filter == null || entries[i].Type == query.Filter).ToArray();
         return Next(scanned);
@@ -95,10 +103,11 @@ internal sealed class VisualPages<T> where T : class
             if (id != null) issued.Add(id, entry.Anchor);
             nodes.Add(new(i, entry.Parent, entry.Depth, entry.Type, id,
                 options.Compact == true ? null : entry.Name,
-                options.Compact == true ? null : entry.Children));
+                options.Compact == true || entry.Relation?.Skipped != null ? null : entry.Children, entry.Relation));
         }
         cursor = offset < matches.Length ? Id() : null;
-        return new(new(snapshot, rootKind, scanned, Entries.Count, matches.Length, depthLimited, cursor, nodes));
+        return new(new(snapshot, rootKind, scanned, Entries.Count, matches.Length, depthLimited, cursor, nodes,
+            skippedBranches));
     }
 
     private static string Id() => Guid.NewGuid().ToString("N");

@@ -70,6 +70,8 @@ internal static class InspectionSession
                             RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture.ToString())),
                         var method when InspectionProtocol.IsPropertyRead(method) => new InspectionResponse(id, targetId,
                             Property: scope.Diagnose(method, request.ElementId, request.Property!, action.Token)),
+                        "logical" => new InspectionResponse(id, targetId,
+                            Tree: scope.LogicalTree(request.ElementId, request.Tree!, action.Token)),
                         "tree" => new InspectionResponse(id, targetId,
                             Tree: scope.VisualTree(request.ElementId, request.Tree!, action.Token)),
                         "count" => new InspectionResponse(id, targetId,
@@ -128,7 +130,7 @@ internal static class InspectionSession
         var method when InspectionProtocol.IsPropertyRead(method) =>
             request.Tree == null && request.Property?.Valid(method, request.ElementId) == true,
         _ when request.Property != null => false,
-        "tree" => request.Tree?.Valid(request.ElementId) == true,
+        "tree" or "logical" => request.Tree?.Valid(request.ElementId, request.Method == "logical") == true,
         _ when request.Tree != null => false,
         "summary" or "fields" or "commands" or "ping" => request.ElementId == null,
         "count" when request.ElementId == null => true,

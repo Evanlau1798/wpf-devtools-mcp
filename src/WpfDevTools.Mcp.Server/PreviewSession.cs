@@ -93,7 +93,7 @@ internal sealed partial class PreviewSession : IDisposable
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
             string[] capabilities = ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
-                "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel"];
+                "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -189,7 +189,7 @@ internal sealed partial class PreviewSession : IDisposable
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe!, token);
         if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
-            (method == "count") != (reply.Visuals != null) || (method == "tree") != (reply.Tree != null) ||
+            (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
             reply.ReusedExistingHost != null || reply.Error != null || selected?.IsCurrent() != true)
             throw new InvalidDataException();

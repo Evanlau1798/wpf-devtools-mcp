@@ -38,6 +38,18 @@
 
 `visited` 是指定深度內篩選前的節點數，`matched` 是所有頁面符合條件的數量。WinUI 的 `scanned` 包含整個 Surface。`elapsedMs` 是這次查詢的時間。若還能翻頁或 `depthLimited` 為真，`truncated` 就會為真。若受深度限制，須另開查詢調整深度。省略深度可走訪 12,000 個節點及傳輸限制內的所有層級。超限失敗時不會回傳部分樹。
 
+## 比對 WPF 邏輯父層和視覺父層
+
+用 `get_logical_tree(targetId)` 查看邏輯內容的歸屬。只查表單的一部分時，可指定有效的視覺 `elementId`。TextBlock 可能有 Run、Span 或 String 子項。直接加入 ItemsControl 的項目可能出現在邏輯樹。透過 ItemsSource 提供的項目可能只在產生的視覺容器中顯示。查詢僅列出結構與型別，不回傳文字、資料值或新的元素代號。
+
+設 `compareVisual=true`，在同一次 Dispatcher 操作中取得兩棵樹。例如某個 TextBlock 的邏輯父層是 ContentControl，視覺父層卻是模板建立的 ContentPresenter。先找到邏輯樹上的 TextBlock，依 `relation.otherIndex` 找到相同實例，再比較兩邊的 `parentIndex` 路徑。
+
+- `relation.side` 標示所屬的樹。邏輯樹在前，視覺樹在後，兩個根的深度均為 0。索引以篩選及分頁前的合併結果為準。
+- `Both` 表示同一物件在兩邊都出現。`LogicalOnly` 和 `VisualOnly` 表示另一邊查無對應物件。深度限制、略過分支或身分不明導致無法判斷時會回覆 `Unknown`。名稱相同不足以配對。
+- `relation.skipped` 標示受保護的輸入分支（`PasswordBox`、`TextBoxBase`）或自訂子項存取方法。這些分支省略子項數。`truncated` 為真時，查看 `skippedBranches`、`depthLimited` 與 `nextCursor`。 若通往指定子樹的路徑經過受保護分支或自訂視覺子項存取方法，工具可能在走訪前回覆 `TreeUnavailable`。請從視窗根節點重查，並核對略過的分支。
+
+深度、篩選、精簡與每頁筆數的用法和視覺樹相同。兩棵樹合計上限 12,000 筆。續頁只將 `targetId` 和 `cursor` 傳給 `get_logical_tree`。若找不到被型別篩選排除的父層，請移除篩選再查。遇到 `TreeChanged` 或 `StaleCursor` 請重查。新開邏輯樹、視覺樹或摘要會讓先前的邏輯樹游標失效。邏輯樹查詢會保留現有視覺代號。WinUI 3 可查視覺樹，對此查詢回覆 `Unsupported`。
+
 ## 在兩個框架計算已建立的視覺節點
 
 呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinUI 欄位選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。

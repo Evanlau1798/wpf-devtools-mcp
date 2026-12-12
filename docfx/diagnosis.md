@@ -38,6 +38,18 @@ A new tree replaces tree IDs and cursors. A new WPF summary or WinUI field selec
 
 `visited` counts nodes within the requested depth before filtering. `matched` counts results across all pages. `scanned` includes the whole surface on WinUI. `elapsedMs` covers the current request. `truncated` is true if there is another page or `depthLimited` is true. A depth cutoff requires a new query for more levels. Omitting depth allows all levels within the 12,000-node traversal and transport limits. A limit failure supplies no partial tree.
 
+## Find a difference between WPF logical and visual parents
+
+Use `get_logical_tree(targetId)` for content ownership. To inspect one part of a form, supply a current visual `elementId`. A TextBlock can own Run, Span or String entries. Items added directly to an ItemsControl can be logical children. Items supplied through ItemsSource can appear through generated visual containers without appearing as logical children. The result describes structure and types only. It contains no text or data values and issues no element IDs.
+
+Set `compareVisual=true` to capture both trees in one Dispatcher operation. A ContentControl can own a TextBlock logically while a generated ContentPresenter is its visual parent. To check that case, find the TextBlock on the logical side, follow `relation.otherIndex` and compare the two `parentIndex` paths.
+
+- `relation.side` identifies the logical or visual tree. Logical rows come first. Both roots start at depth 0. All indices refer to the combined snapshot, before filtering or pagination.
+- `Both` pairs the same object. `LogicalOnly` and `VisualOnly` indicate no match on the other side. `Unknown` means that a depth cutoff, skipped branch or ambiguous identity prevents the comparison. A repeated name alone cannot establish a match.
+- `relation.skipped` identifies protected input branches (`PasswordBox`, `TextBoxBase`) or custom child accessors. The tool omits their child counts. Check `skippedBranches`, `depthLimited` and `nextCursor` when `truncated` is true. If the path to a requested subtree passes through a protected branch or a custom visual child accessor, `TreeUnavailable` can occur before traversal. Retry from the window and check the skipped branches.
+
+Use the same depth, filter, compact and page size options as for the visual tree. Both sides share the 12,000-row limit. To continue, pass **only** `targetId` and `cursor` to `get_logical_tree`. To follow a parent omitted by a type filter, repeat without the filter. Restart after `TreeChanged` or `StaleCursor`. Starting a new logical tree, visual tree or summary invalidates the logical cursor. The logical query preserves existing visual IDs. WinUI 3 supports the visual tree and returns `Unsupported` for this query.
+
 ## Count realized visuals in either framework
 
 Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinUI field selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.

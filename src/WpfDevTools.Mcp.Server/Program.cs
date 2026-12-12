@@ -33,6 +33,10 @@ var options = new McpServerOptions
             "Use depth (root 0), filter (exact short type), compact or pageSize (1-64). For the next page send only targetId and cursor. " +
             "A fresh tree replaces earlier tree IDs. Null IDs are structural only. No text values are included.",
             session.VisualTree, true),
+        Tool("get_logical_tree", "List WPF logical children from the window or a visual elementId. Set compareVisual=true " +
+            "to append the visual tree and pair the same instances using relation.otherIndex. Structural rows only. " +
+            "Use depth, filter, compact and pageSize as in get_visual_tree. Resume with only targetId and cursor. " +
+            "Check skippedBranches and depthLimited before inferring absence.", session.LogicalTree, true),
         Tool("get_visual_count", "Count realized visual nodes including the root and template parts. " +
             "By default rootKind is wpf-window or winui-surface. WinUI excludes ancestors above the DevTools surface. " +
             "Supply a current elementId to count a subtree. Unrealized data items do not contribute.",

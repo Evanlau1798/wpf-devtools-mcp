@@ -32,6 +32,14 @@ public sealed partial class WindowInspection
             }
         }
 
+        // Inspect only the stored weak path before a logical query rechecks child slots.
+        internal bool RequiresCustomChildren()
+        {
+            for (var parent = Parent; parent != null; parent = parent.Parent)
+                if (parent.instance.TryGetTarget(out var node) && SkipChildren(node, true) != null) return true;
+            return false;
+        }
+
         internal DependencyObject? Current()
         {
             if (!instance.TryGetTarget(out var node)) return null;
@@ -63,6 +71,7 @@ public sealed partial class WindowInspection
                 return tree.Next(tree.Entries.Count);
             }
 
+            ClearLogicalTree();
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node)
             {

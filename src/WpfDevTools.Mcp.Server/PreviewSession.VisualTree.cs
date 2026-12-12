@@ -9,13 +9,23 @@ internal sealed partial class PreviewSession
 {
     public Task<CallToolResult> VisualTree(string targetId, CancellationToken cancellationToken,
         string? elementId = null, int? depth = null, string? filter = null, bool? compact = null,
-        int? pageSize = null, string? cursor = null) => ExecuteAsync(async token =>
+        int? pageSize = null, string? cursor = null) =>
+        Tree(targetId, elementId, new(depth, filter, compact, pageSize, cursor), false, cancellationToken);
+
+    public Task<CallToolResult> LogicalTree(string targetId, CancellationToken cancellationToken,
+        string? elementId = null, int? depth = null, string? filter = null, bool? compact = null,
+        int? pageSize = null, string? cursor = null, bool? compareVisual = null) =>
+        Tree(targetId, elementId, new(depth, filter, compact, pageSize, cursor, compareVisual), true, cancellationToken);
+
+    private Task<CallToolResult> Tree(string targetId, string? elementId, TreeQuery query, bool logical,
+        CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
-        var query = new TreeQuery(depth, filter, compact, pageSize, cursor);
-        if (!query.Valid(elementId))
+        if (!query.Valid(elementId, logical))
             return Failure("InvalidTreeQuery", "Use a current elementId, non-negative depth, short type filter " +
                 "and pageSize 1-64. Send only targetId and cursor for a continuation.");
+        if (logical && winApp != null)
+            return Failure("Unsupported", "Use get_visual_tree for the WinUI visual hierarchy.");
         var started = Stopwatch.GetTimestamp();
         if (winApp != null)
             return await WithWinUiErrors(async limit =>
@@ -28,7 +38,7 @@ internal sealed partial class PreviewSession
             Reset();
             return Stale();
         }
-        var reply = await Exchange("tree", elementId, token, query);
+        var reply = await Exchange(logical ? "logical" : "tree", elementId, token, query);
         if (reply is not { Tree: { } result, Observation: null, Summary: null, Binding: null,
             Number: null, Runtime: null, Visuals: null }) throw new InvalidDataException();
         return Present("wpf", result);
@@ -53,7 +63,9 @@ internal sealed partial class PreviewSession
             }
             if (result.Error != null || page.Nodes.Count > 64 || page.Nodes.Count > page.Matched ||
                 page.Visited is <= 0 or > VisualTally.Limit || page.Scanned < page.Visited ||
+                page.SkippedBranches < 0 || page.SkippedBranches > page.Visited ||
                 page.Matched > page.Visited || page.Nodes.Any(row => row == null ||
+                    logical != (row.Relation != null) || logical && row.ElementId != null ||
                     row.Index < 0 || row.Index >= page.Visited || row.Type.Length is 0 or > 128 ||
                     row.Name?.Length > 128 || row.ElementId != null && !Guid.TryParseExact(row.ElementId, "N", out _)))
                 throw new InvalidDataException();
@@ -61,7 +73,7 @@ internal sealed partial class PreviewSession
             {
                 success = true, targetId, framework, page.SnapshotId, page.RootKind, page.Scanned,
                 page.Visited, page.Matched, page.DepthLimited, page.Nodes, page.NextCursor,
-                truncated = page.DepthLimited || page.NextCursor != null,
+                page.SkippedBranches, truncated = page.DepthLimited || page.NextCursor != null || page.SkippedBranches != 0,
                 elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds
             });
         }

@@ -30,7 +30,7 @@ public sealed partial class McpProcessTests
             Assert.Equal("wpf-attach", connected.GetProperty("mode").GetString());
             Assert.False(connected.GetProperty("reusedExistingHost").GetBoolean());
             Assert.Equal(new[] { "namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
-                    "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel" },
+                    "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree" },
                 connected.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()));
             string targetId = connected.GetProperty("targetId").GetString()!;
             var scene = await client.Tool("get_ui_summary", new { targetId });
@@ -47,8 +47,19 @@ public sealed partial class McpProcessTests
             Assert.False(observed.GetProperty("commandEvaluated").GetBoolean());
             var fields = await client.Tool("get_ui_summary", new { targetId, kind = "boundText" });
             Assert.False(fields.GetProperty("truncated").GetBoolean());
-            Assert.DoesNotContain("125", fields.GetRawText());
+            // A random target or element GUID can itself contain the digits "125".
+            Assert.Equal(targetId, fields.GetProperty("targetId").GetString());
+            Assert.Equal(new[] { "elements", "success", "targetId", "truncated" },
+                fields.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
             var entries = fields.GetProperty("elements").EnumerateArray().ToArray();
+            Assert.All(entries, entry =>
+            {
+                Assert.Equal(new[] { "controlType", "elementId", "location", "name" },
+                    entry.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+                Assert.True(Guid.TryParseExact(entry.GetProperty("elementId").GetString(), "N", out _));
+                foreach (var field in entry.EnumerateObject().Where(p => p.Name != "elementId"))
+                    Assert.DoesNotContain("125", field.Value.GetRawText());
+            });
             string Id(string name) => Assert.Single(entries,
                 e => e.GetProperty("name").GetString() == name).GetProperty("elementId").GetString()!;
             string amountId = Id("Amount");

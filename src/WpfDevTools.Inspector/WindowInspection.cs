@@ -29,6 +29,7 @@ public sealed partial class WindowInspection(Window window)
         window.VerifyAccess();
         selections.Clear();
         tree.Clear();
+        ClearLogicalTree();
         cancellation.ThrowIfCancellationRequested();
         if (!Available(window) || PresentationSource.FromVisual(window)?.RootVisual != window)
             return new([], true);

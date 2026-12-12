@@ -29,7 +29,7 @@ internal static class InspectionProtocol
     // The server and the in-process endpoint share the same passive read surface.
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
-            || IsPropertyRead(method);
+            || method == "logical" || IsPropertyRead(method);
 
     internal static bool IsPropertyRead(string method) =>
         method is "bindings" or "source" or "metadata" or "validation" or "viewModel";

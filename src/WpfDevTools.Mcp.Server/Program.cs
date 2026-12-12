@@ -83,6 +83,14 @@ var options = new McpServerOptions
             "WPF reports bindingIssues separately. WinUI customValidation covers registered TextBoxes only. " +
             "Check state and coverage. Empty errors do not establish completion. No messages or revalidation.",
             session.ValidationErrors, true),
+        Tool("get_commands", "List public ICommand properties of the selected DataContext, including unbound commands. " +
+            "Use WPF tree IDs or WinUI sdkName. Optional exact commandName, offset and pageSize (1-16). " +
+            "No getters or CanExecute. Only the latest page's evaluationId can be used once.",
+            session.GetCommands, true),
+        Tool("evaluate_commands", "Run application getters and CanExecute for explicit commandNames from one " +
+            "get_commands page using its evaluationId once. Optional shared parameter is null, Boolean, Int32 or " +
+            "a string up to 256 characters. Application code can have external side effects. Never auto-retry. " +
+            "This tool does not call Execute.", session.EvaluateCommands, false, appCode: true),
         Tool("get_viewmodel", "Follow the WPF DataContext chain from a selected element to the window. " +
             "WinUI sdkName shows context identity and local settings along the visual path, not proof of inheritance. " +
             "Read public CLR property declarations on its current context. Optional propertyName is an exact filter. " +
@@ -118,11 +126,11 @@ var options = new McpServerOptions
 await using var server = McpServer.Create(new StdioServerTransport(options), options);
 await server.RunAsync();
 
-static McpServerTool Tool(string name, string description, Delegate call, bool readOnly) =>
+static McpServerTool Tool(string name, string description, Delegate call, bool readOnly, bool appCode = false) =>
     new StrictTool(McpServerTool.Create(call, new McpServerToolCreateOptions
     {
         Name = name, Description = description, ReadOnly = readOnly,
-            Destructive = false, OpenWorld = false
+        Destructive = appCode, OpenWorld = appCode
         }));
 
 // The default binder ignores extra keys. A dropped window filter could select a different app.

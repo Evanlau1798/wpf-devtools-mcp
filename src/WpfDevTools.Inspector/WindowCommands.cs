@@ -1,0 +1,91 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace WpfDevTools.Inspector;
+
+public sealed partial class WindowInspection
+{
+    private readonly ModelCommands modelCommands = new();
+    private CommandWatch? commandWatch;
+
+    internal CommandReport InspectCommands(string id, CommandQuery request, Func<bool> peer, CancellationToken token)
+    {
+        window.VerifyAccess();
+        bool listing = request.EvaluationId == null;
+        if (listing) ClearCommandWatch();
+        try
+        {
+            if (RequiresCustomChildren(id) || TreeRoot(id) is not { } address ||
+                ResolveVisual(address, visible: true) is not FrameworkElement field)
+                return new("StaleElement");
+            var model = field.DataContext;
+            if (listing) commandWatch = new(field);
+            var watch = commandWatch;
+            if (watch == null) return new("StaleEvaluation");
+            bool Current() => !token.IsCancellationRequested && peer() && watch.Matches(field) &&
+                TreeRoot(id) is { } current && ReferenceEquals(ResolveVisual(current, visible: true), field) &&
+                ReferenceEquals(field.DataContext, model) && watch.Matches(field);
+            var result = modelCommands.Inspect(id, model, request, Current,
+                (command, argument) => QueryCommand(field, command, argument));
+            if (result.Error != null) return result;
+            if (!Current()) return new(listing ? "StaleElement" : "EvaluationInterrupted");
+            if (result.EvaluationId == null) ClearCommandWatch();
+            return result;
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
+        {
+            ClearCommandWatch();
+            return new(listing ? "CommandsUnavailable" : "EvaluationInterrupted");
+        }
+        finally
+        {
+            if (!listing) ClearCommandWatch();
+        }
+    }
+
+    // ICommand's implicit WPF route would start at the keyboard focus, possibly in another window.
+    internal static bool QueryCommand(IInputElement target, ICommand command, object? argument) =>
+        command is RoutedCommand routed ? routed.CanExecute(argument, target) : command.CanExecute(argument);
+
+    internal void EndCommands()
+    {
+        if (window.Dispatcher.CheckAccess()) ClearCommandWatch();
+        else if (!window.Dispatcher.HasShutdownStarted)
+            _ = window.Dispatcher.InvokeAsync(ClearCommandWatch, DispatcherPriority.Send);
+    }
+
+    private void ClearCommandWatch()
+    {
+        commandWatch?.Dispose();
+        commandWatch = null;
+    }
+
+    // A final reference comparison alone would miss a row that changed and came back.
+    private sealed class CommandWatch : IDisposable
+    {
+        private readonly WeakReference<FrameworkElement> field;
+        private bool invalid;
+
+        internal CommandWatch(FrameworkElement source)
+        {
+            field = new(source);
+            source.DataContextChanged += Changed;
+            source.Unloaded += Unloaded;
+        }
+
+        internal bool Matches(FrameworkElement target) =>
+            !invalid && field.TryGetTarget(out var source) && ReferenceEquals(source, target);
+
+        private void Changed(object sender, DependencyPropertyChangedEventArgs args) => invalid = true;
+        private void Unloaded(object sender, RoutedEventArgs args) => invalid = true;
+
+        public void Dispose()
+        {
+            invalid = true;
+            if (!field.TryGetTarget(out var source)) return;
+            source.DataContextChanged -= Changed;
+            source.Unloaded -= Unloaded;
+        }
+    }
+}

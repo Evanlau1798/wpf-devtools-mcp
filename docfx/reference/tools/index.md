@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 28 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 30 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -26,6 +26,8 @@ This development build exposes 28 tools over STDIO. Start with `connect`. If the
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
 | `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. Specify one element and property without recursion for member path evidence and fallback status. WinUI SDK requires an `sdkName` ID and one property. Use `Text` on TextBlock, `Command` or `CommandParameter` on Button, or `DataContext`. No recursion. `Unknown` can include `x:Bind`. |
 | `get_viewmodel` | `targetId`, `elementId`, optional `propertyName` | WPF DataContext chain and public CLR property declarations. Compare `contextIndex` only within this reply. Use an exact name to filter before the 64-property limit. No property values or command evaluation. WinUI SDK requires an `sdkName` ID. Compare local entries and object identity on the visual path. Inheritance stays unknown. |
+| `get_commands` | `targetId`, `elementId`, optional `commandName`, `offset`, `pageSize` | Public readable ICommand properties on the selected DataContext without running getters. Up to 16 per page. WPF or WinUI SDK `sdkName`. |
+| `evaluate_commands` | `targetId`, `elementId`, `evaluationId`, `commandNames`, optional `parameter` | Use the latest page once. Runs named getters and CanExecute with possible external effects. Accepts null, Boolean, Int32 or a short string. Never calls Execute. Do not retry on disconnection. |
 | `get_validation_errors` | `targetId`, optional `elementId` | Published WPF `errors` on the realized window or just one element. Check `bindingIssues` separately for path, transfer and pending update states. Omits messages. Background validation may still be running. WinUI `customValidation` covers registered TextBoxes. Check `state`. For a single field, use the ID selected by `validationKey`. |
 | `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. WinUI 3 supports the current value and source for Width and Visibility. On a Button, Style and Template report only the source. Button also supports local Height and Width reported as Animation. |
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |

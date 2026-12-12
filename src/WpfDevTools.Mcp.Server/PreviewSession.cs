@@ -82,7 +82,7 @@ internal sealed partial class PreviewSession : IDisposable
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
                 reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null || reply.Highlight != null ||
-                reply.Image != null ||
+                reply.Image != null || reply.Command != null || reply.ModelCommands == false ||
                 !selected.IsCurrent())
             {
                 Reset();
@@ -97,6 +97,8 @@ internal sealed partial class PreviewSession : IDisposable
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
                 "highlightElement", "elementScreenshot"];
+            wpfModelCommands = reply.ModelCommands == true;
+            if (wpfModelCommands) capabilities = [.. capabilities, "modelCommands", "evaluateCommands"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -186,9 +188,10 @@ internal sealed partial class PreviewSession : IDisposable
         }, TimeSpan.FromSeconds(8), cancellationToken);
 
     private async Task<InspectionResponse> Exchange(string method, string? elementId, CancellationToken token,
-        TreeQuery? query = null, PropertyQuery? property = null, int? highlightMilliseconds = null)
+        TreeQuery? query = null, PropertyQuery? property = null, int? highlightMilliseconds = null,
+        CommandQuery? command = null)
     {
-        var request = new InspectionRequest(++sequence, method, grant, elementId, query, property, highlightMilliseconds);
+        var request = new InspectionRequest(++sequence, method, grant, elementId, query, property, highlightMilliseconds, command);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = method == "screenshot"
             ? await PipeFrame.ReadImageAsync(pipe!, token)
@@ -196,6 +199,7 @@ internal sealed partial class PreviewSession : IDisposable
         if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
+            reply.ModelCommands != null || CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "screenshot") != (reply.Image != null) ||
             (method == "highlight") != (reply.Highlight != null) ||
             reply.ReusedExistingHost != null || reply.Error != null || selected?.IsCurrent() != true)
@@ -249,6 +253,8 @@ internal sealed partial class PreviewSession : IDisposable
         selected = null;
         address = null;
         grant = default;
+        wpfModelCommands = false;
+        commandPage = null;
     }
 
     public void Dispose() => Reset();

@@ -46,6 +46,10 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
     internal Task<JsonElement> Inspect(string method, string elementId, string propertyName, string? error = null) =>
         Call(method, new { targetId, elementId, propertyName }, error);
 
+    internal Task<JsonElement> Evaluate(string elementId, string evaluationId, string? code = null) =>
+        Call("evaluate_commands", new { targetId, elementId, evaluationId,
+            commandNames = new[] { "Save" }, parameter = "go" }, code);
+
     internal async Task RequireSkipped(string sdkName) =>
         await Call("select_winui_field", new { targetId, sdkName }, "FieldNotFound");
 
@@ -68,7 +72,11 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         {
             using var reply = JsonDocument.Parse(line);
             if (reply.RootElement.TryGetProperty("id", out var value) && value.GetInt32() == id)
-                return reply.RootElement.GetProperty("result").Clone();
+            {
+                if (!reply.RootElement.TryGetProperty("result", out var result))
+                    throw new InvalidOperationException($"MCP rejected {method} ({reply.RootElement.GetProperty("error").GetProperty("message").GetString()}).");
+                return result.Clone();
+            }
         }
         throw new EndOfStreamException();
     }

@@ -209,6 +209,13 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 用這份摘要中的元素代號查 `get_interaction_readiness`，會多回傳命令綁定狀態、可辨識的簡單路徑，以及命令是否存在。卡片即使已啟用，仍可能同時出現 `PathError` 與 `hasCommand=false`。請比對程式碼裡的資料上下文與綁定路徑。查詢不回傳標題與命令參數，也不呼叫 `CanExecute` 或 `Execute`。修正後仍須另行驗證實際導覽結果。
 
+### 查詢未綁定按鈕的命令
+
+1. 先核對 `connect` 的 `modelCommands` 與 `evaluateCommands`。WPF 三種接入可用 `get_visual_tree` 選定已載入且可見的元素。WinUI 3 只用開發 SDK 的 `sdkName` 代號。只查該元素當下的受管 DataContext。
+2. 用 `get_commands(targetId, elementId)` 列出所有公開可讀、非索引、宣告型別可指派給 ICommand 的執行個體屬性。包含繼承和自訂命令類別。可用 `commandName` 精確篩選。每頁 1 至 16 筆，將 `nextOffset` 傳入下一次的 `offset`，保留相同條件。回覆 `NotEvaluated` 只表示有宣告。事件與宣告為 object 的屬性不在清單內。
+3. 只有明確需要判斷可執行性時，才呼叫 `evaluate_commands(targetId, elementId, evaluationId, commandNames=["Save"])`。使用最後一頁的單次代號，讀下一頁會使舊代號失效。指定清單內的唯一名稱。共用的 `parameter` 預設為 null，支援布林值、32 位元有號整數、最長 256 個 UTF-16 單位的字串。請勿傳入敏感資料。
+4. **這會在 UI 執行緒執行應用程式碼，可能改變資料或呼叫外部服務。** 每個名稱依序呼叫一次 getter，取得命令才呼叫一次 [CanExecute](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.icommand.canexecute?view=net-10.0)。不呼叫 Execute。`Allowed` 與 `Denied` 只代表當次參數下的結果。`Null`、`GetterFailed`、`CanExecuteFailed` 分別表示命令為空、getter 失敗或求值失敗。失敗不會回傳原始例外。遇到 `EvaluationInterrupted`、逾時或失聯，部分程式碼可能已執行。先檢查目標，不要自動重送。 WPF [RoutedCommand](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.routedcommand.canexecute?view=windowsdesktop-10.0) 以所選元素為路由起點，不使用目前鍵盤焦點。這次查詢無法重現按鈕另設的 CommandTarget。
+
 ## 修正後回到原本的欄位
 
 WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有綁定的 TextBlock 執行 `get_binding(targetId, elementId)`。先前的按鈕代號會失效。切換資料列後請重新定位。三種接入方式都可能回傳最多 256 個字元的目標文字，請使用受信任且資料適合提供給 Agent 的開發程式。

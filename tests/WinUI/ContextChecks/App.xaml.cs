@@ -59,6 +59,33 @@ internal sealed class Scenario
         window.AppWindow.Show(false);
     }
 
+    private async Task CheckCommands(Client client)
+    {
+        var row = new CommandProbe();
+        var label = new TextBlock { Name = "NoButton", Text = "Probe", DataContext = row };
+        parent.Children.Add(label);
+        try
+        {
+            await Task.Delay(100);
+            var elementId = await client.Select("sdkName", "NoButton");
+            var page = await client.Read("get_commands", elementId);
+            Require(page.GetProperty("commands").GetArrayLength() == 1 && row.Reads == 0 && row.Queries == 0,
+                "Command enumeration read application code.");
+            var key = page.GetProperty("evaluationId").GetString()!;
+            var result = await client.Evaluate(elementId, key);
+            Require(row.Reads == 1 && row.Queries == 1 && row.Calls == 0 &&
+                result.GetProperty("commands")[0].GetProperty("state").GetString() == "Allowed", "Command result.");
+            await client.Evaluate(elementId, key, "StaleEvaluation");
+            page = await client.Read("get_commands", elementId);
+            key = page.GetProperty("evaluationId").GetString()!;
+            label.DataContext = new CommandProbe();
+            label.DataContext = row;
+            await client.Evaluate(elementId, key, "StaleElement");
+            Require(row.Reads == 1 && row.Queries == 1 && row.Calls == 0, "Repeated or stale evaluation.");
+        }
+        finally { parent.Children.Remove(label); }
+    }
+
     private async Task CheckSources(Client client)
     {
         var label = new TextBlock { Name = "Cost", Text = "125" };
@@ -133,6 +160,7 @@ internal sealed class Scenario
                 await CheckOutline(client);
                 await CheckGeometry(client);
                 await CheckSources(client);
+                await CheckCommands(client);
                 restoreInsideHandler = false;
                 box.DataContext = record;
                 var local = await client.Select("validationKey", "Amount");
@@ -150,7 +178,7 @@ internal sealed class Scenario
                 try { await listening.WaitAsync(TimeSpan.FromSeconds(5)); }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             }
-            Console.WriteLine("Inherited changes, reentrancy, local data, stale selections, input exclusions, outlines, geometry and bindings verified.");
+            Console.WriteLine("Inherited changes, reentrancy, local data, stale selections, input exclusions, outlines, geometry, bindings and commands verified.");
             Environment.ExitCode = 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); }

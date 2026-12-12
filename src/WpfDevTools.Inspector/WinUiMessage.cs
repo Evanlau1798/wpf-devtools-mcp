@@ -22,7 +22,10 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DataInspection = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PropertyName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedBinding? Binding = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedModel? Model = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedModel? Model = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelCommands = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandQuery? Command = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? CommandResult = null)
 {
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
@@ -38,12 +41,18 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         (name[0] == '_' || char.IsLetter(name[0])) && name.All(c => char.IsLetterOrDigit(c) || c == '_');
 
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
-        bool geometryAvailable = false, bool dataAvailable = false)
+        bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
         if (LayoutGeometry != null || Geometry != null || DataInspection != null || Binding != null || Model != null)
             return false;
+        if (ModelCommands != null || CommandResult != null) return false;
+        if (CommandQuery.Method(Method))
+            return elementsAvailable && commandsAvailable && Generation > 0 && Duration == null &&
+                RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
+                Command?.Valid(Method) == true;
+        if (Command != null) return false;
         if (Method is "binding" or "viewModel")
             return elementsAvailable && dataAvailable && Generation > 0 && RootKey == null &&
                 ValidationKey == null && SdkName == null && Duration == null &&
@@ -87,7 +96,13 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (SdkName != null || NamedElements != null && (Method != "connect" || NamedElements != true)) return false;
         if (LayoutGeometry != null && (Method != "connect" || LayoutGeometry != true || NamedElements != true)) return false;
         if (DataInspection != null && (Method != "connect" || DataInspection != true || NamedElements != true)) return false;
-        if (PropertyName != null) return false;
+        if (PropertyName != null || Command != null ||
+            ModelCommands != null && (Method != "connect" || ModelCommands != true || NamedElements != true)) return false;
+        if (CommandQuery.Method(Method))
+            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
+                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
+                request.Command != null && CommandResult?.Valid(request.Command) == true;
+        if (CommandResult != null) return false;
         if (Method is "binding" or "viewModel")
         {
             if (Validation != null || StateGroups != null || Geometry != null || Duration != null || Status != null)

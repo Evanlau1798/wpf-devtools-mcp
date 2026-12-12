@@ -101,7 +101,7 @@ public static class WinUiInspectionHost
                 if (request.Version != WinUiMessage.Current || request.Id != id || request.Registration != endpoint.Registration ||
                     request.Session != session || (id == 1) != (request.Method == "connect") ||
                     !request.ValidRequest(validation != null, visualStates != null, elementsAvailable: true,
-                        geometryAvailable: true, dataAvailable: true) || !ValidPeer()) return;
+                        geometryAvailable: true, dataAvailable: true, commandsAvailable: true) || !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
                 var reply = await Dispatch(queue, current, validation, visualStates, elements, request with { Session = session }, bound.Token)
                     .ConfigureAwait(false);
@@ -135,7 +135,8 @@ public static class WinUiInspectionHost
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
-                        DataInspection = true },
+                        DataInspection = true, ModelCommands = true },
+                    "listCommands" or "evaluateCommands" => elements.Commands(request, token),
                     "selectElement" or "highlight" or "clearElement" or "geometry" or "binding" or "viewModel" =>
                         elements.Inspect(request),
                     "selectRoot" or "states" or "clearRoot" => visualStates!.Inspect(request),

@@ -12,7 +12,8 @@ namespace WpfDevTools.Inspector;
 internal sealed record InspectionRequest(long Id, string Method, Guid TargetId, string? ElementId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TreeQuery? Tree = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyQuery? Property = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HighlightMilliseconds = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HighlightMilliseconds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandQuery? Command = null);
 
 internal sealed record TargetRuntime(string Framework, string Architecture);
 
@@ -24,20 +25,22 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TreeResult? Tree = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyResult? Property = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Highlight = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ElementImage? Image = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ElementImage? Image = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelCommands = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? Command = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
 {
     internal const int MaxHighlightMilliseconds = 30_000;
 
-    // Both the temporary adorner and pixel capture require an explicit tool call.
-    // Attaching to an existing app still does not authorize source getter evaluation.
-    internal static bool SupportsAttach(string method) => IsPassiveRead(method) || method is "highlight" or "screenshot";
+    // A command evaluation is a separate, one-shot operation. It never enables a binding getter read.
+    internal static bool SupportsAttach(string method) =>
+        IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands";
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
-            || method == "logical" || IsPropertyRead(method);
+            || method is "logical" or "listCommands" || IsPropertyRead(method);
 
     internal static bool IsPropertyRead(string method) =>
         method is "bindings" or "source" or "metadata" or "validation" or "viewModel" or "scope" or "xaml"

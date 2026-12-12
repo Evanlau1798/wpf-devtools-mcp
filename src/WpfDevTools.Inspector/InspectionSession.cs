@@ -23,7 +23,7 @@ internal static class InspectionSession
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
             if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null,
-                    HighlightMilliseconds: null } ||
+                    HighlightMilliseconds: null, Command: null } ||
                 hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
@@ -43,7 +43,8 @@ internal static class InspectionSession
             scope = new WindowInspection(window);
             pending = ReceiveAsync();
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
-            await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse)).ConfigureAwait(false);
+            await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse, ModelCommands: true))
+                .ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
             {
@@ -68,6 +69,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "listCommands" or "evaluateCommands" => new InspectionResponse(id, targetId,
+                            Command: scope.InspectCommands(request.ElementId!, request.Command!, isCurrentPeer, action.Token)),
                         "screenshot" => new InspectionResponse(id, targetId,
                             Image: scope.Capture(request.ElementId!, action.Token)),
                         "highlight" => new InspectionResponse(id, targetId,
@@ -112,6 +115,7 @@ internal static class InspectionSession
         {
             lifetime.Cancel();
             scope?.EndHighlight();
+            scope?.EndCommands();
             if (pending != null) await pending.ConfigureAwait(false);
         }
 
@@ -134,6 +138,10 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "listCommands" or "evaluateCommands" => request.Tree == null && request.Property == null &&
+            request.HighlightMilliseconds == null && CommandQuery.Id(request.ElementId) &&
+            request.Command?.Valid(request.Method) == true,
+        _ when request.Command != null => false,
         "highlight" => request.Tree == null && request.Property == null &&
             request.HighlightMilliseconds is >= 0 and <= InspectionProtocol.MaxHighlightMilliseconds &&
             request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),

@@ -27,6 +27,29 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         active.Dispose();
     }
 
+    internal WinUiMessage Commands(WinUiMessage request, CancellationToken token)
+    {
+        var response = request with { Command = null };
+        var active = selected;
+        if (active == null || active.Session != request.Session || active.Generation != request.Generation ||
+            !active.Current())
+            return response with { CommandResult = new("StaleElement") };
+        try
+        {
+            var result = active.InspectCommands(request.Command!, token);
+            return response with { CommandResult = result };
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
+        {
+            return response with { CommandResult = new(request.Method == "listCommands" ?
+                "CommandsUnavailable" : "EvaluationInterrupted") };
+        }
+        finally
+        {
+            if (ReferenceEquals(selected, active) && !active.Current()) Release();
+        }
+    }
+
     internal WinUiMessage Inspect(WinUiMessage request)
     {
         if (request.Method == "clearElement")
@@ -181,6 +204,12 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         {
             if (ReferenceEquals(this, owner.selected)) owner.Release();
         }
+
+        private readonly ModelCommands commands = new();
+
+        internal CommandReport InspectCommands(CommandQuery query, CancellationToken token) =>
+            commands.Inspect(name, element.DataContext, query, () => !token.IsCancellationRequested && Current(),
+                static (command, argument) => command.CanExecute(argument));
 
         internal WinUiMessage Data(FrameworkElement root, WinUiMessage request) =>
             WinUiSources.Read(element, root, request);

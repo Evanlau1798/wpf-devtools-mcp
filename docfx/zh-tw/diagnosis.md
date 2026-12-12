@@ -93,6 +93,16 @@
 
 限 .NET 10 WPF。最多走訪 64 個元素、128 個樣式、128 次字典和 16,384 個項目。超限回 `ResourceLimit` 且不回傳部分結果。無法驗證視窗路徑或儲存方式時可能回 `ResourcesUnavailable`。WinUI 3 回 `Unsupported`。
 
+## 擷取單一 WPF 元素
+
+確認連線能力含有 `elementScreenshot`。需要看實際繪圖時，以最新的視覺樹或摘要代號呼叫 `element_screenshot(targetId, elementId)`。三種 WPF 接入都使用已連線的程序和視窗。WinUI 3 目前回覆 `Unsupported`。
+
+- 回覆包含一個 MCP `image` 區塊，`data` 是 Base64 PNG。文字和結構資料只列中繼資料。依 `pixelWidth`、`pixelHeight` 和兩軸 `dpiScaleX`、`dpiScaleY` 比對尺寸。
+- `captureKind=elementOffscreen` 表示以元素本地座標繪製，保留自身支援的矩形裁切，消除畫面上的位移和旋轉。其他視窗或同層元素的遮擋狀況為 `unknown`。這張圖無法證明使用者當下看到哪些像素。
+- 圖中可能含有可見子項的文字和影像。工具不儲存 PNG，宿主收到後依其自身規則處理。請先確認開發資料可供宿主使用。
+- `CaptureUnavailable` 表示無法確認完整範圍。請選擇已排版且完整位於祖先裁切範圍內的可見子元素。已測範圍包含一般按鈕、文字、凍結的純色和漸層筆刷，以及記憶體中的凍結 CachedBitmap。密碼框、文字輸入框、外部視覺筆刷、未確認的繪圖資源、動畫和遮罩等情況會停止擷取。
+- `CaptureLimit` 表示單邊超過 4,096 像素、總數超過 2,097,152 像素或 PNG 超過 1 MiB。可改選較小的元素。失敗時不回傳部分影像。
+
 ## 在 WPF 視窗中標示所選元素
 
 確認 `connect` 回覆包含 `highlightElement`。將最新的視覺樹或摘要代號傳給 `highlight_element(targetId, elementId)`，可在目前視窗中加入黑白雙線框。這項操作會暫時改變畫面。線框不接收鍵盤焦點或滑鼠輸入。WinUI 3 目前回覆 `Unsupported`。

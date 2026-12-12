@@ -56,6 +56,9 @@ var options = new McpServerOptions
         Tool("get_template_tree", "Inspect the realized WPF ControlTemplate for the selected control. Check state, " +
             "namesVerified and skippedBranches. Includes only parts belonging to this owner. Never applies a template.",
             session.TemplateTree, true),
+        Tool("element_screenshot", "Request one offscreen PNG of the selected WPF element and its rendered children. " +
+            "The image may contain visible app data. Use only for an explicit pixel request. Desktop occlusion is unknown.",
+            session.Screenshot, false),
         Tool("highlight_element", "Temporarily outline a selected WPF element. Duration is in milliseconds " +
             "(default 2000, maximum 30000). Use duration 0 with the same ID to clear it. Added confirms the " +
             "adorner was installed. Occlusion can still hide it.", session.Highlight, false),

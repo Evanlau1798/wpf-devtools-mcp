@@ -23,16 +23,17 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisualTally? Visuals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TreeResult? Tree = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyResult? Property = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Highlight = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Highlight = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ElementImage? Image = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
 {
     internal const int MaxHighlightMilliseconds = 30_000;
 
-    // The temporary adorner is an explicit UI action, separate from passive reads.
+    // Both the temporary adorner and pixel capture require an explicit tool call.
     // Attaching to an existing app still does not authorize source getter evaluation.
-    internal static bool SupportsAttach(string method) => IsPassiveRead(method) || method == "highlight";
+    internal static bool SupportsAttach(string method) => IsPassiveRead(method) || method is "highlight" or "screenshot";
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
@@ -65,6 +66,21 @@ internal static class InspectionProtocol
             bytes = JsonSerializer.SerializeToUtf8Bytes(template with { Property = new("TemplateLimit") }, Options);
         if (bytes.Length > MaxBytes && message is InspectionResponse { Property.Triggers: not null } triggers)
             bytes = JsonSerializer.SerializeToUtf8Bytes(triggers with { Property = new("TriggerLimit") }, Options);
-        await PipeFrame.WriteAsync(stream, bytes, cancellation).ConfigureAwait(false);
+        if (message is InspectionResponse { Image.Png.Length: > 0 and <= ElementImage.MaxPngBytes })
+            await PipeFrame.WriteImageAsync(stream, bytes, cancellation).ConfigureAwait(false);
+        else
+            await PipeFrame.WriteAsync(stream, bytes, cancellation).ConfigureAwait(false);
     }
+}
+
+internal static partial class PipeFrame
+{
+    private const int ImageBytes = ((ElementImage.MaxPngBytes + 2) / 3) * 4 + 1024;
+
+    // Only the server waiting for an explicit image reply may allocate a larger frame.
+    internal static Task<InspectionResponse> ReadImageAsync(Stream stream, CancellationToken cancellation) =>
+        ReadFrame<InspectionResponse>(stream, cancellation, ImageBytes);
+
+    internal static Task WriteImageAsync(Stream stream, byte[] bytes, CancellationToken cancellation) =>
+        WriteFrame(stream, bytes, cancellation, ImageBytes);
 }

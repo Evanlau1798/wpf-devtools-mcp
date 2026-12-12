@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 27 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 28 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -19,6 +19,7 @@
 | `get_resource_chain` | `targetId`、`elementId`、`resourceKey`，選填 `propertyName` | 查 WPF 現有字典順序與本機動態引用。第一個含鍵的字典不保證仍在供值。 |
 | `get_layout_info` | `targetId`、`elementId` | 查 WPF 或 WinApp 的實際、要求與呈現尺寸。WPF 先查 `pathValid`，WinApp 僅列可取得的尺寸與原點。 |
 | `get_clipping_info` | `targetId`、`elementId` | WPF 呈現框與視窗用戶區及各層裁切幾何的近似交集。無法判定其他內容是否遮住該元素。 |
+| `element_screenshot` | `targetId`、`elementId` | 明確要求一個 WPF 元素及其可見子項的離屏 PNG。影像可能包含應用資料，僅使用可供宿主處理的測試內容。 |
 | `highlight_element` | `targetId`、`elementId`，選填 `duration` | 暫時標示所選 WPF 元素。預設 2,000 毫秒，上限 30,000 毫秒。以原代號傳 0 可提前清除。 |
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |

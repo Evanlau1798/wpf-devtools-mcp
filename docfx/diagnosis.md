@@ -93,6 +93,16 @@ Call `get_resource_chain(targetId, elementId, resourceKey)` with one exact, case
 
 This query requires .NET 10 WPF. It checks up to 64 elements, 128 styles, 128 dictionary visits and 16,384 entries. A larger path returns `ResourceLimit` without a partial result. An unverifiable window path or unsupported storage can return `ResourcesUnavailable`. WinUI 3 returns `Unsupported`.
 
+## Capture a WPF element
+
+Check for `elementScreenshot` in the connection capabilities. When you need pixels, call `element_screenshot(targetId, elementId)` with a current visual tree or summary ID. All three WPF modes use the connected process and window. WinUI 3 currently returns `Unsupported`.
+
+- Read the Base64 PNG from `data` in the MCP `image` block. The text and structured results contain metadata only. Check `pixelWidth`, `pixelHeight`, `dpiScaleX` and `dpiScaleY` for size and scale.
+- `captureKind=elementOffscreen` uses the element's local coordinates and preserves supported rectangular clips on the element. It removes its on-screen offset and rotation. Occlusion by siblings or other windows is `unknown`. An image cannot prove which pixels were visible on the desktop.
+- Visible text and images in children may appear in the PNG. The tool does not save the image. The host receives it and may retain it. Use development data suitable for that host.
+- For `CaptureUnavailable`, choose a visible, laid-out child fully inside its ancestors' clips. Tested examples include simple buttons, text, frozen solid and gradient brushes and frozen in-memory CachedBitmap images. The inspector declines branches with password or text inputs, external visual brushes, unverified drawing resources, animations or masks.
+- For `CaptureLimit`, select a smaller element. The limits are 4,096 pixels per side, 2,097,152 pixels total and 1 MiB of PNG data. Failures return no partial image.
+
 ## Locate the selected element in a WPF window
 
 Check for `highlightElement` in the connection capabilities. Call `highlight_element(targetId, elementId)` with a current visual tree or summary ID. This temporarily adds a black and white double outline to the window. The outline accepts neither keyboard focus nor pointer input. WinUI 3 currently returns `Unsupported`.

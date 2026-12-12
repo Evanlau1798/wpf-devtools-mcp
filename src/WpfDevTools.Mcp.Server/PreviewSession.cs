@@ -82,6 +82,7 @@ internal sealed partial class PreviewSession : IDisposable
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
                 reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null || reply.Highlight != null ||
+                reply.Image != null ||
                 !selected.IsCurrent())
             {
                 Reset();
@@ -95,7 +96,7 @@ internal sealed partial class PreviewSession : IDisposable
             string[] capabilities = ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
-                "highlightElement"];
+                "highlightElement", "elementScreenshot"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -189,10 +190,13 @@ internal sealed partial class PreviewSession : IDisposable
     {
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property, highlightMilliseconds);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
-        var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe!, token);
+        var reply = method == "screenshot"
+            ? await PipeFrame.ReadImageAsync(pipe!, token)
+            : await InspectionProtocol.ReadAsync<InspectionResponse>(pipe!, token);
         if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
+            (method == "screenshot") != (reply.Image != null) ||
             (method == "highlight") != (reply.Highlight != null) ||
             reply.ReusedExistingHost != null || reply.Error != null || selected?.IsCurrent() != true)
             throw new InvalidDataException();

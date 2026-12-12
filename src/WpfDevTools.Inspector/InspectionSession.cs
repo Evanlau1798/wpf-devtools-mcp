@@ -68,6 +68,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "screenshot" => new InspectionResponse(id, targetId,
+                            Image: scope.Capture(request.ElementId!, action.Token)),
                         "highlight" => new InspectionResponse(id, targetId,
                             Highlight: scope.Highlight(request.ElementId!, request.HighlightMilliseconds!.Value, action.Token)),
                         "ping" => new InspectionResponse(id, targetId, Runtime: new TargetRuntime(
@@ -143,7 +145,7 @@ internal static class InspectionSession
         _ when request.Tree != null => false,
         "summary" or "fields" or "commands" or "ping" => request.ElementId == null,
         "count" when request.ElementId == null => true,
-        "inspect" or "binding" or "number" or "count" =>
+        "inspect" or "binding" or "number" or "count" or "screenshot" =>
             request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
         _ => false
     };

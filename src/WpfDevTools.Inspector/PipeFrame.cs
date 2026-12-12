@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
-internal static class PipeFrame
+internal static partial class PipeFrame
 {
     internal const int MaxBytes = 128 * 1024;
     internal static readonly JsonSerializerOptions Options = new()
@@ -18,12 +18,15 @@ internal static class PipeFrame
         MaxDepth = 10
     };
 
-    public static async Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellation)
+    public static Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellation) =>
+        ReadFrame<T>(stream, cancellation, MaxBytes);
+
+    private static async Task<T> ReadFrame<T>(Stream stream, CancellationToken cancellation, int limit)
     {
         byte[] header = new byte[4];
         await stream.ReadExactlyAsync(header, cancellation).ConfigureAwait(false);
         int count = BinaryPrimitives.ReadInt32LittleEndian(header);
-        ValidateLength(count);
+        ValidateLength(count, limit);
 
         var bytes = new byte[count];
         await stream.ReadExactlyAsync(bytes, cancellation).ConfigureAwait(false);
@@ -31,9 +34,12 @@ internal static class PipeFrame
             ?? throw new JsonException("Missing inspection message.");
     }
 
-    internal static async Task WriteAsync(Stream stream, byte[] bytes, CancellationToken cancellation)
+    internal static Task WriteAsync(Stream stream, byte[] bytes, CancellationToken cancellation) =>
+        WriteFrame(stream, bytes, cancellation, MaxBytes);
+
+    private static async Task WriteFrame(Stream stream, byte[] bytes, CancellationToken cancellation, int limit)
     {
-        ValidateLength(bytes.Length);
+        ValidateLength(bytes.Length, limit);
         byte[] header = new byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
         await stream.WriteAsync(header, cancellation).ConfigureAwait(false);
@@ -41,9 +47,9 @@ internal static class PipeFrame
         await stream.FlushAsync(cancellation).ConfigureAwait(false);
     }
 
-    private static void ValidateLength(int count)
+    private static void ValidateLength(int count, int limit)
     {
-        if (count is <= 0 or > MaxBytes)
+        if (count <= 0 || count > limit)
             throw new InvalidDataException("Inspection message exceeds the allowed size range.");
     }
 }

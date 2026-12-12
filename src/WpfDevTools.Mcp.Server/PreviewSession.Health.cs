@@ -31,9 +31,18 @@ internal sealed partial class PreviewSession
         var scope = new TargetScope(processId, windowHandle);
         try
         {
-            IEnumerable<WindowEndpoint> endpoints = framework == "wpf"
-                ? discoverWindows()
-                : WinUiLease.Discover().Values.Select(entry => entry.Endpoint);
+            if (framework == "winui")
+            {
+                var targets = WinUiTarget.Discover(scope.Matches);
+                cancellationToken.ThrowIfCancellationRequested();
+                var available = targets.Select(w => new
+                {
+                    processId = w.Endpoint.Owner.Id, windowHandle = w.Endpoint.Handle,
+                    executableName = Path.GetFileName(w.Endpoint.Owner.Executable), w.Sources
+                });
+                return Task.FromResult(Result(new { success = true, framework, windows = available, truncated = false }));
+            }
+            var endpoints = discoverWindows();
             cancellationToken.ThrowIfCancellationRequested();
             var matches = endpoints.Where(scope.Matches).OrderBy(e => e.Owner.Id)
                 .ThenBy(e => e.Handle).Take(65).ToArray();
@@ -59,17 +68,37 @@ internal sealed partial class PreviewSession
         {
             if (targetId != address) return Stale();
             var started = Stopwatch.GetTimestamp();
-            if (winApp != null)
+            if (HasWinUi)
+            {
+                double? sdkElapsed = null;
+                if (winSdk != null)
+                {
+                    using var bound = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    bound.CancelAfter(TimeSpan.FromSeconds(3));
+                    await winSdk.Ping(bound.Token);
+                    sdkElapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    if (winApp == null)
+                        return Result(new
+                        {
+                            success = true, targetId, probe = "winui-dispatcher",
+                            processId = winSdk.Window.Owner.Id, windowHandle = winSdk.Window.Handle,
+                            elapsedMs = sdkElapsed
+                        });
+                }
+                var officialStart = Stopwatch.GetTimestamp();
                 return await WithWinUiErrors(async limit =>
                 {
-                    var surface = await winApp.ProbeSurface(limit);
+                    var surface = await winApp!.ProbeSurface(limit);
                     return Result(new
                     {
                         success = true, targetId, probe = "winui-surface",
                         processId = surface.ProcessId, windowHandle = surface.Window,
-                        elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds
+                        elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                        surfaceElapsedMs = Stopwatch.GetElapsedTime(officialStart).TotalMilliseconds,
+                        dispatcherElapsedMs = sdkElapsed
                     });
-                }, token);
+                }, token, alreadyProbed: true);
+            }
 
             if (pipe == null || selected?.IsCurrent() != true)
             {

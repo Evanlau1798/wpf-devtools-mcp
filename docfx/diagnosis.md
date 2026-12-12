@@ -18,7 +18,7 @@ When the task specifies a process or window, pass the known `processId`, `window
 
 To list candidates without connecting, call `get_processes()` for WPF or `get_processes(framework="winui")`. Each row contains a process ID, window handle and executable file name. Full paths and window titles are omitted. The list only covers advertised endpoints and does not guarantee access. Use the same optional `processId` and `windowHandle` filters as on `connect`. Check `truncated` before concluding that a window is missing.
 
-If the session appears stalled, call `ping(targetId)`. A WPF reply (`wpf-dispatcher`) confirms a round trip to the selected window's Dispatcher and includes the target runtime and architecture. The WPF exchange times out after three seconds. A WinUI reply (`winui-surface`) confirms that the same visible DevTools surface and root are available. It cannot establish UI thread responsiveness. `elapsedMs` includes transport overhead and any WinApp CLI startup. Successful probes preserve element IDs. After a timeout, reconnect to the original window and obtain new IDs.
+If the session appears stalled, call `ping(targetId)`. A WPF reply (`wpf-dispatcher`) confirms a round trip to the selected window's Dispatcher and includes the target runtime and architecture. The WPF exchange times out after three seconds. A WinUI reply (`winui-surface`) confirms that the same visible DevTools surface and root are available. Only an SDK Dispatcher probe establishes UI thread responsiveness. `elapsedMs` includes transport overhead and any WinApp CLI startup. Successful probes preserve element IDs. After a timeout, reconnect to the original window and obtain new IDs.
 
 Match each argument name in `tools/list` exactly, including case. Legacy arguments such as `windowFilter` and `selectionStrategy` return `UnknownArgument`. Identify the intended window before retrying with supported identifiers.
 
@@ -52,7 +52,7 @@ Use the same depth, filter, compact and page size options as for the visual tree
 
 ## Count realized visuals in either framework
 
-Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinUI field selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
+Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinApp TextBlock selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
 
 The count includes the root, generated template parts and any collapsed descendants still present in the visual tree. Virtualized rows that have no visual contribute nothing. Each call samples the current tree. No labels, data values or individual nodes are returned.
 
@@ -132,9 +132,34 @@ Only when the task calls for comparing a displayed value with its source, check 
 
 If available, `read_binding_number(targetId, elementId)` **executes application code on the UI thread**. Request it within one minute. One attempt consumes that element ID for source reads, even on a getter exception. Cancelling cannot undo a getter already running. Do not retry automatically. Basic binding reads still work.
 
+## Check validation in a running WinUI 3 app
+
+In a development build, reference `WpfDevTools.WinUI.dll` from the same build as the MCP server. The tested app is an unpackaged x64 .NET 10 app targeting Windows 10.0.26100.0 with Windows App SDK 1.8.260317003. Keep the SDK out of production. Your MCP host handles approval. The SDK checks the connecting process against the configured server executable, Windows user, session and integrity level. Anyone able to run that server under your account can access the enabled window.
+
+On the UI thread after the window and both TextBoxes have loaded, call a method like this from your development code. Keep the form alive for the listener and pass it to the application's existing validation pipeline. `serverPath` is the absolute path of the server registered in the MCP host. Observe the returned task and cancel the token to stop.
+
+```csharp
+using var form = new WinUiValidation(window, ("Amount", amountBox), ("Total", totalBox));
+var ticket = form.Begin();
+// Example output from the app's own validator
+form.Publish(ticket, new ValidationIssue(1, Rule.Range, IssueKind.Shared, "Amount", "Total"));
+await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
+```
+
+Import `WpfDevTools.WinUI`. Use 1–64 unique field identifiers of up to 64 ASCII letters, digits or underscores, starting with a letter. Keep them independent of user input and record IDs. Issue numbers are positive and unique within each batch. Use `Field` for one registered box, `Shared` for several and `Form` or `Unassigned` without keys. Rules are `Required`, `Range`, `Cross` and `Other`. No messages, input values or data objects are sent.
+
+1. Start the app normally. Call `get_processes(framework="winui")` and `connect(framework="winui", processId=..., windowHandle=...)`. Check `providers` for SDK protocol 1 and `customValidation`. An SDK listener without a form offers only a Dispatcher check.
+2. Call `get_validation_errors(targetId)` for the registered form. The `fields` in each issue are zero-based indices into `registered`. Count unregistered realized text boxes and skipped password branches separately using `unregistered` and `protectedBranches`. The SDK never runs validation or reads native validation messages.
+3. For one box call `select_winui_field(targetId, validationKey="Amount")` and pass this `elementId` to `get_validation_errors`. Only issues affecting that box are included. Shared issues keep their kind with the selected box at index zero. A stale ID never widens the query to the entire form.
+4. Interpret an empty list only with `state`. `Published` reports the most recent completed batch, `Pending` means the app started new work and `Unobserved` means no current result. More than 64 issues or a window scan over 12,000 nodes returns `ValidationLimit` without partial results.
+
+Call `Begin`, `Publish` and `Cancel` on the UI thread. Every new ticket supersedes prior work. A late completion returns false. A data context change or unload invalidates the batch and selection. Call `Invalidate()` before switching records in place on the same objects. Routine updates of one record only require a new ticket. Recreate the form and listener for replacement controls. A shared publication revision cannot establish that two fields represent the same record.
+
+A single window has one entry even when it also uses the WinApp launcher below. `winui-sdk` needs no WinApp. `winui-headless` keeps its WinApp tools and can also include the SDK. `ping` checks the SDK Dispatcher (`winui-dispatcher` alone) and the original surface when present. In a combined session it reports `dispatcherElapsedMs` and `surfaceElapsedMs` separately. A newly added provider requires a new connection. If one provider disappears, reconnect and reselect. The two providers issue separate element IDs. Switching the selected field clears prior field and visual IDs. Only WinApp selections support visual queries and text reads.
+
 ## Find the source of WinUI 3 width and visibility
 
-1. Connect with `connect(framework="winui")` and check for `dpValueSource`. Select a node with an ID from `get_visual_tree` or use the field ID from `select_winui_field`. Recycled containers and password fields do not provide reusable tree IDs.
+1. Connect with `connect(framework="winui")` and check for `dpValueSource`. Select a node with an ID from `get_visual_tree` or use the WinApp TextBlock ID from `select_winui_field`. Recycled containers and password fields do not provide reusable tree IDs.
 2. Call `get_dp_value_source` with the same `targetId` and `elementId` and one property, `Width` or `Visibility`. The qualified forms `FrameworkElement.Width` and `UIElement.Visibility` also work.
 3. Read `baseSource` for the winning layer reported by WinApp, such as `Style`, `Local` or `Default`. An unrecognized source returns `SourceUnavailable`. Clearing a local width can reveal a style with the same value. An explicit Auto width can report `valueState="Unset"`, `value=null` and `baseSource="Local"` together.
 

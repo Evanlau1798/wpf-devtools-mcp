@@ -6,9 +6,9 @@ This development build exposes 18 tools over STDIO. Start with `connect`. If the
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `get_processes` | Optional `framework`, `processId`, `windowHandle` | Lists advertised development windows without connecting. Check `truncated` before inferring absence. |
-| `connect` | Optional `framework` (default `wpf`, or `winui`), `processId`, `windowHandle`, `choiceId` | Returns a session-specific `targetId`. Resolve ambiguity using the known window within one minute. |
-| `ping` | `targetId` | WPF Dispatcher round trip or WinUI surface check. `elapsedMs` includes transport and any CLI startup. |
+| `get_processes` | Optional `framework`, `processId`, `windowHandle` | Lists advertised development windows without connecting. Check `truncated` before inferring absence. WinUI lists a window once and reports advertised `sources`. |
+| `connect` | Optional `framework` (default `wpf`, or `winui`), `processId`, `windowHandle`, `choiceId` | Returns a session-specific `targetId`. Resolve ambiguity using the known window within one minute. WinUI lists connected `providers`, versions and capabilities. |
+| `ping` | `targetId` | WPF Dispatcher round trip or WinUI surface check. `elapsedMs` includes transport and any CLI startup. The WinUI SDK also checks the UI thread, with separate timing when both providers are present. |
 | `get_visual_tree` | `targetId`, optional `elementId`, `depth`, `filter`, `compact`, `pageSize`. Continue with `targetId` and `cursor` alone. | Paged structure, template parts and visual IDs. A new visual tree replaces visual tree IDs. WinUI IDs provide no data-row identity. |
 | `get_logical_tree` | `targetId`, optional visual `elementId`, `compareVisual`, `depth`, `filter`, `compact`, `pageSize`. Resume with `targetId` and `cursor` alone. | WPF content structure. Set `compareVisual=true` to pair logical and visual rows by instance. Check `relation`, `skippedBranches` and `depthLimited`. No new IDs. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
@@ -16,12 +16,12 @@ This development build exposes 18 tools over STDIO. Start with `connect`. If the
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
 | `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. Specify one element and property without recursion for member path evidence and fallback status. |
 | `get_viewmodel` | `targetId`, `elementId`, optional `propertyName` | WPF DataContext chain and public CLR property declarations. Compare `contextIndex` only within this reply. Use an exact name to filter before the 64-property limit. No property values or command evaluation. |
-| `get_validation_errors` | `targetId`, optional `elementId` | Published WPF `errors` on the realized window or just one element. Check `bindingIssues` separately for path, transfer and pending update states. Omits messages. Background validation may still be running. |
+| `get_validation_errors` | `targetId`, optional `elementId` | Published WPF `errors` on the realized window or just one element. Check `bindingIssues` separately for path, transfer and pending update states. Omits messages. Background validation may still be running. WinUI `customValidation` covers registered TextBoxes. Check `state`. For a single field, use the ID selected by `validationKey`. |
 | `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. WinUI 3 supports the current value and source for Width and Visibility. |
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |
 | `get_binding` | `targetId`, `elementId` | Simple WPF TextBlock binding and, when available, target text. An unresolved source permits a single metadata read. |
 | `read_binding_number` | `targetId`, `elementId` | Runs a marked WPF application getter once per eligible ID. Use only if explicitly requested and `sourceReadAvailable` is true. Unavailable after late attachment. |
-| `select_winui_field` | `targetId`, `name`, `automationId` | Selects a uniquely named static WinUI TextBlock. Replaces the previous selection and clears tree IDs. |
+| `select_winui_field` | `targetId` plus either `name` and `automationId` together or `validationKey` alone | Select a unique static WinApp TextBlock or an SDK TextBox by registration key. Replaces the last field and clears tree IDs. |
 | `read_winui_field` | `targetId`, `elementId`, `field` | Reads one of `text`, `textBinding` (Binding or Unknown), `visibility`, `parentVisibility`, `regionVisibility` or the matching visibility field with `Source` appended. |
 | `disconnect` | `targetId` | Ends this session and invalidates its IDs. The debug host may remain available for reconnection. |
 

@@ -47,11 +47,17 @@ An SDK app can mark a fast, side-effect-free public `int` or `decimal` property 
 
 Your host manages tool approvals. DevTools opens no confirmation or selection window. The SDK checks the connecting process path in the same Windows user session. Anyone able to run that server under your account can use the enabled endpoint. Keep the installation and the account trusted.
 
-Use `get_processes()` for WPF or `get_processes(framework="winui")` to list advertised debug windows without selecting one. Use `ping(targetId)` to check an existing connection when needed. WPF answers on the target Dispatcher. WinUI verifies the original DevTools surface.
+Use `get_processes()` for WPF or `get_processes(framework="winui")` to list advertised debug windows without selecting one. Use `ping(targetId)` to check an existing connection when needed. WPF answers on the target Dispatcher. WinUI checks the connected WinApp surface, SDK Dispatcher or both.
 
 Use `connect()`, then `get_ui_summary(targetId)` and `get_interaction_readiness(targetId, elementId)`. If the task names a specific process or window, pass its known `processId` or `windowHandle` to `connect` in either framework. Preserve these constraints on retries. A target that has not enabled diagnostics will not be selected. If the button has no name or looks enabled but does nothing, run `get_ui_summary(targetId, kind="commands")`. Use the control type and location to identify the right entry, then repeat the readiness check with its new ID. End with `disconnect(targetId)`. See the [diagnosis guide](https://wpf-mcptools.evanlau1798.com/diagnosis.html) for ambiguous targets and limits.
 
 ## Try WinUI 3
+
+A normally started development window can opt into `WpfDevTools.WinUI`. Call `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form)` after the window loads. Supply a `WinUiValidation` form with registered TextBoxes and publish results from the app's own validator. See the [SDK setup and example](https://wpf-mcptools.evanlau1798.com/diagnosis.html). No WinApp installation is needed for this path.
+
+Use `connect(framework="winui")`. Check `providers` for `customValidation`. Read the form with `get_validation_errors(targetId)`, or use `select_winui_field(targetId, validationKey="Amount")` and request just that field. Check `state` and registration coverage before drawing conclusions. WinApp and the SDK share one window ID when used together. Their element IDs are separate.
+
+### Use WinApp for visual and text queries
 
 Build a trusted local Windows x64 unpackaged C# Debug project. Use the same server registration and PowerShell 7.4 or later. Point the launcher at the complete [official WinApp CLI 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). For a Debug-Unpackaged build, add `-Configuration Debug-Unpackaged`.
 

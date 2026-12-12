@@ -18,7 +18,7 @@
 
 如果想先列出候選視窗，WPF 可呼叫 `get_processes()`，WinUI 3 則用 `get_processes(framework="winui")`。清單只列已提供診斷端點的視窗，每筆包含程序代號、視窗控制代碼及執行檔名稱，省略完整路徑與視窗標題。清單本身無法保證可連線。可沿用 `connect` 的 `processId` 與 `windowHandle` 縮小範圍。判定視窗不存在前須先確認 `truncated`。
 
-懷疑連線卡住時，可呼叫 `ping(targetId)`。WPF 的 `wpf-dispatcher` 表示所選視窗的 Dispatcher 已回應，附上實際執行階段和架構。WPF 往返時限為三秒。WinUI 的 `winui-surface` 表示同一個可見的 DevTools Surface 及根節點仍在，無法據此判斷 UI 執行緒是否正常。`elapsedMs` 包含傳輸時間，WinUI 也包含啟動 CLI 的時間。成功時原元素代號仍有效。逾時後請重新連線到原視窗，並重新取得代號。
+懷疑連線卡住時，可呼叫 `ping(targetId)`。WPF 的 `wpf-dispatcher` 表示所選視窗的 Dispatcher 已回應，附上實際執行階段和架構。WPF 往返時限為三秒。WinUI 的 `winui-surface` 表示同一個可見的 DevTools Surface 及根節點仍在，需另看 SDK Dispatcher 的回應才能判斷 UI 執行緒狀態。`elapsedMs` 包含傳輸時間，WinUI 也包含啟動 CLI 的時間。成功時原元素代號仍有效。逾時後請重新連線到原視窗，並重新取得代號。
 
 所有工具的參數名稱須與 `tools/list` 的大小寫相符。舊版 `windowFilter`、`selectionStrategy` 等參數會得到 `UnknownArgument`。請先核對原本要查的視窗，再用新版識別方式連線。
 
@@ -52,7 +52,7 @@
 
 ## 在兩個框架計算已建立的視覺節點
 
-呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinUI 欄位選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
+呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
 
 計數包含根節點、模板產生的子項，以及收合後仍留在樹中的節點。虛擬化清單尚未建立視覺節點的資料列不計入。每次查詢都重新計數，回覆不含標籤、資料值或個別節點。
 
@@ -132,9 +132,34 @@ WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有�
 
 若可用，請在一分鐘內呼叫 `read_binding_number(targetId, elementId)`。這個工具**會在 UI 執行緒執行應用程式碼**。每個元素代號只可嘗試一次，getter 擲出例外也會消耗這次機會。取消無法撤回已開始的 getter。請勿自動重試。基本綁定查詢仍可使用。
 
+## 在已啟動的 WinUI 3 應用程式查驗證結果
+
+開發版程式可引用與 MCP Server 同一次建置的 `WpfDevTools.WinUI.dll`。實測環境為未封裝的 x64 .NET 10 程式，目標 Windows 10.0.26100.0，Windows App SDK 1.8.260317003。請勿在正式版啟用。MCP 主機負責授權，SDK 會核對連入的 Server 執行檔路徑、Windows 帳號、工作階段與完整性層級。能用該帳號執行指定 Server 的人即可存取已啟用的視窗。
+
+在視窗與兩個 TextBox 載入後，於 UI 執行緒呼叫下列開發用程式。讓表單在監聽期間保持有效，並交給應用程式原有的驗證流程。`serverPath` 是 MCP 主機登錄的 Server 絕對路徑。請觀察工作是否失敗，取消權杖即可停止。
+
+```csharp
+using var form = new WinUiValidation(window, ("Amount", amountBox), ("Total", totalBox));
+var ticket = form.Begin();
+// 應用程式自己的驗證器產生的一筆共同錯誤
+form.Publish(ticket, new ValidationIssue(1, Rule.Range, IssueKind.Shared, "Amount", "Total"));
+await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
+```
+
+匯入 `WpfDevTools.WinUI`。每份表單可登錄 1 至 64 個不同欄位。鍵以英文字母開頭，只能用 ASCII 字母、數字和底線，上限 64 字元。不要使用輸入值或業務列代號。錯誤編號為同批內唯一的正整數。`Field` 指一欄，`Shared` 指多欄，`Form` 與 `Unassigned` 不帶欄位。規則有 `Required`、`Range`、`Cross` 和 `Other`。SDK 不傳送訊息、輸入值或資料物件。
+
+1. 正常啟動程式，呼叫 `get_processes(framework="winui")` 和 `connect(framework="winui", processId=..., windowHandle=...)`。確認 `providers` 有 SDK 協定 1 與 `customValidation`。未提供表單時，SDK 只提供 Dispatcher 回應檢查。
+2. 用 `get_validation_errors(targetId)` 查登錄的整份表單。每筆錯誤的 `fields` 是 `registered` 由零開始的索引。`unregistered` 和 `protectedBranches` 分列已建立但未登錄的文字框及略過的密碼分支。SDK 不會重新執行驗證或讀取原生驗證訊息。
+3. 查單欄時，用 `select_winui_field(targetId, validationKey="Amount")` 取得 `elementId`，再傳給 `get_validation_errors`。只列影響該欄的錯誤，共同錯誤保留類別且只列索引零。過期代號不會自動改查整窗。
+4. 空清單要配合 `state` 判讀。`Published` 表示最近一批已完成，`Pending` 表示應用程式已開始新工作，`Unobserved` 表示目前沒有可用結果。超過 64 筆錯誤或全窗掃描超過 12,000 個節點會回 `ValidationLimit`，不提供局部結果。
+
+請在 UI 執行緒呼叫 `Begin`、`Publish` 和 `Cancel`。新工作使上一張票失效，遲到的發布回傳 false。資料來源變更或欄位卸載會讓整批結果及選取失效。若用同一物件切換業務列，請先呼叫 `Invalidate()`。同列一般更新只需開始新工作。若替換控制項，請重建表單與監聽。兩欄的發布版本相同無法證明它們代表相同資料列。
+
+同一視窗即使也由下方 WinApp 啟動，仍只列一筆。`winui-sdk` 不需要 WinApp。`winui-headless` 保留 WinApp 工具，也可同時包含 SDK。`ping` 會核對已連線的 SDK Dispatcher 和原 Surface。只有 SDK 時回 `winui-dispatcher`，兩者並用時分列 `dispatcherElapsedMs` 和 `surfaceElapsedMs`。新增來源須重連才可使用。任一來源消失時請重連並重新選取。兩個來源各自核發元素代號。切換選取的欄位會清除前次欄位和視覺代號。只有 WinApp 選取的欄位可查視覺樹及文字。
+
 ## 查 WinUI 3 寬度與可見性的來源
 
-1. 用 `connect(framework="winui")` 連線，確認能力清單包含 `dpValueSource`。從 `get_visual_tree` 選擇有代號的節點，或沿用 `select_winui_field` 的欄位代號。回收容器或密碼欄位不提供可重用的視覺節點代號。
+1. 用 `connect(framework="winui")` 連線，確認能力清單包含 `dpValueSource`。從 `get_visual_tree` 選擇有代號的節點，或沿用 `select_winui_field` 的 WinApp TextBlock 代號。回收容器或密碼欄位不提供可重用的視覺節點代號。
 2. 以同一個 `targetId` 和 `elementId` 呼叫 `get_dp_value_source`，指定 `Width` 或 `Visibility`。也接受 `FrameworkElement.Width` 和 `UIElement.Visibility`。一次僅回覆一個屬性。
 3. `baseSource` 是 WinApp 回報的生效層，例如 `Style`、`Local` 或 `Default`。若無法確認來源會回覆 `SourceUnavailable`。即使寬度相同，清除本機值後也可能由樣式接手。明確將寬度設為 Auto 時，可能看到 `valueState="Unset"`、`value=null` 和 `baseSource="Local"` 同時出現。
 

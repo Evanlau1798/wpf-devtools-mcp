@@ -24,6 +24,7 @@ internal sealed partial class PreviewSession
         if (!query.Valid(elementId, logical))
             return Failure("InvalidTreeQuery", "Use a current elementId, non-negative depth, short type filter " +
                 "and pageSize 1-64. Send only targetId and cursor for a continuation.");
+        if (winSdk != null && winApp == null) return RequiresOfficial();
         if (logical && winApp != null)
             return Failure("Unsupported", "Use get_visual_tree for the WinUI visual hierarchy.");
         var started = Stopwatch.GetTimestamp();

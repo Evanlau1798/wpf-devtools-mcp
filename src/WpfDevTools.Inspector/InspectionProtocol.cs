@@ -1,8 +1,8 @@
-using System.Buffers.Binary;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using static WpfDevTools.Inspector.PipeFrame;
 
 [assembly: InternalsVisibleTo("WpfDevTools.Tests.Unit")]
 [assembly: InternalsVisibleTo("WpfDevTools.Mcp.Server")]
@@ -34,29 +34,8 @@ internal static class InspectionProtocol
     internal static bool IsPropertyRead(string method) =>
         method is "bindings" or "source" or "metadata" or "validation" or "viewModel";
 
-    private const int MaxBytes = 128 * 1024;
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        AllowDuplicateProperties = false,
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        MaxDepth = 10
-    };
-
-    public static async Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellation)
-    {
-        byte[] header = new byte[4];
-        await stream.ReadExactlyAsync(header, cancellation).ConfigureAwait(false);
-        int count = BinaryPrimitives.ReadInt32LittleEndian(header);
-        ValidateLength(count);
-
-        var bytes = new byte[count];
-        await stream.ReadExactlyAsync(bytes, cancellation).ConfigureAwait(false);
-        return JsonSerializer.Deserialize<T>(bytes, Options)
-            ?? throw new JsonException("Missing inspection message.");
-    }
+    public static Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellation) =>
+        PipeFrame.ReadAsync<T>(stream, cancellation);
 
     public static async Task WriteAsync<T>(Stream stream, T message, CancellationToken cancellation)
     {
@@ -68,17 +47,6 @@ internal static class InspectionProtocol
         }
         if (bytes.Length > MaxBytes && message is InspectionResponse { Property.ViewModel: not null } model)
             bytes = JsonSerializer.SerializeToUtf8Bytes(model with { Property = new("ViewModelLimit") }, Options);
-        ValidateLength(bytes.Length);
-        byte[] header = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
-        await stream.WriteAsync(header, cancellation).ConfigureAwait(false);
-        await stream.WriteAsync(bytes, cancellation).ConfigureAwait(false);
-        await stream.FlushAsync(cancellation).ConfigureAwait(false);
-    }
-
-    private static void ValidateLength(int count)
-    {
-        if (count is <= 0 or > MaxBytes)
-            throw new InvalidDataException("Inspection message exceeds the allowed size range.");
+        await PipeFrame.WriteAsync(stream, bytes, cancellation).ConfigureAwait(false);
     }
 }

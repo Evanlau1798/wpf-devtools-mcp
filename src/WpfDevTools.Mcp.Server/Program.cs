@@ -27,8 +27,8 @@ var options = new McpServerOptions
             session.Connect, false),
         Tool("get_processes", "List enabled debug windows for wpf (default) or winui. Optional processId and windowHandle narrow " +
             "the list. Does not select or enable a target. A listing does not establish responsiveness.", session.Processes, true),
-        Tool("ping", "Check the selected WPF Dispatcher or WinUI DevTools surface. Elapsed time includes transport " +
-            "and, on WinUI, CLI startup. Surface availability does not prove UI responsiveness.", session.Ping, true),
+        Tool("ping", "Check the WPF Dispatcher or the connected WinUI providers. The SDK checks the UI thread. " +
+            "A WinApp surface alone does not prove UI responsiveness. Timing includes transport and CLI startup.", session.Ping, true),
         Tool("get_visual_tree", "List realized visuals in preorder for the connected window, WinUI surface or a current elementId. " +
             "Use depth (root 0), filter (exact short type), compact or pageSize (1-64). For the next page send only targetId and cursor. " +
             "A fresh tree replaces earlier tree IDs. Null IDs are structural only. No text values are included.",
@@ -48,9 +48,9 @@ var options = new McpServerOptions
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",
             session.Bindings, true),
-        Tool("get_validation_errors", "List published WPF validation errors for one elementId or, if omitted, " +
-            "the realized window. Check bindingIssues separately for path, transfer or pending update states. " +
-            "No messages or revalidation. Empty errors do not establish that validation has finished.",
+        Tool("get_validation_errors", "Read published errors for one elementId or omit it for the window. " +
+            "WPF reports bindingIssues separately. WinUI customValidation covers registered TextBoxes only. " +
+            "Check state and coverage. Empty errors do not establish completion. No messages or revalidation.",
             session.ValidationErrors, true),
         Tool("get_viewmodel", "Follow the WPF DataContext chain from a selected element to the window. " +
             "Read public CLR property declarations on its current context. Optional propertyName is an exact filter. " +
@@ -69,8 +69,9 @@ var options = new McpServerOptions
             "when get_binding reports sourceReadAvailable. One attempt per element ID.", session.ReadNumber, false),
         Tool("get_interaction_readiness", "Inspect IsEnabled on a WPF summary button or visible button from get_visual_tree. IDs from commands also report binding state and command presence. No command evaluation.",
             session.Inspect, true),
-        Tool("select_winui_field", "Select a static WinUI TextBlock by unique x:Name and explicit AutomationId. " +
-            "Use the trusted source. Replaces the last selection. No text is returned.", session.SelectWinUi, true),
+        Tool("select_winui_field", "Use name and automationId together for a static WinApp TextBlock, or validationKey " +
+            "alone for a registered SDK TextBox with customValidation. Get identifiers from the trusted project. " +
+            "Replaces the last field selection and clears visual IDs. No text is returned.", session.SelectWinUi, true),
         Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
             "For a visible field, textBinding returns Binding or Unknown without the text. Unknown includes compiled x:Bind. " +
             "Use regionVisibilitySource, parentVisibilitySource or visibilitySource for the winning source only (Default, Style or Local). " +

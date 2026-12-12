@@ -29,7 +29,7 @@ internal sealed partial class PreviewSession : IDisposable
         string framework = "wpf", int? processId = null, long? windowHandle = null) =>
         ExecuteAsync(async token =>
         {
-            if (pipe != null || winApp != null)
+            if (pipe != null || HasWinUi)
                 return Failure("AlreadyConnected", "Disconnect the current target before selecting another.");
             if (processId is <= 0 || windowHandle is <= 0)
                 return Failure("InvalidTarget", "Use positive identifiers from the known debug launch.");
@@ -125,7 +125,7 @@ internal sealed partial class PreviewSession : IDisposable
     public Task<CallToolResult> Disconnect(string targetId, CancellationToken cancellationToken) =>
         ExecuteAsync(_ =>
         {
-            if ((pipe == null && winApp == null) || targetId != address) return Task.FromResult(Stale());
+            if ((pipe == null && !HasWinUi) || targetId != address) return Task.FromResult(Stale());
             Reset();
             return Task.FromResult(Result(new { success = true }));
         }, TimeSpan.FromSeconds(5), cancellationToken);
@@ -230,6 +230,9 @@ internal sealed partial class PreviewSession : IDisposable
         winUiChoices.Clear();
         winApp?.Dispose();
         winApp = null;
+        winSdk?.Dispose();
+        winSdk = null;
+        validationSelection = null;
         fieldId = null;
         fieldPath = null;
         pipe?.Dispose();

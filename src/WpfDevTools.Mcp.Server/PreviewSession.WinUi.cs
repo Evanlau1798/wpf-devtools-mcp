@@ -7,60 +7,99 @@ namespace WpfDevTools.Mcp.Server;
 
 internal sealed partial class PreviewSession
 {
-    private readonly Dictionary<string, (string File, WinUiLease Entry)> winUiChoices = new();
+    private readonly Dictionary<string, WinUiTarget> winUiChoices = new();
     private WinAppClient? winApp;
+    private WinUiSdkClient? winSdk;
+    private bool HasWinUi => winApp != null || winSdk != null;
+    private static CallToolResult RequiresOfficial() =>
+        Failure("Unsupported", "This operation requires a WinApp debug session.");
     private FieldPath? fieldPath;
     private string? fieldId;
 
     private async Task<CallToolResult> ConnectWinUi(string? choiceId, TargetScope scope, CancellationToken token)
     {
         candidates.Clear();
-        (string File, WinUiLease Entry) picked;
+        WinUiTarget picked;
         if (choiceId != null)
         {
-            if (!winUiChoices.TryGetValue(choiceId, out picked) || Environment.TickCount64 - choicesIssued > 60_000)
+            if (!winUiChoices.TryGetValue(choiceId, out var prior) || Environment.TickCount64 - choicesIssued > 60_000)
                 return Failure("StaleChoice", "Run connect with framework winui again.");
+            if (!scope.Matches(prior.Endpoint)) return NotEnabled();
+            var matches = WinUiTarget.Discover(e => e == prior.Endpoint);
+            if (matches.Count != 1 || matches[0] != prior)
+                return Failure("StaleChoice", "Run connect with framework winui again.");
+            picked = prior;
         }
         else
         {
             winUiChoices.Clear();
-            var available = WinUiLease.Discover().Where(x => scope.Matches(x.Value.Endpoint)).ToList();
+            var available = WinUiTarget.Discover(scope.Matches);
             if (available.Count == 0 && scope.Specified) return NotEnabled();
             if (available.Count == 0)
-                return Failure("NoWinUiWindow", "Start a trusted Debug project with Start-WinUiDebugApp.ps1.");
+                return Failure("NoWinUiWindow", "Open a WinUI SDK development window or use Start-WinUiDebugApp.ps1.");
             if (available.Count > 1)
             {
                 choicesIssued = Environment.TickCount64;
-                foreach (var pair in available)
-                    winUiChoices.Add(Guid.NewGuid().ToString("N"), (pair.Key, pair.Value));
+                foreach (var candidate in available)
+                    winUiChoices.Add(Guid.NewGuid().ToString("N"), candidate);
                 return Result(new
                 {
                     success = false, code = "AmbiguousTarget",
                     next = "Connect with framework winui and the known choiceId within one minute. Do not guess.",
                     choices = winUiChoices.Select(pair => new
                     {
-                        choiceId = pair.Key, processId = pair.Value.Entry.Id, windowHandle = pair.Value.Entry.Window
+                        choiceId = pair.Key, processId = pair.Value.Endpoint.Owner.Id,
+                        windowHandle = pair.Value.Endpoint.Handle, pair.Value.Sources
                     })
                 }, true);
             }
-            picked = (available.Single().Key, available.Single().Value);
+            picked = available[0];
         }
 
         winUiChoices.Clear();
-        if (!scope.Matches(picked.Entry.Endpoint)) return NotEnabled();
-        winApp = await WinAppClient.Connect(picked.File, picked.Entry, token);
+        if (!scope.Matches(picked.Endpoint)) return NotEnabled();
+        if (picked.Official != null)
+            winApp = await WinAppClient.Connect(picked.File!, picked.Official, token);
+        if (picked.Sdk != null)
+        {
+            try { winSdk = await WinUiSdkClient.Connect(picked.Sdk, token); }
+            catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException)
+            {
+                Reset();
+                return Failure("InvalidHandshake", "Check that the app and server use a compatible WinUI SDK.");
+            }
+            if (winApp != null) await winApp.ProbeSurface(token);
+        }
+        if (WinUiTarget.Discover(e => e == picked.Endpoint).SingleOrDefault() != picked)
+            throw new WinUiFault("WinUiWindowChanged");
+
         address = Guid.NewGuid().ToString("N");
-        return Result(new { success = true, targetId = address, mode = "winui-headless",
-            capabilities = new[] { "namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree", "dpValueSource" } });
+        string[] official = winApp == null ? [] :
+            ["namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree", "dpValueSource"];
+        string[] sdk = winSdk == null ? [] : winSdk.CustomValidation
+            ? ["dispatcherPing", "customValidation"] : ["dispatcherPing"];
+        var providers = new List<object>();
+        if (winApp != null) providers.Add(new { source = "winapp", version = "0.8.0", capabilities = official });
+        if (winSdk != null) providers.Add(new { source = "sdk", version = "1", capabilities = sdk });
+        return Result(new { success = true, targetId = address, mode = winApp == null ? "winui-sdk" : "winui-headless",
+            capabilities = official.Concat(sdk), providers });
     }
 
-    public Task<CallToolResult> SelectWinUi(string targetId, string name, string automationId,
-        CancellationToken cancellationToken) => WinUiOperation(async token =>
+    public Task<CallToolResult> SelectWinUi(string targetId, CancellationToken cancellationToken,
+        string? name = null, string? automationId = null, string? validationKey = null) =>
+        WinUiOperation(targetId, async token =>
     {
-        if (winApp == null || targetId != address) return Stale();
+        validationSelection = null;
         fieldId = null;
         fieldPath = null;
-        winApp.ClearTree();
+        winApp?.ClearTree();
+        if (validationKey != null)
+        {
+            if (name != null || automationId != null || !WpfDevTools.Inspector.WinUiMessage.ValidKey(validationKey))
+                return Failure("InvalidField", "Use only the validationKey registered in the app.");
+            return await SelectValidation(targetId, validationKey, token);
+        }
+        if (winApp == null) return RequiresOfficial();
         if (string.IsNullOrWhiteSpace(name) || name.Length > 128 ||
             string.IsNullOrWhiteSpace(automationId) || automationId.Length > 128)
             return Failure("InvalidField", "Supply an exact x:Name and AutomationId from the trusted project.");
@@ -69,25 +108,49 @@ internal sealed partial class PreviewSession
         await winApp.VerifyKey(fieldPath, token);
         fieldId = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId, elementId = fieldId });
-    }, cancellationToken);
+    }, cancellationToken, fromSdk: validationKey != null);
 
     public Task<CallToolResult> ReadWinUi(string targetId, string elementId, string field,
-        CancellationToken cancellationToken) => WinUiOperation(async token =>
+        CancellationToken cancellationToken) => WinUiOperation(targetId, async token =>
     {
-        if (winApp == null || targetId != address) return Stale();
+        if (winApp == null) return RequiresOfficial();
         if (fieldPath == null || elementId != fieldId) return WinUiError("StaleElement");
         var value = await WinUiInspection.Read(winApp, fieldPath, field, token);
         return Result(new { success = true, targetId, elementId, field, value });
     }, cancellationToken);
 
-    private Task<CallToolResult> WinUiOperation(Func<CancellationToken, Task<CallToolResult>> operation,
-        CancellationToken cancellation) => ExecuteAsync(token => WithWinUiErrors(operation, token),
-            TimeSpan.FromSeconds(20), cancellation);
+    private Task<CallToolResult> WinUiOperation(string targetId, Func<CancellationToken, Task<CallToolResult>> operation,
+        CancellationToken cancellation, bool fromSdk = false) => ExecuteAsync(token => targetId != address || !HasWinUi
+            ? Task.FromResult(Stale()) : WithWinUiErrors(operation, token, fromSdk), TimeSpan.FromSeconds(20), cancellation);
+
+    // A result from one provider cannot survive loss of the other selected provider.
+    private async Task CheckCompanion(bool fromSdk, CancellationToken token)
+    {
+        if (winSdk == null || winApp == null) return;
+        if (fromSdk)
+        {
+            await winApp.ProbeSurface(token);
+            return;
+        }
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(3));
+        try { await winSdk.Ping(deadline.Token); }
+        catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            throw new WinUiFault("StaleTarget");
+        }
+    }
 
     private async Task<CallToolResult> WithWinUiErrors(Func<CancellationToken, Task<CallToolResult>> operation,
-        CancellationToken token)
+        CancellationToken token, bool fromSdk = false, bool alreadyProbed = false)
     {
-        try { return await operation(token); }
+        try
+        {
+            if (!alreadyProbed) await CheckCompanion(fromSdk, token);
+            var result = await operation(token);
+            await CheckCompanion(fromSdk, token);
+            return result;
+        }
         catch (WinUiFault e)
         {
             if (e.Message is "StaleElement" or "FieldNotFound" or "AmbiguousField" or "UnsupportedField")
@@ -109,6 +172,7 @@ internal sealed partial class PreviewSession
 
     private static CallToolResult WinUiError(string code) => Failure(code, code switch
     {
+        "ConflictingSources" => "Check for duplicate providers on the same WinUI window. No source was chosen.",
         "FieldNotFound" or "StaleElement" => "Select the current instance again using the trusted source.",
         "AmbiguousField" => "Use a unique x:Name. No candidate was selected.",
         "UnsupportedField" => "Use a static TextBlock under two supported containers.",

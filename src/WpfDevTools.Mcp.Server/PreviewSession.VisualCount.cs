@@ -12,6 +12,7 @@ internal sealed partial class PreviewSession
         if (targetId != address) return Stale();
         if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
             return Failure("InvalidElement", "Use a current elementId or omit it for the window.");
+        if (winSdk != null && winApp == null) return RequiresOfficial();
         if (winApp != null)
             return await WithWinUiErrors(async limit =>
             {

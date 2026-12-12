@@ -30,6 +30,9 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method == "validation" && HasWinUi)
+            return await WithWinUiErrors(limit => WinUiValidationErrors(targetId, elementId, limit), token, fromSdk: true);
+        if (winSdk != null && winApp == null) return RequiresOfficial();
         if (winApp != null)
             return await WinUiProperty(targetId, method, elementId, query, token);
         if (pipe == null || selected?.IsCurrent() != true)

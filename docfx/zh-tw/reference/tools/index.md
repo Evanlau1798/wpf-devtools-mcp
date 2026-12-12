@@ -6,9 +6,9 @@
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
-| `get_processes` | 可選 `framework`、`processId`、`windowHandle` | 列出已提供診斷端點的開發視窗，保留目前連線。若 `truncated` 為真，不能斷定清單以外的視窗不存在。 |
-| `connect` | 可選 `framework`（預設 `wpf`，也可用 `winui`）、`processId`、`windowHandle`、`choiceId` | 取得當次連線的 `targetId`。出現多個候選時，請在一分鐘內依已知視窗選取。 |
-| `ping` | `targetId` | 確認 WPF Dispatcher 是否回應，或核對 WinUI Surface。`elapsedMs` 包含傳輸與必要的 CLI 啟動時間。 |
+| `get_processes` | 可選 `framework`、`processId`、`windowHandle` | 列出已提供診斷端點的開發視窗，保留目前連線。若 `truncated` 為真，不能斷定清單以外的視窗不存在。WinUI 每個視窗只列一筆，`sources` 說明已公告的來源。 |
+| `connect` | 可選 `framework`（預設 `wpf`，也可用 `winui`）、`processId`、`windowHandle`、`choiceId` | 取得當次連線的 `targetId`。出現多個候選時，請在一分鐘內依已知視窗選取。WinUI 的 `providers` 分列已連線來源、版本與能力。 |
+| `ping` | `targetId` | 確認 WPF Dispatcher 是否回應，或核對 WinUI Surface。`elapsedMs` 包含傳輸與必要的 CLI 啟動時間。有 WinUI SDK 時也會核對 UI 執行緒並在雙來源時分列時間。 |
 | `get_visual_tree` | `targetId`，可選 `elementId`、`depth`、`filter`、`compact`、`pageSize`。續頁只帶 `targetId` 和 `cursor`。 | 分頁回傳結構、模板子項與視覺代號。另開視覺樹查詢會使舊視覺樹代號失效。WinUI 樹代號無法證明資料列身分。 |
 | `get_logical_tree` | `targetId`，可選視覺 `elementId`、`compareVisual`、`depth`、`filter`、`compact`、`pageSize`。續頁只帶 `targetId` 和 `cursor`。 | WPF 邏輯內容。設 `compareVisual=true` 可依實例配對邏輯與視覺節點。核對 `relation`、`skippedBranches`、`depthLimited`。不發新代號。 |
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
@@ -16,12 +16,12 @@
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |
 | `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 同時指定元素和屬性且不遞迴時，簡單路徑可查分段證據和替代值旗標。 |
 | `get_viewmodel` | `targetId`、`elementId`，可選 `propertyName` | WPF DataContext 來源鏈與公開 CLR 屬性宣告。`contextIndex` 只供同次回覆比較。可用完整名稱篩選，再取前 64 筆。不讀取屬性值或求值命令。 |
-| `get_validation_errors` | `targetId`，可選 `elementId` | WPF 視窗已建立的視覺節點或指定元素。`errors` 列出當下已公布的錯誤。`bindingIssues` 分列路徑、更新失敗和待更新狀態。省略錯誤訊息，無法確認背景驗證是否結束。 |
+| `get_validation_errors` | `targetId`，可選 `elementId` | WPF 視窗已建立的視覺節點或指定元素。`errors` 列出當下已公布的錯誤。`bindingIssues` 分列路徑、更新失敗和待更新狀態。省略錯誤訊息，無法確認背景驗證是否結束。WinUI `customValidation` 只查登錄的 TextBox。核對 `state`，單欄須用 `validationKey` 選取的代號。 |
 | `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 WinUI 3 可查 Width 與 Visibility 的生效來源和值。 |
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |
 | `get_binding` | `targetId`、`elementId` | WPF TextBlock 的簡單綁定及可取得的目標文字。若無法確認來源，該代號僅能查詢一次綁定描述。 |
 | `read_binding_number` | `targetId`、`elementId` | 每個符合條件的代號可執行一次已標記的 WPF getter。僅在明確要求且 `sourceReadAvailable` 為真時使用。事後接入不提供。 |
-| `select_winui_field` | `targetId`、`name`、`automationId` | 選定名稱唯一的靜態 WinUI TextBlock，取代先前選取並清除樹代號。 |
+| `select_winui_field` | `targetId`，另傳 `name` 與 `automationId` 或單獨傳 `validationKey` | WinApp 定位名稱唯一的靜態 TextBlock，SDK 依登錄鍵定位驗證用 TextBox。切換會清除舊欄位和樹代號。 |
 | `read_winui_field` | `targetId`、`elementId`、`field` | 單欄讀取 `text`、`textBinding`（Binding 或 Unknown）、`visibility`、`parentVisibility`、`regionVisibility`。三種顯隱欄位可在名稱末尾加 `Source` 查生效來源。 |
 | `disconnect` | `targetId` | 結束連線並使代號失效。偵錯主機仍可能接受重新連線。 |
 

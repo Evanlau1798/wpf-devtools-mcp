@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260317003" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../WpfDevTools.Inspector/PeerIdentity.cs" Link="Transport/PeerIdentity.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WindowEndpoint.cs" Link="Transport/WindowEndpoint.cs" />
+    <Compile Include="../WpfDevTools.Inspector/PipeFrame.cs" Link="Transport/PipeFrame.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiSdkEndpoint.cs" Link="Transport/WinUiSdkEndpoint.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiMessage.cs" Link="Transport/WinUiMessage.cs" />
+  </ItemGroup>
+</Project>

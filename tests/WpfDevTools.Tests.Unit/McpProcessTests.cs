@@ -29,7 +29,7 @@ public sealed partial class McpProcessTests
                 "get_dp_value_source", "get_interaction_readiness", "get_layout_info", "get_logical_tree", "get_namescope", "get_processes",
                 "get_resource_chain", "get_template_tree", "get_triggers", "get_ui_summary", "get_validation_errors", "get_viewmodel",
                 "get_visual_count",
-                "get_visual_tree", "highlight_element", "ping", "read_binding_number",
+                "get_visual_tree", "highlight_element", "modify_viewmodel", "ping", "read_binding_number",
                 "read_viewmodel_property", "read_winui_field", "select_winui_field", "serialize_to_xaml" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));

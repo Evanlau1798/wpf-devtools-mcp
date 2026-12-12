@@ -29,7 +29,9 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandQuery? Command = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? CommandResult = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReadRequest? ModelRead = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReading? Reading = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReading? Reading = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditRequest? Edit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditResult? Edited = null)
 {
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
@@ -54,7 +56,12 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             return false;
         if (ModelCursor != null && (Method != "viewModel" || !ModelPages.Key(ModelCursor))) return false;
         if (ModelCommands != null || CommandExecution != null || CommandResult != null) return false;
-        if (Reading != null) return false;
+        if (Reading != null || Edited != null) return false;
+        if (Method == "editModelProperty")
+            return elementsAvailable && dataAvailable && Generation > 0 && Duration == null && Command == null &&
+                RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null && ModelRead == null &&
+                Edit?.Valid() == true && PublishedModel.Filter(Edit.PropertyName);
+        if (Edit != null) return false;
         if (Method == "readModelProperty")
             return elementsAvailable && dataAvailable && Generation > 0 && Duration == null && Command == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
@@ -113,7 +120,12 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             return false;
         if (ModelCursor != null || PropertyName != null || Command != null ||
             ModelCommands != null && (Method != "connect" || ModelCommands != true || NamedElements != true)) return false;
-        if (ModelRead != null) return false;
+        if (ModelRead != null || Edit != null) return false;
+        if (Method == "editModelProperty")
+            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
+                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
+                CommandResult == null && Reading == null && request.Edit != null && Edited?.Valid(request.Edit) == true;
+        if (Edited != null) return false;
         if (Method == "readModelProperty")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&

@@ -27,18 +27,23 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         active.Dispose();
     }
 
-    internal WinUiMessage ReadValue(WinUiMessage request, Func<bool> connected)
+    internal WinUiMessage ModelValue(WinUiMessage request, Func<bool> connected)
     {
-        var reply = request with { ModelRead = null };
+        var reply = request with { ModelRead = null, Edit = null };
+        var edit = request.Edit;
+        WinUiMessage Failure(string readCode, string writeCode) => edit == null
+            ? reply with { Reading = new(readCode) }
+            : reply with { Edited = new(edit.WriteId, edit.PropertyName, writeCode) };
         if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
-            !active.Current()) return reply with { Reading = new("StaleElement") };
+            !active.Current()) return Failure("StaleElement", "StaleWrite");
         try
         {
-            return reply with { Reading = active.ReadValue(request.ModelRead!, connected) };
+            return edit == null ? reply with { Reading = active.ReadValue(request.ModelRead!, connected) }
+                : reply with { Edited = active.EditValue(edit, connected) };
         }
         catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
         {
-            return reply with { Reading = new("ReadInterrupted") };
+            return Failure("ReadInterrupted", "WriteInterrupted");
         }
         finally
         {
@@ -233,6 +238,9 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
 
         private readonly ModelPages pages = new();
         private readonly ModelValueReader reader = new();
+
+        internal ModelEditResult EditValue(ModelEditRequest request, Func<bool> connected) =>
+            reader.Edit(element.DataContext, request, () => connected() && Current());
 
         internal ModelReading ReadValue(ModelReadRequest request, Func<bool> connected) =>
             reader.Read(element.DataContext, request, () => connected() && Current());

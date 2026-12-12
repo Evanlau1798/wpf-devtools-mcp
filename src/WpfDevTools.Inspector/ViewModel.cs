@@ -146,28 +146,58 @@ public sealed partial class WindowInspection
 
     private void ClearModelRead()
     {
+        valueReader.Clear();
         readSelection?.Watch.Dispose();
         readSelection = null;
+    }
+
+    private bool TryReadContext(string id, Func<bool> peer, CancellationToken token, out object? model,
+        out Func<bool> current)
+    {
+        current = null!;
+        model = null;
+        if (readSelection is not { } selection || id != selection.Id || RequiresCustomChildren(id) ||
+            TreeRoot(id) is not { } address ||
+            ResolveVisual(address, visible: true) is not FrameworkElement field)
+            return false;
+        var context = field.DataContext;
+        model = context;
+        current = () => !token.IsCancellationRequested && peer() && selection.Watch.Matches(field) &&
+            TreeRoot(id) is { } path && ReferenceEquals(ResolveVisual(path, visible: true), field) &&
+            ReferenceEquals(context, field.DataContext) && selection.Watch.Matches(field);
+        return true;
     }
 
     internal ModelReading ReadModelProperty(string id, ModelReadRequest request, Func<bool> peer, CancellationToken token)
     {
         window.VerifyAccess();
+        bool keep = false;
         try
         {
-            if (readSelection is not { } selection || id != selection.Id || RequiresCustomChildren(id) ||
-                TreeRoot(id) is not { } address ||
-                ResolveVisual(address, visible: true) is not FrameworkElement field)
-                return new("StaleRead");
-            var model = field.DataContext;
-            return valueReader.Read(model, request, () =>
-                !token.IsCancellationRequested && peer() && selection.Watch.Matches(field) &&
-                TreeRoot(id) is { } current && ReferenceEquals(ResolveVisual(current, visible: true), field) &&
-                ReferenceEquals(model, field.DataContext) && selection.Watch.Matches(field));
+            if (!TryReadContext(id, peer, token, out var model, out var current)) return new("StaleRead");
+            var result = valueReader.Read(model, request, current);
+            keep = result.WriteId != null;
+            return result;
         }
         catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
         {
             return new("ReadInterrupted");
+        }
+        finally { if (!keep) ClearModelRead(); }
+    }
+
+    internal ModelEditResult EditModelProperty(string id, ModelEditRequest request, Func<bool> peer, CancellationToken token)
+    {
+        window.VerifyAccess();
+        try
+        {
+            return TryReadContext(id, peer, token, out var model, out var current)
+                ? valueReader.Edit(model, request, current)
+                : new(request.WriteId, request.PropertyName, "StaleWrite");
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
+        {
+            return new(request.WriteId, request.PropertyName, "WriteInterrupted");
         }
         finally { ClearModelRead(); }
     }

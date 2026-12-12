@@ -148,8 +148,8 @@ public static class WinUiInspectionHost
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
                         DataInspection = true, ModelCommands = true, CommandExecution = true },
-                    "readModelProperty" =>
-                        elements.ReadValue(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "readModelProperty" or "editModelProperty" =>
+                        elements.ModelValue(request, () => !token.IsCancellationRequested && clientConnected()),
                     "listCommands" or "evaluateCommands" or "executeCommand" =>
                         elements.Commands(request, () => !token.IsCancellationRequested && clientConnected()),
                     "selectElement" or "highlight" or "clearElement" or "geometry" or "binding" or "viewModel" =>

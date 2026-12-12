@@ -23,7 +23,7 @@ internal static class InspectionSession
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
             if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null,
-                    HighlightMilliseconds: null, Command: null, ModelRead: null } ||
+                    HighlightMilliseconds: null, Command: null, ModelRead: null, Edit: null } ||
                 hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
@@ -70,6 +70,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "editModelProperty" => new InspectionResponse(id, targetId,
+                            Edited: scope.EditModelProperty(request.ElementId!, request.Edit!, isCurrentPeer, action.Token)),
                         "readModelProperty" => new InspectionResponse(id, targetId,
                             Reading: scope.ReadModelProperty(request.ElementId!, request.ModelRead!, isCurrentPeer, action.Token)),
                         "listCommands" or "evaluateCommands" or "executeCommand" => new InspectionResponse(id, targetId,
@@ -141,6 +143,10 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "editModelProperty" => request.Tree == null && request.Property == null && request.Command == null &&
+            request.ModelRead == null && request.HighlightMilliseconds == null &&
+            ModelPages.Key(request.ElementId) && request.Edit?.Valid() == true,
+        _ when request.Edit != null => false,
         "readModelProperty" => request.Tree == null && request.Property == null && request.Command == null &&
             request.HighlightMilliseconds == null && ModelPages.Key(request.ElementId) && request.ModelRead?.Valid() == true,
         _ when request.ModelRead != null => false,

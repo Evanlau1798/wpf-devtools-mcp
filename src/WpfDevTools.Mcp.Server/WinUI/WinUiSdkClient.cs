@@ -76,6 +76,10 @@ internal sealed class WinUiSdkClient : IDisposable
         string? cursor) =>
         Exchange(method, token, generation: generation, property: property, cursor: cursor);
 
+    internal async Task<ModelEditResult> EditModelProperty(long generation, ModelEditRequest request,
+        CancellationToken token) =>
+        (await Exchange("editModelProperty", token, generation: generation, edit: request)).Edited!;
+
     internal async Task<ModelReading> ReadModelProperty(long generation, ModelReadRequest request,
         CancellationToken token) =>
         (await Exchange("readModelProperty", token, generation: generation, read: request)).Reading!;
@@ -87,12 +91,12 @@ internal sealed class WinUiSdkClient : IDisposable
     private async Task<WinUiMessage> Exchange(string method, CancellationToken token,
         string? key = null, long? generation = null, string? rootKey = null, string? sdkName = null,
         int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
-        ModelReadRequest? read = null)
+        ModelReadRequest? read = null, ModelEditRequest? edit = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
-            PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read);
+            PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
             ModelCommands, CommandExecution))
             throw new InvalidDataException();

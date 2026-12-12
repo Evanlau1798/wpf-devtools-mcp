@@ -193,11 +193,23 @@ When present, pass `nextCursor` once as `cursor` with the same target, element a
 
 ### Read one model value explicitly
 
-Use a known non-sensitive development field. Select a visible element in any WPF mode or use a WinUI SDK `sdkName` selection. Call `get_viewmodel(targetId, elementId, propertyName="Quantity")`. A unique, publicly readable Int32 or Boolean may offer a `readId`. Omitting the name never offers a value read.
+Use a known non-sensitive development field. Select a visible element in any WPF mode or use a WinUI SDK `sdkName` selection. Call `get_viewmodel(targetId, elementId, propertyName="Quantity")`. A unique, publicly readable Int32, Boolean or Decimal may offer a `readId`. Omitting the name never offers a value read.
 
-Only when you intend to run app code, call `read_viewmodel_property(targetId, elementId, propertyName="Quantity", readId=...)`. The latest offer lasts at most 60 seconds and works once. The tool calls just the selected getter. Its numeric or Boolean `value` describes the getter's answer. It cannot establish the stored value or business version. Application code can change data or contact external services. `StaleRead` indicates an invalid selection or offer and `GetterFailed` indicates a getter failure. Following `ReadInterrupted`, a timeout or disconnection, code may have run. Never auto-retry.
+Only when you intend to run app code, call `read_viewmodel_property(targetId, elementId, propertyName="Quantity", readId=...)`. The latest offer lasts at most 60 seconds and works once. The tool calls just the selected getter. Its `value` describes the getter's answer. It cannot establish the stored value or business version. Application code can change data or contact external services. `StaleRead` indicates an invalid selection or offer and `GetterFailed` indicates a getter failure. Following `ReadInterrupted`, a timeout or disconnection, code may have run. Never auto-retry.
 
 `ContextUnavailable` indicates that a chain to the selected window could not be established. For `ViewModelLimit`, narrow the property filter or select a shallower element. Chains over 64 entries and oversized responses return no partial chain.
+
+## Change a model property
+
+Only request an intentional change to a known non-sensitive development field. Use a WPF visual selection or a WinUI SDK `sdkName` selection. First read that exact property with `read_viewmodel_property`. A response can offer a `writeId` for a public mutable Int32, Boolean or Decimal property on the same managed object. Without this ID, stop. A public setter declaration alone is insufficient.
+
+For example, after reading 12, call `modify_viewmodel(targetId, elementId, propertyName="Quantity", writeId=..., expectedValue=12, value=45)`. Keep both values the same type as the observation. Use the ID once within 60 seconds. A fresh model query or active command invalidates the offer. The tool rechecks that field, calls the setter at most once, then reads the same field again if the selection remains current. Each step can have external effects.
+
+Decimal uses `{"decimal":"12.30"}`. Copy the exact object into `expectedValue` and use the same format for the replacement. Keep the decimal point, trailing zeros and the sign of zero. Exponents, group separators, leading plus signs, redundant leading zeros, overflow and rounding are rejected. The check distinguishes `12.3` from `12.30`.
+
+- `Matched` means the final getter returned the requested value. Verify the stored value, notifications and display independently. A model can silently change and revert between reads. `businessVersion` stays `Unknown`. This check gives no atomic update guarantee.
+- `ValueChanged`, `GetterFailed`, `CheckInterrupted` or `StaleWrite` prevent a setter call. `InvalidModelValue` rejects mismatched types.
+- `ReadbackDiffers`, `ReadbackFailed` or `ReadbackInterrupted` follow a setter that returned. `SetterThrew` can mean a partial change. On `WriteInterrupted`, timeout or disconnection the setter may already have run. Check the application. Never automatically repeat or undo the change.
 
 ## Why does the form still fail after clearing an error?
 

@@ -38,7 +38,7 @@ internal sealed partial class PreviewSession
             });
         var m = result.Model!;
         if (m.NextCursor != null) modelPage = (elementId, query.PropertyName, m.NextCursor);
-        if (m.Offer != null) modelRead = (elementId, query.PropertyName!, m.Offer);
+        if (m.Offer != null) modelRead = (elementId, query.PropertyName!, m.Offer, m.Properties[0].PublicSetter);
         return Result(new
         {
             success = true, targetId, elementId, framework = "winui", source = "sdk", sourceEvaluated = false,

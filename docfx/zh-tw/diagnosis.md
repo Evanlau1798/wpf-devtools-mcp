@@ -193,11 +193,23 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 ### 明確讀取一個模型值
 
-只用於已確認不含敏感資料的開發欄位。WPF 三種接入先選取可見的元素，WinUI 3 開發 SDK 則使用 `sdkName`。呼叫 `get_viewmodel(targetId, elementId, propertyName="Quantity")`。唯一符合且可公開讀取的 Int32、Boolean 屬性可能提供 `readId`。省略欄名不會產生讀值代號。
+只用於已確認不含敏感資料的開發欄位。WPF 三種接入先選取可見的元素，WinUI 3 開發 SDK 則使用 `sdkName`。呼叫 `get_viewmodel(targetId, elementId, propertyName="Quantity")`。唯一符合且可公開讀取的 Int32、Boolean 或 Decimal 屬性可能提供 `readId`。省略欄名不會產生讀值代號。
 
-若確實要執行應用程式碼，使用 `read_viewmodel_property(targetId, elementId, propertyName="Quantity", readId=...)`。代號最多有效 60 秒，限最新查詢使用一次。工具只呼叫該欄 getter，`value` 是它當下回傳的數字或布林值，無法證明實際儲存內容或業務版本。執行可能改變資料或聯絡外部服務。`StaleRead` 表示代號不適用，`GetterFailed` 表示 getter 失敗。遇到 `ReadInterrupted`、逾時或失聯，應用程式碼可能已執行，請勿自動重送。
+若確實要執行應用程式碼，使用 `read_viewmodel_property(targetId, elementId, propertyName="Quantity", readId=...)`。代號最多有效 60 秒，限最新查詢使用一次。工具只呼叫該欄 getter，`value` 是它當下的回覆，無法證明實際儲存內容或業務版本。執行可能改變資料或聯絡外部服務。`StaleRead` 表示代號不適用，`GetterFailed` 表示 getter 失敗。遇到 `ReadInterrupted`、逾時或失聯，應用程式碼可能已執行，請勿自動重送。
 
 `ContextUnavailable` 表示無法確認一路到所選視窗的關係。收到 `ViewModelLimit` 時可指定屬性名稱或改查較上層的元素。超過 64 層或回覆過大時，不會回傳殘缺的鏈。
+
+## 修改模型屬性
+
+僅在明確要修改已確認非敏感的開發資料時使用。選取 WPF 視覺元素或 WinUI SDK 的 `sdkName` 元素，以 `read_viewmodel_property` 明確讀取該欄。若同一受管物件有可修改的公開 Int32、Boolean 或 Decimal 屬性，回覆可能提供 `writeId`。沒有代號就停下，僅憑公開 setter 宣告無法判定能寫入。
+
+例如讀到 12 後，呼叫 `modify_viewmodel(targetId, elementId, propertyName="Quantity", writeId=..., expectedValue=12, value=45)`。兩個值都須符合原值型別。代號限 60 秒內使用一次。重新查詢模型或主動求值、執行命令會使代號失效。工具重讀原欄核對，至多呼叫一次 setter，選取仍有效才回讀同一欄。每一步都可能影響外部服務。
+
+Decimal 使用 `{"decimal":"12.30"}`，原樣傳回讀到的物件作為 `expectedValue`。新值也須使用這種格式。以句點分隔小數，保留末尾零及負零符號。科學記號、千分位、前置正號、多餘前置零、超出 .NET Decimal 範圍或需要捨入的值都會被拒絕。`12.3` 與 `12.30` 的小數位數不同，核對時視為不同值。
+
+- `Matched` 代表最後一次 getter 回傳請求值。請另驗實際儲存值、通知與畫面。兩次讀取間可能發生無通知的變更又還原，`businessVersion` 仍為 `Unknown`，無法保證原子更新。
+- `ValueChanged`、`GetterFailed`、`CheckInterrupted` 或 `StaleWrite` 表示未呼叫 setter。型別不符回覆 `InvalidModelValue`。
+- `ReadbackDiffers`、`ReadbackFailed` 或 `ReadbackInterrupted` 表示 setter 已返回。`SetterThrew` 仍可能已部分寫入。若收到 `WriteInterrupted`、逾時或失聯，setter 可能已執行。請檢查應用，禁止自動重送或還原。
 
 ## 錯誤已清除，為何表單仍然無法送出？
 

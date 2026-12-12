@@ -55,6 +55,7 @@ internal sealed partial class PreviewSession
                 return Failure("StaleCursor", "Use the latest cursor on the same selection and filter.");
             modelPage = null;
             modelRead = null;
+            modelEdit = null;
         }
         if (method is "bindings" or "viewModel" && winSdk?.DataInspection == true)
             return await WithWinUiErrors(limit => SdkData(targetId, elementId, method, query, limit), token, fromSdk: true);
@@ -211,7 +212,7 @@ internal sealed partial class PreviewSession
             {
                 if (query.Cursor != null || !offer.Matches(query.PropertyName, model.Properties, model.PropertiesTruncated))
                     throw new InvalidDataException();
-                modelRead = (elementId!, query.PropertyName!, offer);
+                modelRead = (elementId!, query.PropertyName!, offer, model.Properties[0].PublicSetter);
             }
             return Result(new
             {

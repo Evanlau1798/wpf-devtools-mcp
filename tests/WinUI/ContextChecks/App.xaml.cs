@@ -83,6 +83,40 @@ internal sealed class Scenario
         finally { parent.Children.Remove(label); }
     }
 
+    private async Task CheckModelEdit(Client client)
+    {
+        var row = new ScalarProbe();
+        var other = new ScalarProbe();
+        var label = new TextBlock { Name = "Approval", DataContext = row, Text = "Approval" };
+        parent.Children.Add(label);
+        try
+        {
+            await Task.Delay(100);
+            var element = await client.Select("sdkName", "Approval");
+            const string property = "Approved";
+            async Task<string> Observe()
+            {
+                var reply = await client.Inspect("get_viewmodel", element, property);
+                var value = await client.Observe(element, property, reply.GetProperty("readId").GetString()!);
+                return value.GetProperty("writeId").GetString()!;
+            }
+            var first = await Observe();
+            var result = await client.Edit(element, property, first, false, true);
+            Require(result.GetProperty("status").GetString() == "Matched" && row.Stored &&
+                row.Reads == 3 && row.Writes == 1, "Unexpected edit outcome.");
+            await client.Edit(element, property, first, false, true, "StaleWrite");
+            var second = await Observe();
+            row.Stored = false;
+            await client.Edit(element, property, second, true, false, "ValueChanged");
+            var third = await Observe();
+            row.Change = () => { label.DataContext = other; label.DataContext = row; };
+            await client.Edit(element, property, third, false, true, "CheckInterrupted");
+            Require(!row.Stored && row.Reads == 7 && row.Writes == 1 && row.Adjacent == 0 &&
+                other.Reads == 0 && other.Writes == 0, "Stale selection triggered application code.");
+        }
+        finally { parent.Children.Remove(label); }
+    }
+
     private async Task CheckModelPages(Client client)
     {
         var data = new Button();
@@ -250,6 +284,7 @@ internal sealed class Scenario
                 await CheckSources(client);
                 await CheckModelPages(client);
                 await CheckModelValue(client);
+                await CheckModelEdit(client);
                 await CheckCommands(client);
                 restoreInsideHandler = false;
                 box.DataContext = record;

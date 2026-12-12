@@ -54,6 +54,7 @@ internal sealed partial class PreviewSession
                 page.Value.Report.EvaluationId != query.EvaluationId))
                 return Failure("StaleEvaluation", "Use the latest page only once.");
             commandPage = null;
+            if (active) modelEdit = null;
 
             async Task<CallToolResult> Invoke(CancellationToken limit)
             {

@@ -6,7 +6,7 @@ namespace WpfDevTools.Mcp.Server;
 
 internal sealed partial class PreviewSession
 {
-    private (string Element, string Property, ModelReadOffer Offer)? modelRead;
+    private (string Element, string Property, ModelReadOffer Offer, bool Writable)? modelRead;
 
     public async Task<CallToolResult> ReadModelProperty(string targetId, string elementId, string propertyName,
         string readId, CancellationToken cancellationToken)
@@ -52,13 +52,22 @@ internal sealed partial class PreviewSession
                         "GetterFailed" => Failure(error, "The application getter failed. Do not retry."),
                         _ => Failure(error, "The selection is no longer current. No value was returned.")
                     };
-                if (reading.Integer.HasValue != (pending.Offer.PropertyType == "Int32"))
+                if (reading.Integer.HasValue != (pending.Offer.PropertyType == "Int32") ||
+                    reading.Boolean.HasValue != (pending.Offer.PropertyType == "Boolean") ||
+                    (reading.DecimalText != null) != (pending.Offer.PropertyType == "Decimal"))
                     throw new InvalidDataException();
+                if (reading.WriteId != null)
+                {
+                    if (!pending.Writable) throw new InvalidDataException();
+                    modelEdit = (elementId, propertyName, reading.WriteId, pending.Offer.PropertyType);
+                }
                 return verified = Result(new
                 {
                     success = true, targetId, elementId, propertyName, pending.Offer.PropertyType,
                     framework = HasWinUi ? "winui" : "wpf", source = HasWinUi ? "sdk" : "inspector",
-                    sourceEvaluated = true, value = (object?)reading.Integer ?? reading.Boolean
+                    sourceEvaluated = true, value = reading.DecimalText == null
+                        ? (object?)reading.Integer ?? reading.Boolean : new { @decimal = reading.DecimalText },
+                    reading.WriteId
                 });
             }
             return HasWinUi ? await WithWinUiErrors(Read, token, fromSdk: true) : await Read(token);

@@ -199,6 +199,14 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 `ContextUnavailable` 表示無法確認一路到所選視窗的關係。收到 `ViewModelLimit` 時可指定屬性名稱或改查較上層的元素。超過 64 層或回覆過大時，不會回傳殘缺的鏈。
 
+## 設定與清除 WPF 本機值
+
+1. 選取可見的 WPF 元素，呼叫 `get_dp_value_source`。記下 `baseSource`、`value` 和 `propertyType`。只有回傳 `changeId` 時才能繼續。請使用最新查詢的相同目標、元素與完整屬性名稱，代號限 60 秒內使用一次。
+2. 例如本機寬度 125 要改成 145，呼叫 `set_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=125, value=145)`。再次查詢後，使用新代號呼叫 `clear_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=145)`。若樣式提供 135，結果會顯示 `Style` 和 135。沒有本機值時回報 `NoLocalValue`。
+3. 這兩項操作可執行應用程式碼，也可能影響其他元素。另查排版與實際畫面。若要還原，先重新查值和來源，確認沒有其他變更。原來是本機值才寫回原值，原本沒有本機值則明確清除覆寫。代號無法證明中間沒有變更。`ChangeThrew`、`ChangedDuringEdit`、`ChangeInterrupted` 或斷線時仍可能已生效，請勿自動重送或還原。
+
+支援寬高、最小與最大寬高（DIP）、水平與垂直對齊、`Grid.Row`、`Grid.Column`、兩者的 Span、`Panel.ZIndex`、`ClipToBounds`、`SnapsToDevicePixels` 和 `UseLayoutRounding`。布林與數字使用 JSON 原生型別，列舉使用精確名稱。自動尺寸與無上限分別用 `"NaN"`、`"PositiveInfinity"`。綁定、資源運算式、動畫、強制轉值、目前值覆寫或無法確認的原值均不提供代號。WinUI 3 暫不支援這兩項修改。
+
 ## 要求更新單一 Binding
 
 1. 僅用於確認不含敏感資料的開發欄位。以 `get_bindings` 指定 `elementId` 與 `propertyName`，不遞迴。WPF 查 `Width` 時依支援方向提供 `toTargetId` 或 `toSourceId`。WinUI SDK 以 `sdkName` 選取 Slider 後查 `Value`，只有明確指定觸發方式的 TwoWay 綁定可提供寫回代號。缺少所需方向的代號就停下。

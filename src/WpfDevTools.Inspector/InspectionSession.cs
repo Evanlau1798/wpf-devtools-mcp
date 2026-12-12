@@ -70,6 +70,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "changeProperty" => new InspectionResponse(id, targetId,
+                            Changed: scope.ChangeProperty(request.ElementId!, request.Change!, isCurrentPeer, action.Token)),
                         "updateBinding" => new InspectionResponse(id, targetId,
                             Updated: scope.UpdateBinding(request.ElementId!, request.Update!, isCurrentPeer, action.Token)),
                         "editModelProperty" => new InspectionResponse(id, targetId,
@@ -145,6 +147,10 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "changeProperty" => request.Tree == null && request.Property == null && request.Command == null &&
+            request.ModelRead == null && request.Edit == null && request.Update == null &&
+            request.HighlightMilliseconds == null && ModelPages.Key(request.ElementId) && request.Change?.Valid() == true,
+        _ when request.Change != null => false,
         "updateBinding" => request.Tree == null && request.Property == null && request.Command == null &&
             request.ModelRead == null && request.Edit == null && request.HighlightMilliseconds == null &&
             ModelPages.Key(request.ElementId) && request.Update?.Valid() == true,

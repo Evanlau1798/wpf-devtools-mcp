@@ -44,7 +44,9 @@ internal sealed record PropertyResult(string? Error = null, BindingScan? Scan = 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClippingFacts? Clipping = null);
 
 internal sealed record PropertySource(string Owner, string PropertyName, string BaseSource,
-    bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value);
+    bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChangeId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PropertyType = null);
 
 internal sealed record PropertyDefinition(string Owner, string RegisteredOwner, string PropertyName,
     string TargetType, string PropertyType, bool? Attached, bool ReadOnly, string DefaultState, JsonElement? DefaultValue,

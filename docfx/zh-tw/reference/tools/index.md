@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 34 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 36 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -33,7 +33,9 @@
 | `evaluate_commands` | `targetId`、`elementId`、`evaluationId`、`commandNames`，選填 `parameter` | 以最後一頁單次代號對指定名稱執行 getter 與 CanExecute。可能有外部副作用。參數限 null、布林、Int32 或短字串。不會呼叫 Execute。失聯時禁止自動重送。 |
 | `execute_command` | `targetId`、`elementId`、`executionId`、`commandName`，選填 `parameter` | 先以精確唯一名稱查 `get_commands`。用最新頁的單次代號檢查後執行。可能造成不可逆的外部變更。另驗實際結果，勿自動重送。 |
 | `get_validation_errors` | `targetId`，可選 `elementId` | WPF 視窗已建立的視覺節點或指定元素。`errors` 列出當下已公布的錯誤。`bindingIssues` 分列路徑、更新失敗和待更新狀態。省略錯誤訊息，無法確認背景驗證是否結束。WinUI `customValidation` 只查登錄的 TextBox。核對 `state`，單欄須用 `validationKey` 選取的代號。 |
-| `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 WinUI 3 可查 Width 與 Visibility 的生效來源和值。 Button 的 Style 和 Template 僅回來源。 Button 另支援本機 Height 及來源為 Animation 的 Width。 |
+| `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 可修改時另提供一次性 `changeId` 和 `propertyType`。 WinUI 3 可查 Width 與 Visibility 的生效來源和值。 Button 的 Style 和 Template 僅回來源。 Button 另支援本機 Height 及來源為 Animation 的 Width。 |
+| `set_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`value` | 設定 WPF 版面屬性的本機值。先查同一屬性取得代號與型別。可能執行應用程式碼。 |
+| `clear_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue` | 清除已觀測的 WPF 本機值，查明下一層生效來源。請勿自動重送或還原。 |
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |
 | `get_binding` | `targetId`、`elementId` | WPF TextBlock 的簡單綁定及可取得的目標文字。若無法確認來源，該代號僅能查詢一次綁定描述。 |
 | `read_binding_number` | `targetId`、`elementId` | 每個符合條件的代號可執行一次已標記的 WPF getter。僅在明確要求且 `sourceReadAvailable` 為真時使用。事後接入不提供。 |

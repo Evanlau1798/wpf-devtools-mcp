@@ -199,6 +199,14 @@ Only when you intend to run app code, call `read_viewmodel_property(targetId, el
 
 `ContextUnavailable` indicates that a chain to the selected window could not be established. For `ViewModelLimit`, narrow the property filter or select a shallower element. Chains over 64 entries and oversized responses return no partial chain.
 
+## Set or clear a WPF local value
+
+1. Select a visible WPF element and call `get_dp_value_source`. Note `baseSource`, `value` and `propertyType`. Continue only if the result includes `changeId`. Use the same target, element and exact property name from the latest query. The ID is single use and expires after 60 seconds.
+2. For example, change a local width of 125 with `set_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=125, value=145)`. Query again and use the new ID with `clear_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=145)`. If a style supplies 135, the immediate result shows `Style` and 135. Clearing an absent local value returns `NoLocalValue`.
+3. Both operations can run application code and affect other elements. Check the rendered layout separately. Before restoring, query again and verify the current source and value. Set the old value only if it was local. Otherwise explicitly clear the override. The ID cannot prove that no intervening changes occurred. On `ChangeThrew`, `ChangedDuringEdit`, `ChangeInterrupted` or disconnection, the application may have changed. Never retry or restore automatically.
+
+Supported properties cover width, height and their minimum and maximum (DIPs), horizontal and vertical alignment, `Grid.Row`, `Grid.Column`, both spans, `Panel.ZIndex`, `ClipToBounds`, `SnapsToDevicePixels` and `UseLayoutRounding`. Use JSON booleans and numbers, exact enum names and the strings `"NaN"` for automatic sizing and `"PositiveInfinity"` for an unbounded maximum. Bindings, resource expressions, animation, coercion, current-value overrides and unverified original values receive no ID. WinUI 3 does not support these edits.
+
 ## Request one binding update
 
 1. Start with a known non-sensitive development field. Use `get_bindings` with the exact `elementId` and `propertyName` and no recursion. A WPF `Width` query can offer a `toTargetId` or `toSourceId`, depending on the binding direction. For a WinUI SDK Slider selected via `sdkName`, query `Value`. Only an explicit TwoWay source update can be offered there. If the desired ID is absent, stop.

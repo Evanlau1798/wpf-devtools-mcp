@@ -50,6 +50,7 @@ internal sealed partial class PreviewSession
     {
         if (targetId != address) return Stale();
         if (method == "bindings") bindingUpdate = null;
+        if (method == "source") localSelection = null;
         if (method == "viewModel")
         {
             if (query.Cursor != null && modelPage != (elementId, query.PropertyName, query.Cursor))
@@ -301,12 +302,21 @@ internal sealed partial class PreviewSession
             });
         }
         if (method == "source" && result is { Source: { } source, Scan: null, Metadata: null })
+        {
+            if (source.ChangeId != null)
+            {
+                if (!ModelPages.Key(source.ChangeId) || source is not { IsAnimated: false, IsExpression: false,
+                        IsCurrent: false, IsCoerced: false, PropertyType: { } type, Value: { } value } ||
+                    LocalValues.Parse(type, value) == null) throw new InvalidDataException();
+                localSelection = (elementId!, query.PropertyName!, source);
+            }
             return Result(new
             {
                 success = true, targetId, elementId, source.Owner, source.PropertyName, source.BaseSource,
                 source.IsExpression, source.IsAnimated, source.IsCoerced, source.IsCurrent, source.ValueState,
-                source.Value, sourceEvaluated = false
+                source.Value, source.PropertyType, source.ChangeId, sourceEvaluated = false
             });
+        }
         if (method == "metadata" && result is { Metadata: { } metadata, Scan: null, Source: null })
             return Result(new { success = true, targetId, elementId, metadata });
         throw new InvalidDataException();

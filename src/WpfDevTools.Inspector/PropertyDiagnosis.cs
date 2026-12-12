@@ -45,6 +45,7 @@ public sealed partial class WindowInspection
             PropertyResult result;
             PropertyIndex? properties = null;
             if (method == "bindings") ForgetBindingUpdate();
+            if (method == "source") ForgetLocalSelection();
             if (method is "layout" or "clipping")
                 result = ReadLayout(node, method == "clipping", token);
             else if (method == "resources" && query.PropertyName == null)
@@ -89,7 +90,7 @@ public sealed partial class WindowInspection
                     if (property == null) return new("UnsupportedProperty");
                     result = method == "resources" ? ReadResources(node, query.ResourceKey!, property.Id, token) :
                         method == "metadata" ? new(Metadata: property.Describe(node)) :
-                        new(Source: property.Observe(node));
+                        new(Source: ObserveLocal(elementId!, query.PropertyName!, node, property));
                 }
             }
 

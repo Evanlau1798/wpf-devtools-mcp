@@ -119,7 +119,16 @@ var options = new McpServerOptions
             "Decimal type. Use {\"decimal\":\"12.30\"} for Decimal values and preserve scale. " +
             "External effects are possible. No atomic version guarantee. Do not automatically retry or undo.",
             session.ModifyViewModel, false, appCode: true),
+        Tool("set_dp_value", "Set a WPF local layout property once using changeId and expectedValue from " +
+            "get_dp_value_source. Match propertyType, reuse the exact property name. May run application code " +
+            "and affect other elements. Check layout afterwards. Never auto-retry or undo.",
+            session.SetLocalValue, false, appCode: true),
+        Tool("clear_dp_value", "Remove one WPF local layout value using changeId and expectedValue from " +
+            "get_dp_value_source. Reports the immediate underlying source. May run application code and " +
+            "affect other elements. Check layout afterwards. Never auto-retry or undo.",
+            session.ClearLocalValue, false, appCode: true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
+            "WPF may provide a changeId and propertyType for set_dp_value or clear_dp_value. " +
             "WinUI supports Width and Visibility. WinUI Button adds local Height and animated Width. " +
             "Style and Template on a WinUI Button return only the DP source. " +
             "Default Style does not rule out an implicit style. WPF also reports expression, animation " +

@@ -50,6 +50,12 @@ var options = new McpServerOptions
         Tool("get_namescope", "List registered names in the WPF scope containing elementId or the window by default. " +
             "Use name for an exact match. Compare instance numbers within one response only. " +
             "Existing visual IDs are reused where possible. Check complete before inferring absence.", session.NameScope, true),
+        Tool("get_applied_styles", "Inspect a WPF element's active style and theme chains. Depth zero is the applied " +
+            "style in each layer. Setter declarations alone do not establish the effective property value.",
+            session.AppliedStyles, true),
+        Tool("get_template_tree", "Inspect the realized WPF ControlTemplate for the selected control. Check state, " +
+            "namesVerified and skippedBranches. Includes only parts belonging to this owner. Never applies a template.",
+            session.TemplateTree, true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",
@@ -63,7 +69,8 @@ var options = new McpServerOptions
             "No values, getters or command evaluation. Check get_bindings for a binding's actual source kind.",
             session.ViewModel, true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
-            "WinUI supports Width and Visibility from a tree or field ID. WPF also reports expression, animation " +
+            "WinUI supports Width and Visibility. For WinUI Button, Style and Template return only the DP source. " +
+            "Default Style does not rule out an implicit style. WPF also reports expression, animation " +
             "and coercion flags. Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",
             session.ValueSource, true),
         Tool("get_dp_metadata", "Read WPF dependency property metadata for the actual selected type. " +

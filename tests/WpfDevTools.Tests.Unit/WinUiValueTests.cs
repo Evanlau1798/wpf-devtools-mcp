@@ -47,6 +47,48 @@ public sealed class WinUiValueTests
     }
 
     [Fact]
+    public void ButtonAppearanceUsesOnlyTheVerifiedPropertySourceWithoutInferringStyleIdentity()
+    {
+        var button = Field with { Type = "Microsoft.UI.Xaml.Controls.Button" };
+        const string template = "Microsoft.UI.Xaml.Controls.ControlTemplate";
+        const string style = "Microsoft.UI.Xaml.Style";
+        const string objectType = "Windows.Foundation.Object";
+        JsonElement Projection(string name, string state, string type, string source, object? value = null,
+            string binding = "unknown", bool onButton = true)
+        {
+            var sample = System.Text.Json.Nodes.JsonNode.Parse(
+                Response(name, source, state, value, type).GetRawText())!;
+            var row = sample["matches"]![0]!;
+            if (onButton) row["type"] = button.Type;
+            row["fields"]![0]!["bindingState"] = binding;
+            return JsonSerializer.SerializeToElement(sample);
+        }
+
+        foreach (var (name, state, type, source) in new[]
+        {
+            ("Style", "null", objectType, "Default"), ("Style", "unresolved", style, "Local"),
+            ("Template", "unresolved", template, "Style"), ("Template", "unresolved", template, "Local")
+        })
+        {
+            var report = WinUiResponse.Property(Projection(name, state, type, source), button, "311", name);
+            Assert.Equal(name == "Style" ? "FrameworkElement" : "Control", report.Owner);
+            Assert.Equal(source, report.BaseSource);
+            Assert.Equal("SourceOnly", report.ValueState);
+            Assert.Null(report.Value);
+            Assert.DoesNotContain("Unrequested", JsonSerializer.Serialize(report));
+        }
+        foreach (var bad in new[] { Projection("Template", "unresolved", style, "Style"),
+            Projection("Template", "unresolved", template, "Style", "Private"),
+            Projection("Template", "null", objectType, "Default"),
+            Projection("Template", "unresolved", template, "Local", binding: "known") })
+            Assert.Throws<WinUiFault>(() => WinUiResponse.Property(bad, button, "311", "Template"));
+        Assert.Throws<WinUiFault>(() => WinUiResponse.Property(
+            Projection("Style", "null", objectType, "Local"), button, "311", "Style"));
+        Assert.Throws<WinUiFault>(() => WinUiResponse.Property(
+            Projection("Style", "unresolved", style, "Local", onButton: false), Field, "311", "Style"));
+    }
+
+    [Fact]
     public void WinUiValueRejectsMismatchedOrIncompleteEvidenceWithoutDisclosingIt()
     {
         foreach (var item in new[] { Response(value: 144d, complete: false), Response(value: 144d, extra: true),

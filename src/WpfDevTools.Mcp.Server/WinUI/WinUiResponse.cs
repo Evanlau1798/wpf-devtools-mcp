@@ -52,6 +52,24 @@ internal static class WinUiResponse
             value.GetString() is "Visible" or "Collapsed")
             return new("UIElement", property, source, "Value", value.GetString());
 
+        if (property is "Style" or "Template")
+        {
+            // An implicit style can supply Width and Template while the Style DP
+            // itself reports Default/null. Expose only this DP's winning source.
+            if (node.Type != "Microsoft.UI.Xaml.Controls.Button" || value.ValueKind != JsonValueKind.Null ||
+                !item.TryGetProperty("bindingState", out var binding) || !binding.ValueEquals("unknown"))
+                throw new WinUiFault("SourceUnavailable");
+            return (property, source, type, state) switch
+            {
+                ("Style", "Default", "Windows.Foundation.Object", "null") or
+                ("Style", "Local", "Microsoft.UI.Xaml.Style", "unresolved") =>
+                    new("FrameworkElement", property, source, "SourceOnly", null),
+                ("Template", "Local" or "Style", "Microsoft.UI.Xaml.Controls.ControlTemplate", "unresolved") =>
+                    new("Control", property, source, "SourceOnly", null),
+                _ => throw new WinUiFault("SourceUnavailable")
+            };
+        }
+
         if (property == "Width" && type == "Windows.Foundation.Double")
         {
             // WinApp uses unset even for an explicit local Auto width.

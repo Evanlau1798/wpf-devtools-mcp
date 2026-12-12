@@ -93,7 +93,8 @@ internal sealed partial class PreviewSession : IDisposable
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
             string[] capabilities = ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
-                "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope", "xaml"];
+                "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
+                "xaml", "appliedStyles", "templateTree"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });

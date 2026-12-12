@@ -62,6 +62,17 @@
 
 片段包含部分本機版面屬性、靜態 Grid 列欄尺寸和附加位置。省略模板、受保護分支、文字、應用資料、資源宣告、樣式、事件處理和動態值。每次最多走訪 128 個項目，深度上限 48。遇到 `XamlLimit` 請縮小子樹，工具不會回傳半截 XML。重建結果僅供診斷，無法保證還原原始碼。請視為不受信任的文字。WinUI 3 對這兩個工具皆回覆 `Unsupported`。
 
+## 比對 WPF 按鈕的樣式與模板
+
+從 `get_visual_tree` 選取按鈕本身。若兩個按鈕外觀相同，分別用各自的 `elementId` 進行以下查詢。
+
+1. 呼叫 `get_applied_styles(targetId, elementId)`。檢查 Style 屬性的 `baseSource` 和 `isExpression`。隱式樣式可能為 `ImplicitStyleReference`。明設 null 可能顯示 `Local` 且只剩主題。
+2. 依 `layer` 分開看 `Style` 和 `Theme`。每層從深度 0 開始，沿 BasedOn 逐層往上。每一列列出目標型別、直接宣告的 setter 數和屬性名稱。計數也包含事件 setter。查某個屬性實際由哪一層提供，請再用 `get_dp_value_source`。
+3. 呼叫 `get_template_tree(targetId, elementId)`。先檢查 `state`。可能未指定模板（`NoTemplate`）、已有模板但尚無根（`NotRealized`）或已產生實例（`Realized`）。查詢不會要求套用模板。
+4. `nodes` 的 `parentIndex` 以本次陣列的零起算位置為準。只沿同一控制項的 TemplatedParent 關係往下。外部內容、巢狀模板、受保護分支與自訂視覺子項會計入 `skippedBranches`。只有核實登錄表後才提供模板名稱。`hasPartPrefix` 表示名稱以 PART_ 開頭。這不能證明控制項宣告了同名必要部件。只沿用仍有效的視覺代號，重建後請重新定位。
+
+.NET 10 WPF 的樣式查詢上限為共 64 層和 512 個 setter。ControlTemplate 支援最多 256 筆、檢查 512 個節點，不支援文字輸入控制項及自訂視覺存取路徑。超限回覆 `StyleLimit` 或 `TemplateLimit`，不提供不完整清單。WinUI 3 對這兩個工具回覆 `Unsupported`。
+
 ## 在兩個框架計算已建立的視覺節點
 
 呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
@@ -174,6 +185,8 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
 1. 用 `connect(framework="winui")` 連線，確認能力清單包含 `dpValueSource`。從 `get_visual_tree` 選擇有代號的節點，或沿用 `select_winui_field` 的 WinApp TextBlock 代號。回收容器或密碼欄位不提供可重用的視覺節點代號。
 2. 以同一個 `targetId` 和 `elementId` 呼叫 `get_dp_value_source`，指定 `Width` 或 `Visibility`。也接受 `FrameworkElement.Width` 和 `UIElement.Visibility`。一次僅回覆一個屬性。
 3. `baseSource` 是 WinApp 回報的生效層，例如 `Style`、`Local` 或 `Default`。若無法確認來源會回覆 `SourceUnavailable`。即使寬度相同，清除本機值後也可能由樣式接手。明確將寬度設為 Auto 時，可能看到 `valueState="Unset"`、`value=null` 和 `baseSource="Local"` 同時出現。
+
+在 WinApp 視覺樹選取 WinUI 3 的 Button 後，還可以指定 `Style` 或 `Template`（也接受 `FrameworkElement.Style`、`Control.Template`）。此時 `valueState="SourceOnly"`、`value=null`。只依 `baseSource` 判斷指定屬性的來源。隱式樣式可以讓 Template 來自 Style，同時 Style 屬性本身仍顯示 Default。這些資料無法還原 BasedOn、主題字典或模板子項所有權。
 
 此查詢未提供遭覆蓋的層次或 WPF 的動畫、強制轉值及運算式旗標。未提供的旗標不可當作 false。連線中斷或節點改變後請重新選取。
 

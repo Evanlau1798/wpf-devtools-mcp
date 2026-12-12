@@ -31,6 +31,8 @@ internal sealed partial class WinAppClient
             var before = await ReadStructure(token);
             var current = prior == null ? before.Select(field) : before.Resolve(prior);
             if (current == null) throw new WinUiFault("StaleElement");
+            if (property is "Style" or "Template" && current.Node.Type != "Microsoft.UI.Xaml.Controls.Button")
+                throw new WinUiFault("UnsupportedProperty");
             if (field != null) await VerifyKey(field, token);
 
             // The CLI receives a fixed projection and the validated handle, never client strings.
@@ -38,6 +40,8 @@ internal sealed partial class WinAppClient
             {
                 "Visibility" => """fields:=["Visibility"]""",
                 "Width" => """fields:=["Width"]""",
+                "Style" => """fields:=["Style"]""",
+                "Template" => """fields:=["Template"]""",
                 _ => throw new WinUiFault("UnsupportedProperty")
             };
             var parent = current.Parent?.Node.Handle;

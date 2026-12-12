@@ -62,6 +62,17 @@ Call `serialize_to_xaml(targetId, elementId)` to inspect a selected layout or om
 
 The reconstruction includes selected local layout values, static grid tracks and attached grid positions. Templates, private branches, text, application data, resource declarations, styles, handlers and dynamic values are omitted. Capture is bounded to 128 visited items and depth 48. For `XamlLimit` choose a smaller subtree. No broken fragment is returned. This is a diagnostic reconstruction with no source round-trip guarantee. Handle it as untrusted text. WinUI 3 returns `Unsupported` for both tools.
 
+## Compare WPF button styles and templates
+
+Select the button itself in `get_visual_tree`. To compare two buttons that look alike, run the following checks with each button’s `elementId`.
+
+1. Call `get_applied_styles(targetId, elementId)`. Inspect `baseSource` and `isExpression` for the Style property. An implicit style can report `ImplicitStyleReference`. Explicit null can report `Local` with only a theme remaining.
+2. Group the rows by `layer` (`Style` or `Theme`). Depth zero starts each chain. Higher depths follow BasedOn. Each row reports the target type, direct setter count and setter property names. Counts include event setters. Check `get_dp_value_source` for the winning layer of a particular property.
+3. Call `get_template_tree(targetId, elementId)`. Read `state` first. The control can have no template (`NoTemplate`), a template without a root (`NotRealized`) or an instance (`Realized`). The tool never requests template application.
+4. Each `parentIndex` indexes the current `nodes` array from zero. The walk follows only visuals with this same TemplatedParent. External content, nested templates, protected branches and custom child accessors contribute to `skippedBranches`. Names require verified template registration. `hasPartPrefix` marks the PART_ naming convention. It cannot establish a required part declaration. Only current visual IDs can be reused. Reselect after rebuilding a template.
+
+The .NET 10 WPF style query allows 64 layers and 512 setters in total. ControlTemplate inspection allows 256 rows and 512 examined nodes. It excludes text input controls and custom visual access paths. `StyleLimit` or `TemplateLimit` returns no partial list. Both tools report `Unsupported` on WinUI 3.
+
 ## Count realized visuals in either framework
 
 Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinApp TextBlock selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
@@ -174,6 +185,8 @@ A single window has one entry even when it also uses the WinApp launcher below. 
 1. Connect with `connect(framework="winui")` and check for `dpValueSource`. Select a node with an ID from `get_visual_tree` or use the WinApp TextBlock ID from `select_winui_field`. Recycled containers and password fields do not provide reusable tree IDs.
 2. Call `get_dp_value_source` with the same `targetId` and `elementId` and one property, `Width` or `Visibility`. The qualified forms `FrameworkElement.Width` and `UIElement.Visibility` also work.
 3. Read `baseSource` for the winning layer reported by WinApp, such as `Style`, `Local` or `Default`. An unrecognized source returns `SourceUnavailable`. Clearing a local width can reveal a style with the same value. An explicit Auto width can report `valueState="Unset"`, `value=null` and `baseSource="Local"` together.
+
+For a WinUI 3 Button selected in the WinApp tree, you can also request `Style` or `Template` (`FrameworkElement.Style` or `Control.Template`). Expect `valueState="SourceOnly"` and `value=null`. Use `baseSource` only for the requested property. An implicit style can supply Template while the Style property still reports Default. These fields cannot establish BasedOn, theme dictionary identity or ownership of template children.
 
 This query omits overridden layers and WPF animation, coercion and expression flags. Do not infer false from an absent flag. Reselect after a disconnect or a changed node.
 

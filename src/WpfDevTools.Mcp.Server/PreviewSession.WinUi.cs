@@ -158,7 +158,8 @@ internal sealed partial class PreviewSession
                 fieldPath = null;
                 fieldId = null;
             }
-            else if (e.Message is not ("InvalidField" or "FieldNotVisible" or "FieldTooLong" or "SourceUnavailable" or "TreeLimit"))
+            else if (e.Message is not ("InvalidField" or "FieldNotVisible" or "FieldTooLong" or "SourceUnavailable" or
+                "UnsupportedProperty" or "TreeLimit"))
                 Reset();
             return WinUiError(e.Message);
         }
@@ -178,6 +179,7 @@ internal sealed partial class PreviewSession
         "UnsupportedField" => "Use a static TextBlock under two supported containers.",
         "FieldNotVisible" => "Check regionVisibility, parentVisibility and visibility. Verify the record ID.",
         "InvalidField" => "Use text, textBinding, regionVisibility, parentVisibility or visibility. Append Source to a visibility field for its origin.",
+        "UnsupportedProperty" => "Use Width or Visibility. For a WinUI Button, Style and Template report only the source.",
         "SourceUnavailable" => "The effective source for this property could not be identified.",
         "FieldTooLong" => "The text exceeded the preview limit. No partial result is available.",
         "TreeLimit" => "The WinUI surface exceeds 12000 nodes. No total is available.",

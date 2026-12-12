@@ -6,6 +6,12 @@ namespace WpfDevTools.Mcp.Server;
 
 internal sealed partial class PreviewSession
 {
+    public Task<CallToolResult> AppliedStyles(string targetId, string elementId, CancellationToken cancellationToken) =>
+        Property(targetId, "styles", elementId, new(null), cancellationToken);
+
+    public Task<CallToolResult> TemplateTree(string targetId, string elementId, CancellationToken cancellationToken) =>
+        Property(targetId, "template", elementId, new(null), cancellationToken);
+
     public Task<CallToolResult> Bindings(string targetId, CancellationToken cancellationToken,
         string? elementId = null, string? propertyName = null, bool recursive = false) =>
         Property(targetId, "bindings", elementId, new(propertyName, recursive), cancellationToken);
@@ -34,6 +40,8 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method is "styles" or "template" && HasWinUi)
+            return Failure("Unsupported", "WinUI cannot verify the full style chain or template ownership here.");
         if (method == "xaml" && HasWinUi)
             return Failure("Unsupported", "WinUI content ownership is not available for reconstruction.");
         if (method == "scope" && HasWinUi)
@@ -62,6 +70,41 @@ internal sealed partial class PreviewSession
         if (reply is not { Property: { } result, Observation: null, Summary: null, Binding: null,
             Number: null, Runtime: null }) throw new InvalidDataException();
 
+        if (result.Styles != null || result.Template != null)
+        {
+            if (result is not { Error: null, Scope: null, Xaml: null, ViewModel: null, Scan: null,
+                Source: null, Metadata: null }) throw new InvalidDataException();
+            if (method == "styles" && result.Styles is { } applied && result.Template == null)
+            {
+                if (applied.Styles.Count > 64 || applied.Styles.Any(row =>
+                        row is not { Layer: "Style" or "Theme", Depth: >= 0 and < 64,
+                            TargetType.Length: > 0 and <= 128, SetterCount: >= 0 and <= 512 } ||
+                        row.SetterProperties.Count > row.SetterCount ||
+                        row.SetterProperties.Any(n => n is not { Length: > 0 and <= 128 })))
+                    throw new InvalidDataException();
+                return Result(new
+                {
+                    success = true, targetId, elementId, applied.BaseSource, applied.IsExpression, applied.Styles
+                });
+            }
+            if (method != "template" || result.Template is not { } template || result.Styles != null ||
+                template.State is not ("NoTemplate" or "NotRealized" or "Realized") ||
+                template.Nodes.Count > 256 || template.SkippedBranches < 0) throw new InvalidDataException();
+            for (int i = 0; i < template.Nodes.Count; i++)
+            {
+                var row = template.Nodes[i];
+                if (row is not { Type.Length: > 0 and <= 128 } || row.Name?.Length > 128 ||
+                    (i == 0 ? row.ParentIndex != null : row.ParentIndex is not int parent || parent < 0 || parent >= i) ||
+                    row.ElementId != null && !Guid.TryParseExact(row.ElementId, "N", out _))
+                    throw new InvalidDataException();
+            }
+            return Result(new
+            {
+                success = true, targetId, elementId, snapshotId = Guid.NewGuid().ToString("N"),
+                template.State, template.OwnerType, template.TemplateType, template.BaseSource,
+                template.NamesVerified, template.SkippedBranches, template.Nodes
+            });
+        }
         if (result.Xaml is { } nodes)
         {
             if (method != "xaml" || result is not { Error: null, ViewModel: null, Scope: null, Scan: null,
@@ -115,6 +158,10 @@ internal sealed partial class PreviewSession
                 "PropertyRegistryUnavailable" => Failure(error, "The WPF registration table could not be verified."),
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
                 "ValidationLimit" => Failure(error, "Inspect one element or reduce the error set. No partial data was returned."),
+                "StyleUnavailable" => Failure(error, "Select a WPF FrameworkElement with verified style storage."),
+                "StyleLimit" => Failure(error, "The applied style chains exceed the inspection limit."),
+                "TemplateUnavailable" => Failure(error, "Select a WPF Control with a verifiable template root."),
+                "TemplateLimit" => Failure(error, "The template exceeds the inspection limit."),
                 "ScopeUnavailable" => Failure(error, "Select an element inside a realized built-in WPF name scope."),
                 "ScopeLimit" => Failure(error, "Narrow the result to one registered name. No partial list was returned."),
                 "XamlUnavailable" => Failure(error, "Select a supported WPF content root with a verifiable visual path."),
@@ -183,10 +230,12 @@ internal sealed partial class PreviewSession
         {
             "Width" or "FrameworkElement.Width" => "Width",
             "Visibility" or "UIElement.Visibility" => "Visibility",
+            "Style" or "FrameworkElement.Style" => "Style",
+            "Template" or "Control.Template" => "Template",
             _ => null
         };
         if (property == null)
-            return Task.FromResult(Failure("UnsupportedProperty", "Use Width or Visibility for WinUI."));
+            return Task.FromResult(WinUiError("UnsupportedProperty"));
         return WithWinUiErrors(async limit =>
         {
             var reading = await winApp!.ValueSource(elementId, elementId == fieldId ? fieldPath : null, property, limit);

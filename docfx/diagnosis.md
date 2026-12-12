@@ -52,6 +52,38 @@ Use a single visible window, a uniquely named static TextBlock and a unique, exp
 
 The server uses the official experimental Surface.list and VisualTree.enumerate operations locally to identify a unique path. VisualTree.query processes the complete property chain of one selected element in memory per query. Reading text also checks the two containers, the record key, visibility and the on-screen accessibility element. Only the requested field is returned with its references. The server does not log the tree or property collection. A host can retain the requested result. A visible state alone does not prove that the field is unobscured.
 
+### A field disappears after filtering
+
+We reproduced two deliberately introduced faults on the home page of an isolated [WinUI Gallery copy](https://github.com/microsoft/WinUI-Gallery/tree/07ff476140efb9ed8de5e4778160b34d8bbf358f). The test used synthetic records on the existing `RecentlyVisitedTitle` TextBlock. The faults and record identifiers exist only in the test copy.
+
+The field initially showed `125`. After the test app changed the view, we checked each container separately. A response for the immediate parent looked like this, with both IDs replaced by placeholders.
+
+```json
+{
+  "success": true,
+  "targetId": "<targetId>",
+  "elementId": "<elementId>",
+  "field": "parentVisibility",
+  "value": "Collapsed"
+}
+```
+
+| Test action | `parentVisibility` on RecentSamplesPanel | `regionVisibility` on RecentRegion |
+| --- | --- | --- |
+| Filter | Collapsed | Visible |
+| Refresh | Visible | Collapsed |
+| No history | Visible | Visible |
+
+In the no-history case, the field itself correctly reported `Collapsed` and a text request returned `FieldNotVisible`. A value observed before a collapse says nothing about the hidden text.
+
+We removed the two assignments that collapsed shared containers and kept the field's empty-state rule. After rebuilding and reconnecting, the old IDs failed. Both actions left the containers and the adjacent heading visible. Independent UI Automation checks confirmed `125` for EntryA, `219` for EntryB and a hidden field for no history.
+
+### The field stays visible but the value stops changing
+
+In a separate copy of the unpackaged sample, we bound a fixed TextBlock to a property that raised `PropertyChanged`. After the source changed from `125` to `219`, both MCP and UI Automation still read `125`. The XAML used `{x:Bind Data.Amount}`, which [defaults to OneTime](https://learn.microsoft.com/en-us/windows/apps/develop/data-binding/data-binding-in-depth). Changing just that expression to `{x:Bind Data.Amount, Mode=OneWay}` and rebuilding made both checks report `219` after the same update.
+
+Use this change only for fields meant to follow updates. Verify the binding declaration and notification independently. The tool reads the displayed field and cannot establish the compiled binding mode or a source change.
+
 ## Verify the correction
 
 A missing order total can have different causes. In WPF a binding path might contain a typo. In WinUI 3 an ancestor might have collapsed after the field was displayed. A blank region alone cannot distinguish these cases.

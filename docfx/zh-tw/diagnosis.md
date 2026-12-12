@@ -52,6 +52,38 @@ WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有�
 
 Server 透過官方實驗性操作 Surface.list 與 VisualTree.enumerate 在本機尋找唯一的欄位路徑。每次 VisualTree.query 都在記憶體內處理一個已選元素的完整屬性集合。讀文字時另行核對兩層容器、資料識別、可見性及無障礙元素的畫面位置。回覆只含指定欄位與對應識別碼。Server 不保存樹或屬性集合，主機可能保存指定欄位的回覆。單看 Visible 無法證明欄位沒有被其他內容遮住。
 
+### 篩選後欄位消失
+
+我們在隔離的 [WinUI Gallery 副本](https://github.com/microsoft/WinUI-Gallery/tree/07ff476140efb9ed8de5e4778160b34d8bbf358f)首頁植入兩個故障，讓既有的 `RecentlyVisitedTitle` 文字欄位顯示合成資料。故障和資料識別碼都只存在於測試副本。
+
+欄位起初顯示 `125`。測試程式切換畫面後，我們分別查詢兩層容器。以下是直接父層的回覆範例，兩個代號都已代換。
+
+```json
+{
+  "success": true,
+  "targetId": "<targetId>",
+  "elementId": "<elementId>",
+  "field": "parentVisibility",
+  "value": "Collapsed"
+}
+```
+
+| 測試操作 | RecentSamplesPanel 的 `parentVisibility` | RecentRegion 的 `regionVisibility` |
+| --- | --- | --- |
+| 篩選 | Collapsed | Visible |
+| 重新整理 | Visible | Collapsed |
+| 沒有歷史紀錄 | Visible | Visible |
+
+沒有歷史紀錄時，欄位本身應該收合。實測欄位回報 `Collapsed`，讀取文字收到 `FieldNotVisible`。不能用收合前的數值推斷隱藏後的內容。
+
+我們移除兩條誤將共用容器收合的指派，保留空資料時隱藏欄位的條件。重建並重新連線後，舊代號失效。再次篩選和重新整理時，兩層容器及相鄰標題皆可見。另用 UI Automation 核對 EntryA 顯示 `125`、EntryB 顯示 `219`，沒有歷史紀錄時欄位仍隱藏。
+
+### 欄位仍可見，數值卻沒有更新
+
+在另一份未封裝範例副本中，我們把固定的 TextBlock 綁定到會發出 `PropertyChanged` 通知的屬性。來源從 `125` 變為 `219` 後，MCP 與 UI Automation 仍讀到 `125`。查核 XAML 發現 `{x:Bind Data.Amount}` [預設採用 OneTime](https://learn.microsoft.com/en-us/windows/apps/develop/data-binding/data-binding-in-depth)。只把這段改為 `{x:Bind Data.Amount, Mode=OneWay}`，重建並重播相同更新，兩邊都讀到 `219`。
+
+只有需要跟隨來源更新的欄位才適用這項修正。請另外核對綁定宣告及變更通知。工具能讀取畫面欄位，無法單靠讀值判定編譯式綁定的模式或來源是否變更。
+
 ## 確認修正結果
 
 同樣是明細金額不見了，WPF 可能是資料綁定路徑拼錯，WinUI 3 可能是金額顯示後上層容器才收合。只看一塊空白，無法分辨原因。

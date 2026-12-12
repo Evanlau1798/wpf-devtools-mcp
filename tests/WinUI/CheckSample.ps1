@@ -61,7 +61,16 @@ try {
         clientInfo = @{ name = 'sample-test'; version = '1' }
     }
     Invoke-SampleRequest 'notifications/initialized' @{} -Notify
-    $target = (Invoke-SampleTool 'connect' @{ framework = 'winui' }).targetId
+    $unknown = if ($app.Id -eq 1) { 2 } else { 1 }
+    $null = Invoke-SampleTool 'connect' @{ framework = 'winui'; processId = $unknown } 'TargetNotEnabled'
+    $null = Invoke-SampleTool 'connect' @{
+        framework = 'winui'; processId = $app.Id; windowHandle = $lease.Window + 1
+    } 'TargetNotEnabled'
+    $connection = Invoke-SampleTool 'connect' @{
+        framework = 'winui'; processId = $app.Id; windowHandle = $lease.Window
+    }
+    if ($connection.mode -cne 'winui-headless') { throw 'Wrong framework.' }
+    $target = $connection.targetId
     if (!$target) { throw 'Missing target ID.' }
     $select = @{ targetId = $target; name = 'CounterText'; automationId = 'CounterDisplay' }
     $element = (Invoke-SampleTool 'select_winui_field' $select).elementId

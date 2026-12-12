@@ -12,7 +12,7 @@ internal sealed partial class PreviewSession
     private FieldPath? fieldPath;
     private string? fieldId;
 
-    private async Task<CallToolResult> ConnectWinUi(string? choiceId, CancellationToken token)
+    private async Task<CallToolResult> ConnectWinUi(string? choiceId, TargetScope scope, CancellationToken token)
     {
         candidates.Clear();
         (string File, WinUiLease Entry) picked;
@@ -24,7 +24,8 @@ internal sealed partial class PreviewSession
         else
         {
             winUiChoices.Clear();
-            var available = WinUiLease.Discover();
+            var available = WinUiLease.Discover().Where(x => scope.Matches(x.Value.Endpoint)).ToList();
+            if (available.Count == 0 && scope.Specified) return NotEnabled();
             if (available.Count == 0)
                 return Failure("NoWinUiWindow", "Start a trusted Debug project with Start-WinUiDebugApp.ps1.");
             if (available.Count > 1)
@@ -46,6 +47,7 @@ internal sealed partial class PreviewSession
         }
 
         winUiChoices.Clear();
+        if (!scope.Matches(picked.Entry.Endpoint)) return NotEnabled();
         winApp = await WinAppClient.Connect(picked.File, picked.Entry, token);
         address = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId = address, mode = "winui-headless",

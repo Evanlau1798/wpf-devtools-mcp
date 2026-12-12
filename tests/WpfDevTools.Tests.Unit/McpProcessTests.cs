@@ -244,6 +244,7 @@ public sealed partial class McpProcessTests
             }
             Assert.Equal(app.MainWindowHandle.ToInt64(), endpoint.Handle);
             var open = await client.Tool("connect", new { });
+            Assert.Equal("wpf-launch", open.GetProperty("mode").GetString());
             string? targetId = open.GetProperty("targetId").GetString();
             var summary = await client.Tool("get_ui_summary", new { targetId });
             var button = Assert.Single(summary.GetProperty("elements").EnumerateArray());

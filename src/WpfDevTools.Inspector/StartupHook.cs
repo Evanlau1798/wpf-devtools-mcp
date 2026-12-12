@@ -42,7 +42,7 @@ internal static class StartupHook
             started = true;
             try
             {
-                await WpfInspectionHost.ListenAsync(window, server);
+                await WindowEndpoint.ListenAsync(window, server, CancellationToken.None, debugLaunch: true);
             }
             catch (Exception error) when (error is IOException or InvalidOperationException or
                 UnauthorizedAccessException or OperationCanceledException)

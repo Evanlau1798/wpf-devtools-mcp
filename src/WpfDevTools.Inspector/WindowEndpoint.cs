@@ -18,6 +18,7 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
         {
             using var process = Process.GetProcessById(id);
             if (process.SessionId != Session || process.HasExited ||
+                Identity?.Allows(PeerIdentity.Read(process)) != true ||
                 process.MainModule?.FileName is not { } path)
                 return null;
             var result = new PeerProcess(id, process.StartTime.ToFileTimeUtc(), path);
@@ -30,6 +31,14 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
     }
 
     private static readonly int Session = CurrentSession();
+
+    private static readonly PeerIdentity? Identity = CurrentIdentity();
+
+    private static PeerIdentity? CurrentIdentity()
+    {
+        using var current = Process.GetCurrentProcess();
+        return PeerIdentity.Read(current);
+    }
 
     private static int CurrentSession()
     {
@@ -84,7 +93,7 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
     }
 
     internal static async Task ListenAsync(Window window,
-        string serverExecutable, CancellationToken stop)
+        string serverExecutable, CancellationToken stop, bool debugLaunch = false)
     {
         window.VerifyAccess();
         var self = PeerProcess.FromId(Environment.ProcessId);
@@ -110,7 +119,7 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
                 await InspectionSession.ServeAsync(pipe, window, () =>
                     StringComparer.OrdinalIgnoreCase.Equals(serverExecutable, requester.Executable) &&
                     requester == PeerProcess.FromId(id) && endpoint.IsCurrent() && window.IsVisible,
-                    lifetime.Token);
+                    lifetime.Token, debugLaunch);
             }
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }

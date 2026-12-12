@@ -25,13 +25,17 @@ internal sealed partial class PreviewSession : IDisposable
     private readonly Dictionary<string, WindowEndpoint> candidates = new(StringComparer.Ordinal);
     private long choicesIssued;
 
-    public Task<CallToolResult> Connect(CancellationToken cancellationToken, string? choiceId = null, string framework = "wpf") =>
+    public Task<CallToolResult> Connect(CancellationToken cancellationToken, string? choiceId = null,
+        string framework = "wpf", int? processId = null, long? windowHandle = null) =>
         ExecuteAsync(async token =>
         {
             if (pipe != null || winApp != null)
                 return Failure("AlreadyConnected", "Disconnect the current target before selecting another.");
+            if (processId is <= 0 || windowHandle is <= 0)
+                return Failure("InvalidTarget", "Use positive identifiers from the known debug launch.");
+            var scope = new TargetScope(processId, windowHandle);
             if (framework == "winui")
-                return await WithWinUiErrors(t => ConnectWinUi(choiceId, t), token);
+                return await WithWinUiErrors(t => ConnectWinUi(choiceId, scope, t), token);
             if (framework != "wpf") return Failure("InvalidFramework", "Use wpf or winui.");
             winUiChoices.Clear();
             if (choiceId != null)
@@ -43,7 +47,8 @@ internal sealed partial class PreviewSession : IDisposable
             else
             {
                 candidates.Clear();
-                var choices = WindowEndpoint.Discover();
+                var choices = WindowEndpoint.Discover().Where(scope.Matches).ToList();
+                if (choices.Count == 0 && scope.Specified) return NotEnabled();
                 if (choices.Count == 0)
                     return Failure("NoDebugWindow", "Open a WPF window with its debug host enabled.");
                 if (choices.Count > 1)
@@ -66,11 +71,13 @@ internal sealed partial class PreviewSession : IDisposable
             }
 
             candidates.Clear();
+            if (!scope.Matches(selected)) return NotEnabled();
             pipe = await selected.ConnectAsync(token);
             sequence = 1;
             await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
+                reply.Mode is not ("wpf-sdk" or "wpf-launch") ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null || !selected.IsCurrent())
             {
                 Reset();
@@ -81,7 +88,7 @@ internal sealed partial class PreviewSession : IDisposable
 
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
-            return Result(new { success = true, targetId = address, mode = "wpf-sdk", capabilities = new[] { "namedButtons", "isEnabled", "boundText", "commands" } });
+            return Result(new { success = true, targetId = address, reply.Mode, capabilities = new[] { "namedButtons", "isEnabled", "boundText", "commands" } });
         }, TimeSpan.FromSeconds(8), cancellationToken);
 
     public Task<CallToolResult> Summary(string targetId, CancellationToken cancellationToken, string kind = "buttons") =>
@@ -128,7 +135,7 @@ internal sealed partial class PreviewSession : IDisposable
             var request = new InspectionRequest(++sequence, method, grant, elementId);
             await InspectionProtocol.WriteAsync(pipe, request, token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
-            if (reply.Id != sequence || reply.TargetId != grant || reply.Error != null || !selected.IsCurrent())
+            if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null || reply.Error != null || !selected.IsCurrent())
                 throw new InvalidDataException();
 
             if (method == "number" && reply is { Number: { } read, Binding: null, Observation: null, Summary: null })
@@ -212,6 +219,18 @@ internal sealed partial class PreviewSession : IDisposable
     }
 
     public void Dispose() => Reset();
+
+    // Caller-supplied identifiers can only narrow already enabled endpoints.
+    private readonly record struct TargetScope(int? ProcessId, long? WindowHandle)
+    {
+        internal bool Specified => ProcessId != null || WindowHandle != null;
+        internal bool Matches(WindowEndpoint endpoint) =>
+            (ProcessId == null || endpoint.Owner.Id == ProcessId) &&
+            (WindowHandle == null || endpoint.Handle == WindowHandle);
+    }
+
+    private static CallToolResult NotEnabled() =>
+        Failure("TargetNotEnabled", "No enabled endpoint matches the requested target. Do not switch apps.");
 
     private static CallToolResult Stale() =>
         Failure("StaleTarget", "Use the current targetId or request a new connection.");

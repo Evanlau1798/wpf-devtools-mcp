@@ -19,13 +19,13 @@ Use Windows x64 and .NET 10. Run `dotnet restore --locked-mode` and `dotnet buil
 ./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Select-WpfDebugProject.ps1 -ApplicationPath 'C:\dev\Orders\bin\Debug\net10.0-windows\Orders.exe'
 ```
 
-Wait for the selection receipt. Use its process and window with `connect`, then request the default button summary and inspect the named button. This mode (`wpf-attach`) supports only those reads. One server can hold one live selection at a time. Stop the selection job before changing projects. The host can supply its known `-ServerProcessId` if several servers are running. Do not guess.
+Wait for the selection receipt. Pass its process and window to `connect`. In `wpf-attach` mode, use the default button summary, `kind="commands"` for command bindings or `kind="boundText"` for text bindings. You can read the existing text target with `get_binding`. Source getter calls through `read_binding_number` are unavailable. One server can hold one live selection at a time. Stop the selection job before changing projects. The host can supply its known `-ServerProcessId` if several servers are running. Do not guess.
 
 The project must have one running instance, one C# project with `UseWPF`, an unoptimized framework-dependent build with symbols under `bin/<configuration>/<framework>`, and .NET diagnostics available. Select only the main window. Optimized, single-file and other runtimes are outside this workflow.
 
 The fixed Inspector from this installation runs in the app and may remain loaded until exit. Stopping the selection job, closing the window or ending the selected MCP server revokes access. The selection lasts at most 30 minutes. Disconnect ends one conversation with the window. Reconnecting in the same job returns a new target ID.
 
-**Starting a new debugging run?** For text, binding and command inspection, launch your own framework-dependent .NET 10 WPF debug build from PowerShell 7.2 or later.
+**Starting a new debugging run?** Launch your own framework-dependent .NET 10 WPF debug build from PowerShell 7.2 or later.
 
 ```powershell
 ./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Start-WpfDebugApp.ps1 -ApplicationPath 'C:\dev\Orders\bin\Debug\net10.0-windows\Orders.exe'

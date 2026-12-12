@@ -54,7 +54,7 @@ internal sealed class BindingSelection
             button.GetValue(ButtonBase.CommandProperty) != null);
     }
 
-    internal BindingObservation? Read(Window window, TextBlock field)
+    internal BindingObservation? Read(Window window, TextBlock field, bool offerSourceRead = true)
     {
         offeredAt = null;
         if (!IsCurrent(field) || !expression.TryGetTarget(out var binding)) return null;
@@ -72,7 +72,7 @@ internal sealed class BindingSelection
         string? text = field.GetValue(TextBlock.TextProperty) as string;
         if (text is not { Length: <= 256 })
             return new(status.ToString(), path, null, "Unavailable");
-        bool available = !consumed && source != null && source.TryGetTarget(out var row) &&
+        bool available = offerSourceRead && !consumed && source != null && source.TryGetTarget(out var row) &&
             NumberRead.Find(binding, row) != null;
         if (available) offeredAt = clock.GetTimestamp();
         return new(status.ToString(), path, text, "TargetValue", available);

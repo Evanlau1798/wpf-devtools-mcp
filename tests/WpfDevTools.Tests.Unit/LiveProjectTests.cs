@@ -29,7 +29,7 @@ public sealed partial class McpProcessTests
             var connected = await client.Tool("connect", scope);
             Assert.Equal("wpf-attach", connected.GetProperty("mode").GetString());
             Assert.False(connected.GetProperty("reusedExistingHost").GetBoolean());
-            Assert.Equal(new[] { "namedButtons", "isEnabled" },
+            Assert.Equal(new[] { "namedButtons", "isEnabled", "boundText", "commands" },
                 connected.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()));
             string targetId = connected.GetProperty("targetId").GetString()!;
             var scene = await client.Tool("get_ui_summary", new { targetId });
@@ -39,10 +39,45 @@ public sealed partial class McpProcessTests
             Assert.Equal("Editor", observed.GetProperty("path")[1].GetProperty("name").GetString());
             Assert.False(observed.GetProperty("path")[1].GetProperty("localValue").GetBoolean());
             Assert.False(observed.GetProperty("commandEvaluated").GetBoolean());
-            foreach (string kind in new[] { "boundText", "commands" })
-                Limited(await client.Tool("get_ui_summary", new { targetId, kind }, success: false));
-            foreach (string name in new[] { "get_binding", "read_binding_number" })
-                Limited(await client.Tool(name, new { targetId, elementId }, success: false));
+            var fields = await client.Tool("get_ui_summary", new { targetId, kind = "boundText" });
+            Assert.False(fields.GetProperty("truncated").GetBoolean());
+            Assert.DoesNotContain("125", fields.GetRawText());
+            var entries = fields.GetProperty("elements").EnumerateArray().ToArray();
+            string Id(string name) => Assert.Single(entries,
+                e => e.GetProperty("name").GetString() == name).GetProperty("elementId").GetString()!;
+            string amountId = Id("Amount");
+            var amount = await client.Tool("get_binding", new { targetId, elementId = amountId });
+            Assert.Equal("Order.Total", amount.GetProperty("bindingPath").GetString());
+            Assert.Equal("Active", amount.GetProperty("bindingStatus").GetString());
+            Assert.Equal("125", amount.GetProperty("visibleText").GetString());
+            Assert.False(amount.GetProperty("sourceEvaluated").GetBoolean());
+            Assert.False(amount.GetProperty("sourceReadAvailable").GetBoolean());
+            var number = await client.Tool("read_binding_number", new { targetId, elementId = amountId }, success: false);
+            Assert.Equal("Unsupported", number.GetProperty("code").GetString());
+            Assert.False(number.TryGetProperty("value", out _));
+
+            var missing = new { targetId, elementId = Id("Missing") };
+            var broken = await client.Tool("get_binding", missing);
+            Assert.Equal("PathError", broken.GetProperty("bindingStatus").GetString());
+            Assert.Equal("Order.Ttoal", broken.GetProperty("bindingPath").GetString());
+            Assert.Equal("UnresolvedSource", broken.GetProperty("textState").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, broken.GetProperty("visibleText").ValueKind);
+            Assert.Equal("StaleElement", (await client.Tool("get_binding", missing, success: false))
+                .GetProperty("code").GetString());
+
+            var commands = await client.Tool("get_ui_summary", new { targetId, kind = "commands" });
+            var command = Assert.Single(commands.GetProperty("elements").EnumerateArray());
+            Assert.Equal("", command.GetProperty("name").GetString());
+            var readiness = await client.Tool("get_interaction_readiness",
+                new { targetId, elementId = command.GetProperty("elementId").GetString() });
+            Assert.False(readiness.GetProperty("commandEvaluated").GetBoolean());
+            Assert.DoesNotContain("PrivateParameter", readiness.GetRawText());
+            var info = readiness.GetProperty("commandBinding");
+            Assert.Equal("Save", info.GetProperty("path").GetString());
+            Assert.Equal("Active", info.GetProperty("status").GetString());
+            Assert.True(info.GetProperty("hasCommand").GetBoolean());
+            Assert.Equal("StaleElement", (await client.Tool("get_binding",
+                new { targetId, elementId = amountId }, success: false)).GetProperty("code").GetString());
 
             // Discovery must remain stable while the listener finishes the previous request.
             using var watch = new CancellationTokenSource();
@@ -78,6 +113,8 @@ public sealed partial class McpProcessTests
             await client.Tool("get_ui_summary", new { targetId }, success: false);
             await client.Tool("get_interaction_readiness", new { targetId = next, elementId }, success: false);
             await client.Tool("get_ui_summary", new { targetId = next });
+            Assert.Equal("StaleElement", (await client.Tool("get_binding",
+                new { targetId = next, elementId = amountId }, success: false)).GetProperty("code").GetString());
             selection.Kill();
             await selection.WaitForExitAsync();
             await Until(() => !Enabled(app.Id));
@@ -96,12 +133,6 @@ public sealed partial class McpProcessTests
             if (selection is { HasExited: false }) selection.Kill();
             selection?.Dispose();
             if (!app.HasExited) app.Kill();
-        }
-
-        static void Limited(System.Text.Json.JsonElement reply)
-        {
-            Assert.Equal("Unsupported", reply.GetProperty("code").GetString());
-            Assert.False(reply.TryGetProperty("elements", out _));
         }
     }
 

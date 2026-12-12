@@ -14,6 +14,9 @@ internal static class Program
         var app = new Application();
         var root = new StackPanel { Name = "Editor", IsEnabled = false };
         root.Children.Add(new Button { Name = "CommitOrder", Content = "Save" });
+        var command = new Button { Content = "Submit", CommandParameter = "PrivateParameter" };
+        command.SetBinding(Button.CommandProperty, new Binding("Save"));
+        root.Children.Add(command);
         var amount = new TextBlock { Name = "Amount" };
         amount.SetBinding(TextBlock.TextProperty, new Binding("Order.Total"));
         root.Children.Add(amount);
@@ -22,7 +25,7 @@ internal static class Program
         root.Children.Add(broken);
         var window = new Window
         {
-            Content = root, DataContext = new { Order = new { Total = 125 } },
+            Content = root, DataContext = new { Order = new { Total = 125 }, Save = System.Windows.Input.ApplicationCommands.Save },
             ShowActivated = false,
             Width = 280, Height = 170, Left = -10000, Top = -10000
         };

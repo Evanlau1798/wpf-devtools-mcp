@@ -122,7 +122,8 @@ public sealed class WindowInspection(Window window)
         return new(ObservationStatus.StaleTarget, []);
     }
 
-    internal BindingObservation? InspectText(string elementId, CancellationToken cancellation = default)
+    internal BindingObservation? InspectText(string elementId, CancellationToken cancellation = default,
+        bool offerSourceRead = true)
     {
         window.VerifyAccess();
         try
@@ -132,7 +133,7 @@ public sealed class WindowInspection(Window window)
                 selected.Binding is { } text && Resolve(selected) is TextBlock field)
             {
                 if (text.MetadataOnly) selections.Remove(elementId);
-                var result = text.Read(window, field);
+                var result = text.Read(window, field, offerSourceRead);
                 cancellation.ThrowIfCancellationRequested();
                 if (result != null && ReferenceEquals(field, Resolve(selected)) && text.IsCurrent(field))
                     return result;

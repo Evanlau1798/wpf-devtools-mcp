@@ -8,9 +8,9 @@ Keep one live project selection per server. Stop the previous selection job befo
 
 If your app is already running, preserve the fault. Follow the [source build instructions](https://github.com/Evanlau1798/wpf-devtools-mcp#try-the-wpf-source-build) to select the local Debug output with `Select-WpfDebugProject.ps1` while the MCP server is active. Use one trusted, framework-dependent .NET 10 x64 WPF project with symbols and optimizations disabled. The host must know which server owns the selection. Use the process and main window in the receipt. An ordinary `connect` cannot enable a project.
 
-In `wpf-attach` mode use the default summary and inspect the named button's enabled state. Text, binding, number and command queries are unavailable. The job expires after 30 minutes. Stopping it, closing the window or exiting the server ends access. The Inspector can stay loaded until the app exits. A reconnect within the same job keeps this mode and reports `reusedExistingHost`. Replace every target and element ID.
+In `wpf-attach` mode you can inspect named buttons, command bindings and named bound TextBlocks in the same window. Choose `buttons`, `commands` or `boundText` in `get_ui_summary`. Follow the matching steps below. The inspector reports `sourceReadAvailable=false` and rejects `read_binding_number` even for marked properties. The job expires after 30 minutes. Stopping it, closing the window or exiting the server ends access. The Inspector can stay loaded until the app exits. A reconnect within the same job keeps this mode and reports `reusedExistingHost`. Replace every target and element ID.
 
-For other reads, start a new session with `Start-WpfDebugApp.ps1` or enable the SDK in a chosen window. Launch mode loads the inspector in the child process and offers only the main window.
+For a new debugging run, start with `Start-WpfDebugApp.ps1` or enable the SDK in a chosen window. Launch mode loads the inspector in the child process and offers only the main window.
 
 MCP approval settings belong to the host. DevTools does not show a second prompt. The SDK checks the server executable path. Both frameworks check the user SID, integrity SID and Windows session (Process.SessionId). Use the same interactive desktop. Separate logons within one Windows session are outside the tested isolation boundary. Other clients that can run that server as you can also read enabled windows.
 
@@ -31,7 +31,7 @@ For these element IDs, `get_interaction_readiness` also reports the command bind
 
 ## Check the same field after a source change
 
-For WPF, call `get_ui_summary(targetId, kind="boundText")`, then `get_binding(targetId, elementId)` on a named bound TextBlock. This replaces earlier button IDs. Reacquire IDs after a change of row. The SDK may return up to 256 characters of the text target value. Enable it only in a trusted development app with appropriate data.
+For WPF, call `get_ui_summary(targetId, kind="boundText")`, then `get_binding(targetId, elementId)` on a named bound TextBlock. This replaces earlier button IDs. Reacquire IDs after a change of row. All three modes can return up to 256 characters of the current target text. Use a trusted development app with appropriate data.
 
 `bindingStatus` and `bindingPath` describe the current simple binding. Compare a `PathError` with the source declaration. A null intermediate object can give the same symptom. The inspector does not walk the source or run the getter again. `visibleText` is a target value after layout checks, not pixel verification. Clipped, trimmed, inactive or unsupported fields can have a null result. Check `textState` before interpreting a blank.
 

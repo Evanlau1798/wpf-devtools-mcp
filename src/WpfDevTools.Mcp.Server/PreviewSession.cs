@@ -90,10 +90,10 @@ internal sealed partial class PreviewSession : IDisposable
 
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
+            string[] capabilities = ["namedButtons", "isEnabled", "boundText", "commands"];
             if (selected.SelectedServer.HasValue)
-                return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost,
-                    capabilities = new[] { "namedButtons", "isEnabled" } });
-            return Result(new { success = true, targetId = address, reply.Mode, capabilities = new[] { "namedButtons", "isEnabled", "boundText", "commands" } });
+                return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
+            return Result(new { success = true, targetId = address, reply.Mode, capabilities });
         }, TimeSpan.FromSeconds(8), cancellationToken);
 
     public Task<CallToolResult> Summary(string targetId, CancellationToken cancellationToken, string kind = "buttons") =>
@@ -137,8 +137,8 @@ internal sealed partial class PreviewSession : IDisposable
                 return Stale();
             }
 
-            if (selected.SelectedServer.HasValue && method is not ("summary" or "inspect"))
-                return Failure("Unsupported", "This window supports named buttons and IsEnabled only.");
+            if (selected.SelectedServer.HasValue && !InspectionProtocol.IsPassiveRead(method))
+                return Failure("Unsupported", "Use the existing target value. Attached sessions cannot run source getters.");
             var request = new InspectionRequest(++sequence, method, grant, elementId);
             await InspectionProtocol.WriteAsync(pipe, request, token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);

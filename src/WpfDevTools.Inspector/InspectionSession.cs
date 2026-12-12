@@ -52,7 +52,7 @@ internal static class InspectionSession
                 }
 
                 pending = ReceiveAsync();
-                if (attachedReuse.HasValue && request.Method is not ("summary" or "inspect"))
+                if (attachedReuse.HasValue && !InspectionProtocol.IsPassiveRead(request.Method))
                 {
                     await ReplyAsync(new(id, targetId, "Unsupported")).ConfigureAwait(false);
                     continue;
@@ -72,7 +72,7 @@ internal static class InspectionSession
                         "number" => new InspectionResponse(id, targetId,
                             Number: scope.ReadNumber(request.ElementId!, action.Token)),
                         "binding" => new InspectionResponse(id, targetId,
-                            Binding: scope.InspectText(request.ElementId!, action.Token)),
+                            Binding: scope.InspectText(request.ElementId!, action.Token, offerSourceRead: !attachedReuse.HasValue)),
                         _ => new InspectionResponse(id, targetId,
                             Observation: scope.InspectButton(request.ElementId!, action.Token))
                     };

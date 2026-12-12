@@ -93,26 +93,39 @@ public sealed class InspectionSessionTests
         Assert.True(app.ServerClosed);
     }
 
-    [WpfTheory]
-    [InlineData("fields")]
-    [InlineData("commands")]
-    [InlineData("binding")]
-    [InlineData("number")]
-    public async Task AttachedWindowRejectsOtherReadsEvenWithoutTheMcpFilter(string method)
+    [WpfFact]
+    public async Task AttachedWindowReadsTargetButNeverOffersOrInvokesEvenAMarkedGetter()
     {
-        using var app = new SessionFixture(attach: true);
+        var source = new CountedSource();
+        var field = new TextBlock { Name = "Total", DataContext = source };
+        field.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Amount"));
+        using var app = new SessionFixture(attach: true, field: field);
+        await field.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        int reads = source.Reads;
+        Assert.True(reads > 0);
         var open = await app.Request(1, "connect", Guid.Empty);
         Assert.Equal("wpf-attach", open.Mode);
-        var reply = await app.Request(2, method, open.TargetId,
-            method is "number" or "binding" ? Guid.NewGuid().ToString("N") : null);
+        var fields = await app.Request(2, "fields", open.TargetId);
+        Assert.Null(fields.Error);
+        var id = Assert.Single(fields.Summary!.Elements).ElementId;
+        var text = await app.Request(3, "binding", open.TargetId, id);
+        Assert.Equal("125", text.Binding!.VisibleText);
+        Assert.False(text.Binding.SourceReadAvailable);
+        Assert.False(text.Binding.SourceEvaluated);
+        var reply = await app.Request(4, "number", open.TargetId, id);
         Assert.Equal("Unsupported", reply.Error);
-        Assert.Null(reply.Summary);
-        Assert.Null(reply.Binding);
         Assert.Null(reply.Number);
-        var allowed = await app.Request(3, "summary", open.TargetId);
-        Assert.Equal("Apply", Assert.Single(allowed.Summary!.Elements).Name);
+        Assert.Equal("125", (await app.Request(5, "binding", open.TargetId, id)).Binding!.VisibleText);
+        Assert.Equal(reads, source.Reads);
         app.Stop.Cancel();
         await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private sealed class CountedSource
+    {
+        internal int Reads;
+        [InspectableNumber]
+        public int Amount { get { Reads++; return 125; } }
     }
 
     private sealed class SessionFixture : IDisposable
@@ -130,8 +143,9 @@ public sealed class InspectionSessionTests
         public Task Listener { get; }
         public bool ServerClosed { get; private set; }
 
-        public SessionFixture(bool allow = true, bool attach = false)
+        public SessionFixture(bool allow = true, bool attach = false, TextBlock? field = null)
         {
+            if (field != null) window.Content = field;
             window.Show();
             string name = $"WpfDevTools.Tests.{Guid.NewGuid():N}";
             var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,

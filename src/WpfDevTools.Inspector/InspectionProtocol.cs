@@ -18,6 +18,10 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
 {
+    // The server and the in-process endpoint share the same passive read surface.
+    internal static bool IsPassiveRead(string method) =>
+        method is "summary" or "inspect" or "fields" or "commands" or "binding";
+
     private const int MaxBytes = 128 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {

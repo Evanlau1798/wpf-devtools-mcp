@@ -56,6 +56,8 @@ WPF walks the selected tree on the Dispatcher. WinUI validates the whole DevTool
 
 Binding modes and update triggers describe the declaration. `Default` leaves the choice to WPF. `sourceKind` reports an explicit live source, element name or relative source when identifiable. `ImplicitOrUnknown` includes an explicit null source. Only simple member paths are shown. These queries omit input text, object values, converter parameters and validation messages. Value reads cover booleans, numbers and supported enums. Check `valueState` or `defaultState` for `Value`, `Null`, `NonFinite` or `Withheld`.
 
+Check `unresolvedExpressions` before concluding that a property has no binding. WPF can keep two expressions marked Active after a trigger switch. On .NET 10 the inspector checks the stored expressions and the winning style layer without asking WPF to rerun the conditions. An unrecognized storage layout, multiple candidates in the same layer or a resource expression can leave a property unresolved. The count covers only the properties checked in this request. A `boundText` or `commands` summary with unresolved expressions sets `truncated=true`.
+
 `coverage="wpf-catalog"` covers [listed properties](reference/tools/index.md) on realized visuals. Check `checkedProperties` and `skippedBranches` before interpreting an empty array. PasswordBox branches are skipped. Each scan allows 2,048 nodes including skipped branch roots, 64 levels below the root, 64 expression parts in total and a 128 KiB private message. On `BindingLimit`, select a smaller subtree or a single property. On `StaleElement`, reacquire the intended instance.
 
 ## An enabled card does nothing

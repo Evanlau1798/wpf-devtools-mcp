@@ -39,7 +39,7 @@ internal sealed class BindingSelection
     {
         var property = field is ButtonBase ? ButtonBase.CommandProperty : TextBlock.TextProperty;
         if (!expression.TryGetTarget(out var binding) ||
-            !ReferenceEquals(binding, BindingOperations.GetBindingExpression(field, property)) ||
+            !ReferenceEquals(binding, StoredBinding.Single(field, property, out _)) ||
             field is TextBlock && binding.Status != initialStatus)
             return false;
         return source == null ? binding.ResolvedSource == null :

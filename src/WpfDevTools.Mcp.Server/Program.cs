@@ -41,7 +41,8 @@ var options = new McpServerOptions
             "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
-            "Filter by propertyName such as TextBox.Text. Covers a framework property catalog. No input values or history.",
+            "Filter by propertyName such as TextBox.Text. Check unresolvedExpressions before interpreting an empty list. " +
+            "Covers a framework property catalog. No input values or history.",
             session.Bindings, true),
         Tool("get_dp_value_source", "Read the winning WPF source and independent expression, animation and coercion flags " +
             "on one element. Use propertyName such as Visibility or Grid.Row. Only selected scalar values are returned.",

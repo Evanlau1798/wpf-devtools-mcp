@@ -58,6 +58,7 @@ internal sealed partial class PreviewSession
         if (method == "bindings" && result is { Scan: { } scan, Source: null, Metadata: null })
         {
             if (scan.Visited is < 1 or > 2048 || scan.CheckedProperties < 0 || scan.SkippedBranches < 0 ||
+                scan.UnresolvedExpressions < 0 || scan.UnresolvedExpressions > scan.CheckedProperties ||
                 scan.Bindings.Count > 64 || scan.Bindings.Any(b => b is not { Parts.Count: > 0 } ||
                     b.Parts.Any(p => p == null)) || scan.Bindings.Sum(b => b.Parts.Count) > 64)
                 throw new InvalidDataException();
@@ -65,7 +66,7 @@ internal sealed partial class PreviewSession
             {
                 success = true, targetId, elementId, query.Recursive, query.PropertyName,
                 coverage = "wpf-catalog", scan.Visited, scan.CheckedProperties, scan.SkippedBranches,
-                scan.Bindings, sourceEvaluated = false
+                scan.UnresolvedExpressions, scan.Bindings, sourceEvaluated = false
             });
         }
         if (method == "source" && result is { Source: { } source, Scan: null, Metadata: null })

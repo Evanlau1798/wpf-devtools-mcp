@@ -13,7 +13,7 @@
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |
-| `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 |
+| `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 |
 | `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 |
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |
 | `get_binding` | `targetId`、`elementId` | WPF TextBlock 的簡單綁定及可取得的目標文字。若無法確認來源，該代號僅能查詢一次綁定描述。 |

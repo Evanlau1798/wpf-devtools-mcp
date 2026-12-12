@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace WpfDevTools.Inspector;
 
 internal sealed record BindingScan(int Visited, int CheckedProperties, int SkippedBranches,
-    IReadOnlyList<BoundProperty> Bindings);
+    int UnresolvedExpressions, IReadOnlyList<BoundProperty> Bindings);
 
 internal sealed record BoundProperty(string Location, string Type, string? Name, string Owner,
     string PropertyName, IReadOnlyList<BindingPart> Parts);
@@ -73,7 +73,7 @@ public sealed partial class WindowInspection
         var found = new List<BoundProperty>();
         var visited = new List<(VisualAddress Address, int Count)>();
         var expressions = new List<(DependencyObject Node, DependencyProperty Id, BindingExpressionBase Expression)>();
-        int skipped = 0, checks = 0, remaining = MaxElements;
+        int skipped = 0, checks = 0, unresolved = 0, remaining = MaxElements;
         if (!Visit(root, anchor, "", 0)) return new("BindingLimit");
         if (checks == 0 && !recursive) return new("UnsupportedProperty");
 
@@ -84,9 +84,9 @@ public sealed partial class WindowInspection
                 recursive && VisualTreeHelper.GetChildrenCount(item) != count) return new("StaleElement");
         }
         foreach (var (item, id, expression) in expressions)
-            if (!ReferenceEquals(expression, BindingOperations.GetBindingExpressionBase(item, id)))
+            if (!StoredBinding.TryRead(item, id, out var current) || !ReferenceEquals(expression, current))
                 return new("StaleElement");
-        return new(Scan: new(visited.Count, checks, skipped, found));
+        return new(Scan: new(visited.Count, checks, skipped, unresolved, found));
 
         bool Visit(DependencyObject item, VisualAddress address, string location, int depth)
         {
@@ -103,8 +103,8 @@ public sealed partial class WindowInspection
             {
                 if (!property.Applies(item)) continue;
                 checks++;
-                if (!DependencyPropertyHelper.GetValueSource(item, property.Id).IsExpression ||
-                    BindingOperations.GetBindingExpressionBase(item, property.Id) is not { } expression) continue;
+                if (!StoredBinding.TryRead(item, property.Id, out var expression)) unresolved++;
+                if (expression == null) continue;
 
                 var parts = new List<BindingPart>();
                 if (!Append(expression, parts, null, null, ref remaining)) return false;

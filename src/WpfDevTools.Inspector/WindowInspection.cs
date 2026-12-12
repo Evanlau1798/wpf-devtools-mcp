@@ -37,11 +37,12 @@ public sealed partial class WindowInspection(Window window)
         var pending = new Dictionary<string, Selection>(StringComparer.Ordinal);
         var path = new List<Step>();
         int visited = 0;
+        bool unresolved = false;
         bool complete = Visit(window);
         cancellation.ThrowIfCancellationRequested();
         foreach (var pair in pending)
             selections.Add(pair.Key, pair.Value);
-        return new(result, !complete);
+        return new(result, !complete || unresolved);
 
         bool Visit(DependencyObject current)
         {
@@ -51,7 +52,7 @@ public sealed partial class WindowInspection(Window window)
             if (!Available(current))
                 return true;
 
-            if (current is FrameworkElement element && Match(element, kind, out var name, out var binding))
+            if (current is FrameworkElement element && Match(element, kind, ref unresolved, out var name, out var binding))
             {
                 if (result.Count == MaxElements) return false;
                 var id = Guid.NewGuid().ToString("N");
@@ -75,21 +76,23 @@ public sealed partial class WindowInspection(Window window)
         }
     }
 
-    private static bool Match(FrameworkElement element, SummaryKind kind, out string name,
+    private static bool Match(FrameworkElement element, SummaryKind kind, ref bool unresolved, out string name,
         out BindingExpression? binding)
     {
         binding = null;
         name = NameOf(element);
         if (name.Length > 128 || name.Length == 0 && kind != SummaryKind.Commands) return false;
         if (kind == SummaryKind.Buttons) return element is Button;
+        bool unknown = false;
         binding = kind switch
         {
             SummaryKind.BoundText when element is TextBlock text =>
-                BindingOperations.GetBindingExpression(text, TextBlock.TextProperty),
+                StoredBinding.Single(text, TextBlock.TextProperty, out unknown),
             SummaryKind.Commands when element is ButtonBase button =>
-                BindingOperations.GetBindingExpression(button, ButtonBase.CommandProperty),
+                StoredBinding.Single(button, ButtonBase.CommandProperty, out unknown),
             _ => null
         };
+        unresolved |= unknown;
         return binding != null;
     }
 

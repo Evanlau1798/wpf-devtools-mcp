@@ -56,6 +56,8 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 綁定模式與更新時機依宣告呈現，`Default` 交由 WPF 決定。`sourceKind` 可辨認現存的指定來源、ElementName 或 RelativeSource。`ImplicitOrUnknown` 包含顯式指定 null。只顯示簡單成員路徑。這三項查詢不回傳輸入文字、物件值、轉換參數或驗證訊息。可取回布林、數字及支援的列舉值。請查看 `valueState` 或 `defaultState`，區分 `Value`、`Null`、`NonFinite` 和 `Withheld`。
 
+判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。若無法辨認儲存格式、同一層有多個候選，或遇到資源運算式，該屬性可能無法解析。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
+
 `coverage="wpf-catalog"` 僅涵蓋已建立視覺節點的[清單內屬性](reference/tools/index.md)。結果為空時請核對 `checkedProperties` 與 `skippedBranches`。查詢跳過 PasswordBox 整個分支。單次上限為 2,048 節點（含略過的分支根）、根以下 64 層、合計 64 個運算式及 128 KiB 內部訊息。遇到 `BindingLimit` 請縮小子樹或指定單一屬性，遇到 `StaleElement` 請重新定位。
 
 ## 卡片已啟用，操作卻沒有反應

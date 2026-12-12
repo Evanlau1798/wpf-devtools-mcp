@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 
@@ -11,7 +12,7 @@ internal sealed record BindingObservation(string BindingStatus, string? BindingP
     public bool SourceEvaluated => false;
 }
 
-internal sealed class TextSelection
+internal sealed class BindingSelection
 {
     private readonly WeakReference<BindingExpression> expression;
     private readonly WeakReference<object>? source;
@@ -20,7 +21,7 @@ internal sealed class TextSelection
     private long? offeredAt;
     private bool consumed;
 
-    internal TextSelection(BindingExpression binding, TimeProvider? clock = null)
+    internal BindingSelection(BindingExpression binding, TimeProvider? clock = null)
     {
         this.clock = clock ?? TimeProvider.System;
         expression = new(binding);
@@ -28,13 +29,22 @@ internal sealed class TextSelection
             source = new(row);
     }
 
-    internal bool IsCurrent(TextBlock field)
+    internal bool IsCurrent(FrameworkElement field)
     {
+        var property = field is ButtonBase ? ButtonBase.CommandProperty : TextBlock.TextProperty;
         if (!expression.TryGetTarget(out var binding) ||
-            !ReferenceEquals(binding, BindingOperations.GetBindingExpression(field, TextBlock.TextProperty)))
+            !ReferenceEquals(binding, BindingOperations.GetBindingExpression(field, property)))
             return false;
         return source == null ? binding.ResolvedSource == null :
             source.TryGetTarget(out var row) && ReferenceEquals(row, binding.ResolvedSource);
+    }
+
+    internal CommandBindingInfo? ReadCommand(ButtonBase button)
+    {
+        if (!IsCurrent(button) || !expression.TryGetTarget(out var binding)) return null;
+        string? path = binding.ParentBinding.Path?.Path;
+        return new(binding.Status.ToString(), SimplePath(path) ? path : null,
+            button.GetValue(ButtonBase.CommandProperty) != null);
     }
 
     internal BindingObservation? Read(Window window, TextBlock field)

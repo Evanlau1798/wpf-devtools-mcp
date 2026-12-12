@@ -1,5 +1,5 @@
 using System.Windows;
-using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace WpfDevTools.Inspector;
@@ -9,8 +9,11 @@ public enum ObservationStatus { Observed, Incomplete, StaleTarget }
 public sealed record EnabledValue(int Depth, string? Name, bool Effective,
     BaseValueSource Source, bool IsExpression, bool IsCoerced, bool IsCurrent, bool IsAnimated, bool? LocalValue);
 
+public sealed record CommandBindingInfo(string Status, string? Path, bool HasCommand);
+
 public sealed record EnabledObservation(ObservationStatus Status, IReadOnlyList<EnabledValue> Path)
 {
+    public CommandBindingInfo? CommandBinding { get; init; }
     public bool CommandEvaluated => false;
 }
 
@@ -20,7 +23,7 @@ public static class ButtonInspection
 
     // The caller resolves the authorized live instance on the owning dispatcher.
     // This is evidence about IsEnabled only. It does not establish click readiness.
-    public static EnabledObservation Read(Window scope, Button target)
+    public static EnabledObservation Read(Window scope, ButtonBase target)
     {
         scope.VerifyAccess();
         target.VerifyAccess();

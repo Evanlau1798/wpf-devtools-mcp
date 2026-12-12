@@ -13,7 +13,7 @@ namespace WpfDevTools.Tests.Unit;
 public sealed class McpProcessCollection;
 
 [Collection("MCP process")]
-public sealed class McpProcessTests
+public sealed partial class McpProcessTests
 {
     [Fact]
     public async Task DescribesOnlyThePreviewOperationsAndReturnsNoCandidateData()

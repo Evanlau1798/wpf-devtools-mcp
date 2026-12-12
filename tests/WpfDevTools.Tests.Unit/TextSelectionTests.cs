@@ -45,7 +45,7 @@ public sealed class TextSelectionTests
             case "ancestor": root.Clip = new RectangleGeometry(new Rect(0, 0, 1, 1)); break;
         }
         screen.Flush();
-        var summary = screen.Session.Summarize(true);
+        var summary = screen.Session.Summarize(SummaryKind.BoundText);
         if (reason == "hidden")
         {
             Assert.Empty(summary.Elements);
@@ -118,6 +118,42 @@ public sealed class TextSelectionTests
         Assert.Equal("125", screen.Session.InspectText(screen.Select())!.VisibleText);
     }
 
+    [StaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ActiveBindingAloneDoesNotProveThatTheQueueTextWasUpdated(bool notifyCorrectProperty)
+    {
+        using var screen = new Screen();
+        var queue = new QueueStatus();
+        screen.Field.DataContext = queue;
+        screen.Field.SetBinding(TextBlock.TextProperty, new Binding(nameof(queue.Message)));
+        screen.Flush();
+        var id = screen.Select();
+        for (int count = 0; count <= 2; count++)
+        {
+            if (count > 0) queue.Enqueue(notifyCorrectProperty);
+            screen.Flush();
+            var report = screen.Session.InspectText(id);
+            Assert.Equal("Active", report!.BindingStatus);
+            Assert.Equal(count, queue.Count);
+            Assert.Equal($"Queued {count}", queue.Message);
+            Assert.Equal(notifyCorrectProperty ? queue.Message : "Queued 0", report.VisibleText);
+            Assert.False(report.SourceEvaluated);
+        }
+    }
+
+    private sealed class QueueStatus : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public int Count { get; private set; }
+        public string Message => $"Queued {Count}";
+        public void Enqueue(bool notifyCorrectProperty)
+        {
+            Count++;
+            PropertyChanged?.Invoke(this, new(notifyCorrectProperty ? nameof(Message) : nameof(Count)));
+        }
+    }
+
     private sealed record Item(string Total);
 
     private sealed class Model : INotifyPropertyChanged
@@ -162,7 +198,7 @@ public sealed class TextSelectionTests
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         }
 
-        internal string Select() => Assert.Single(Session.Summarize(true).Elements).ElementId;
+        internal string Select() => Assert.Single(Session.Summarize(SummaryKind.BoundText).Elements).ElementId;
 
         public void Dispose() => window.Close();
     }

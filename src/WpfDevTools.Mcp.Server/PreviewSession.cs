@@ -77,15 +77,16 @@ internal sealed class PreviewSession : IDisposable
 
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
-            return Result(new { success = true, targetId = address, mode = "wpf-sdk", capabilities = new[] { "namedButtons", "isEnabled", "boundText" } });
+            return Result(new { success = true, targetId = address, mode = "wpf-sdk", capabilities = new[] { "namedButtons", "isEnabled", "boundText", "commands" } });
         }, TimeSpan.FromSeconds(8), cancellationToken);
 
     public Task<CallToolResult> Summary(string targetId, CancellationToken cancellationToken, string kind = "buttons") =>
         kind switch
         {
             "buttons" => ReadAsync(targetId, "summary", null, cancellationToken),
+            "commands" => ReadAsync(targetId, "commands", null, cancellationToken),
             "boundText" => ReadAsync(targetId, "fields", null, cancellationToken),
-            _ => Task.FromResult(Failure("InvalidKind", "Use buttons or boundText."))
+            _ => Task.FromResult(Failure("InvalidKind", "Use buttons, boundText or commands."))
         };
 
     public Task<CallToolResult> Binding(string targetId, string elementId, CancellationToken cancellationToken) =>
@@ -158,7 +159,7 @@ internal sealed class PreviewSession : IDisposable
                     || observation.Path.Count == 0)
                     throw new InvalidDataException();
                 return Result(new { success = true, targetId, elementId, observation.Status,
-                    observation.Path, observation.CommandEvaluated });
+                    observation.Path, observation.CommandBinding, observation.CommandEvaluated });
             }
             throw new InvalidDataException();
         }, TimeSpan.FromSeconds(8), cancellationToken);

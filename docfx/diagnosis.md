@@ -13,11 +13,19 @@ MCP approval settings belong to the host. DevTools does not show a second prompt
 3. Call `get_interaction_readiness(targetId, elementId)`. Inspect the effective state and the property source of each reported ancestor. A coerced child value alone cannot identify the cause. The command remains unevaluated.
 4. Call `disconnect(targetId)` to end the connection. The SDK can still accept a new connection until the window closes or, with SDK integration, the developer cancels the listener. Connections expire after 30 minutes.
 
+## An enabled card does nothing
+
+Use `get_ui_summary(targetId, kind="commands")` to find WPF ButtonBase controls with a direct command binding, including unnamed cards. Identify the intended control by its type and visual location. Locations are local to this summary. If several controls match and you cannot distinguish them, stop.
+
+For these element IDs, `get_interaction_readiness` also reports the command binding status, a simple binding path when available, and whether a command is present. A card can be enabled while the binding reports `PathError` and `hasCommand=false`. Compare the data context assignment and the path in the app source. Neither the caption nor the command parameter is returned. The inspector never calls `CanExecute` or `Execute`. Verify actual navigation independently.
+
 ## Check the same field after a source change
 
 For WPF, call `get_ui_summary(targetId, kind="boundText")`, then `get_binding(targetId, elementId)` on a named bound TextBlock. This replaces earlier button IDs. Reacquire IDs after a change of row. The SDK may return up to 256 characters of the text target value. Enable it only in a trusted development app with appropriate data.
 
 `bindingStatus` and `bindingPath` describe the current simple binding. Compare a `PathError` with the source declaration. A null intermediate object can give the same symptom. The inspector does not walk the source or run the getter again. `visibleText` is a target value after layout checks, not pixel verification. Clipped, trimmed, inactive or unsupported fields can have a null result. Check `textState` before interpreting a blank.
+
+An `Active` binding can still show stale text. Repeat the read after each independently driven action and check the displayed value against the expected state. A single observation cannot prove a change notification occurred.
 
 ### Optional source comparison
 

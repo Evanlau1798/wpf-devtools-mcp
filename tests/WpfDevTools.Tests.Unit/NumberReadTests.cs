@@ -102,7 +102,7 @@ public sealed class NumberReadTests
         using var screen = new Example();
         var clock = new TestClock();
         var expression = screen.Amount.GetBindingExpression(TextBlock.TextProperty)!;
-        var selection = new TextSelection(expression, clock);
+        var selection = new BindingSelection(expression, clock);
         var window = Window.GetWindow(screen.Amount);
         int before = screen.Row.Reads;
         Assert.True(selection.Read(window, screen.Amount)!.SourceReadAvailable);
@@ -147,7 +147,7 @@ public sealed class NumberReadTests
             window.UpdateLayout();
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             Session = new(window);
-            Id = Assert.Single(Session.Summarize(true).Elements).ElementId;
+            Id = Assert.Single(Session.Summarize(SummaryKind.BoundText).Elements).ElementId;
         }
 
         public void Dispose() => window.Close();

@@ -1,11 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Data;
 
 namespace WpfDevTools.Inspector;
 
-public sealed record ButtonReference(string ElementId, string Name, string Location);
+internal enum SummaryKind { Buttons, BoundText, Commands }
+
+public sealed record ButtonReference(string ElementId, string Name, string Location, string? ControlType = null);
 
 public sealed record ButtonSummary(IReadOnlyList<ButtonReference> Elements, bool Truncated);
 
@@ -19,9 +22,9 @@ public sealed class WindowInspection(Window window)
     private readonly Dictionary<string, Selection> selections = new(StringComparer.Ordinal);
 
     public ButtonSummary Summarize(CancellationToken cancellation = default)
-        => Summarize(false, cancellation);
+        => Summarize(SummaryKind.Buttons, cancellation);
 
-    internal ButtonSummary Summarize(bool boundText, CancellationToken cancellation = default)
+    internal ButtonSummary Summarize(SummaryKind kind, CancellationToken cancellation = default)
     {
         window.VerifyAccess();
         selections.Clear();
@@ -47,21 +50,15 @@ public sealed class WindowInspection(Window window)
             if (!Available(current))
                 return true;
 
-            if (current is FrameworkElement element && NameOf(element) is { Length: > 0 and <= 128 } name &&
-                (boundText ? element is TextBlock : element is Button))
+            if (current is FrameworkElement element && Match(element, kind, out var name, out var binding))
             {
-                var binding = element is TextBlock text
-                    ? BindingOperations.GetBindingExpression(text, TextBlock.TextProperty) : null;
-                if (!boundText || binding != null)
-                {
-                    if (result.Count == MaxElements)
-                        return false;
-                    var id = Guid.NewGuid().ToString("N");
-                    result.Add(new(id, name, string.Join('.', path.Select(p => p.Index))));
-                    pending.Add(id, new(name, path.ToArray(),
-                        element.DataContext is object row ? new WeakReference<object>(row) : null,
-                        binding == null ? null : new TextSelection(binding)));
-                }
+                if (result.Count == MaxElements) return false;
+                var id = Guid.NewGuid().ToString("N");
+                result.Add(new(id, name, string.Join('.', path.Select(p => p.Index)),
+                    kind == SummaryKind.Commands ? element.GetType().Name : null));
+                pending.Add(id, new(name, path.ToArray(),
+                    element.DataContext is object row ? new WeakReference<object>(row) : null,
+                    binding == null ? null : new BindingSelection(binding)));
             }
 
             int count = VisualTreeHelper.GetChildrenCount(current);
@@ -77,21 +74,41 @@ public sealed class WindowInspection(Window window)
         }
     }
 
+    private static bool Match(FrameworkElement element, SummaryKind kind, out string name,
+        out BindingExpression? binding)
+    {
+        binding = null;
+        name = NameOf(element);
+        if (name.Length > 128 || name.Length == 0 && kind != SummaryKind.Commands) return false;
+        if (kind == SummaryKind.Buttons) return element is Button;
+        binding = kind switch
+        {
+            SummaryKind.BoundText when element is TextBlock text =>
+                BindingOperations.GetBindingExpression(text, TextBlock.TextProperty),
+            SummaryKind.Commands when element is ButtonBase button =>
+                BindingOperations.GetBindingExpression(button, ButtonBase.CommandProperty),
+            _ => null
+        };
+        return binding != null;
+    }
+
     public EnabledObservation InspectButton(string elementId, CancellationToken cancellation = default)
     {
         window.VerifyAccess();
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            if (selections.TryGetValue(elementId, out var selected) && Resolve(selected) is Button button)
+            if (selections.TryGetValue(elementId, out var selected) && Resolve(selected) is ButtonBase button)
             {
                 cancellation.ThrowIfCancellationRequested();
                 var report = ButtonInspection.Read(window, button);
                 cancellation.ThrowIfCancellationRequested();
-                if (ReferenceEquals(button, Resolve(selected)))
+                var command = selected.Binding?.ReadCommand(button);
+                if ((selected.Binding == null || command != null && selected.Binding.IsCurrent(button)) &&
+                    ReferenceEquals(button, Resolve(selected)))
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    return report;
+                    return report with { CommandBinding = command };
                 }
             }
         }
@@ -112,7 +129,7 @@ public sealed class WindowInspection(Window window)
         {
             cancellation.ThrowIfCancellationRequested();
             if (selections.TryGetValue(elementId, out var selected) &&
-                selected.Text is { } text && Resolve(selected) is TextBlock field)
+                selected.Binding is { } text && Resolve(selected) is TextBlock field)
             {
                 var result = text.Read(window, field);
                 cancellation.ThrowIfCancellationRequested();
@@ -136,7 +153,7 @@ public sealed class WindowInspection(Window window)
         {
             cancellation.ThrowIfCancellationRequested();
             if (selections.TryGetValue(elementId, out var selected) &&
-                selected.Text is { } text && Resolve(selected) is TextBlock field && text.IsCurrent(field))
+                selected.Binding is { } text && Resolve(selected) is TextBlock field && text.IsCurrent(field))
             {
                 var result = text.ReadNumber(window, field, cancellation);
                 if (selections.TryGetValue(elementId, out var current) && ReferenceEquals(current, selected) &&
@@ -179,8 +196,8 @@ public sealed class WindowInspection(Window window)
         return sameRow ? element : null;
     }
 
-    private static string? NameOf(FrameworkElement element) =>
-        element.ReadLocalValue(FrameworkElement.NameProperty) as string;
+    private static string NameOf(FrameworkElement element) =>
+        element.ReadLocalValue(FrameworkElement.NameProperty) as string ?? string.Empty;
 
     private static bool Available(DependencyObject current) =>
         current is not PasswordBox &&
@@ -189,5 +206,5 @@ public sealed class WindowInspection(Window window)
         current is not FrameworkElement { IsLoaded: false };
 
     private sealed record Step(int Index, WeakReference<DependencyObject> Instance);
-    private sealed record Selection(string Name, Step[] Path, WeakReference<object>? Context, TextSelection? Text);
+    private sealed record Selection(string Name, Step[] Path, WeakReference<object>? Context, BindingSelection? Binding);
 }

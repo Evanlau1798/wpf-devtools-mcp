@@ -58,8 +58,11 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
-                        "summary" or "fields" => new InspectionResponse(id, targetId,
-                            Summary: scope.Summarize(request.Method == "fields", action.Token)),
+                        "summary" => new InspectionResponse(id, targetId, Summary: scope.Summarize(action.Token)),
+                        "fields" => new InspectionResponse(id, targetId,
+                            Summary: scope.Summarize(SummaryKind.BoundText, action.Token)),
+                        "commands" => new InspectionResponse(id, targetId,
+                            Summary: scope.Summarize(SummaryKind.Commands, action.Token)),
                         "number" => new InspectionResponse(id, targetId,
                             Number: scope.ReadNumber(request.ElementId!, action.Token)),
                         "binding" => new InspectionResponse(id, targetId,
@@ -106,7 +109,7 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
-        "summary" or "fields" => request.ElementId == null,
+        "summary" or "fields" or "commands" => request.ElementId == null,
         "inspect" or "binding" or "number" => request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
         _ => false
     };

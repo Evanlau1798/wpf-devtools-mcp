@@ -13,11 +13,19 @@
 3. 呼叫 `get_interaction_readiness(targetId, elementId)`，查看按鈕和祖先的有效值與屬性來源。只有子項被強制轉值的資訊，無法確定原因。命令仍未求值。
 4. 呼叫 `disconnect(targetId)` 結束連線。每條連線最多 30 分鐘。要停止接受新連線，請關閉視窗。整合 SDK 的程式也能由開發者取消監聽。
 
+## 卡片已啟用，操作卻沒有反應
+
+呼叫 `get_ui_summary(targetId, kind="commands")`，可找到直接綁定命令的 WPF ButtonBase 控制項，包括沒有名稱的卡片。依控制項型別與視覺樹位置辨識目標。位置只適用於當次摘要，若仍無法分辨就停止。
+
+用這份摘要中的元素代號查 `get_interaction_readiness`，會多回傳命令綁定狀態、可辨識的簡單路徑，以及命令是否存在。卡片即使已啟用，仍可能同時出現 `PathError` 與 `hasCommand=false`。請比對程式碼裡的資料上下文與綁定路徑。查詢不回傳標題與命令參數，也不呼叫 `CanExecute` 或 `Execute`。修正後仍須另行驗證實際導覽結果。
+
 ## 修正後回到原本的欄位
 
 WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有綁定的 TextBlock 執行 `get_binding(targetId, elementId)`。先前的按鈕代號會失效。切換資料列後請重新定位。SDK 最多回傳 256 個字元的目標文字，只在受信任且資料適合提供給 Agent 的開發程式中啟用。
 
 `bindingStatus` 與 `bindingPath` 描述當下的簡單綁定。遇到 `PathError` 要對照程式碼宣告，中途物件為空也可能出現相同現象。檢查器不會逐層讀取來源或重新執行 getter。`visibleText` 是通過版面檢查的目標值，仍需獨立核對實際顯示。裁切、文字省略、非作用中或不支援的欄位可能回傳 null，請先查看 `textState`。
+
+綁定為 `Active` 時，畫面仍可能停在舊文字。讓使用者或測試端逐次操作，每次都回讀文字並核對預期狀態。單次觀察無法證明有發出變更通知。
 
 ### 選用的來源比對
 

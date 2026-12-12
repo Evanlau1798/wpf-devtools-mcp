@@ -12,13 +12,14 @@ var options = new McpServerOptions
     [
         Tool("connect", "Connect to the only debug window, or use a choiceId from AmbiguousTarget. Never guess a target.",
             session.Connect, false),
-        Tool("get_ui_summary", "List named buttons (default) or set kind to boundText for named bound TextBlocks. Replaces all earlier IDs.",
+        Tool("get_ui_summary", "List named buttons (default), boundText for named bound TextBlocks, " +
+            "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),
         Tool("get_binding", "Read the current simple Text binding and target value for one boundText ID. " +
             "PathError alone cannot distinguish a missing member from a null parent.", session.Binding, true),
         Tool("read_binding_number", "Runs one app getter. Use only for an explicitly requested source comparison " +
             "when get_binding reports sourceReadAvailable. One attempt per element ID.", session.ReadNumber, false),
-        Tool("get_interaction_readiness", "Inspect IsEnabled on elementId in targetId. The command is not evaluated.",
+        Tool("get_interaction_readiness", "Inspect IsEnabled. IDs from commands also report binding state and command presence. No command evaluation.",
             session.Inspect, true),
         Tool("disconnect", "End the current session for targetId and forget all element IDs.", session.Disconnect, false)
     ]

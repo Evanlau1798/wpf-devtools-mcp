@@ -1,8 +1,6 @@
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace WpfDevTools.Inspector;
@@ -13,9 +11,6 @@ internal sealed record ViewModelInfo(IReadOnlyList<ContextEntry> Chain,
 internal sealed record ContextEntry(string Type, string Name, string ParentKind, string BaseSource,
     bool IsExpression, bool IsCurrent, bool IsCoerced, string DataState, string? DataType, int? ContextIndex,
     string? SourceKind, string? Path);
-
-internal sealed record ModelProperty(string Name, string DeclaringType, string PropertyType,
-    bool PublicGetter, bool PublicSetter, bool CommandType);
 
 public sealed partial class WindowInspection
 {
@@ -81,7 +76,7 @@ public sealed partial class WindowInspection
             var name = node.ReadLocalValue(FrameworkElement.NameProperty) as string ?? "";
             var type = node.GetType().Name;
             var dataType = step.Data?.GetType();
-            var display = dataType == null ? null : ModelType(dataType);
+            var display = dataType == null ? null : ModelProperty.ModelType(dataType);
             if (name.Length > 128 || type.Length > 128 || display?.Length > 512)
             {
                 error = "ViewModelLimit";
@@ -107,34 +102,11 @@ public sealed partial class WindowInspection
             node = parent;
         }
 
-        var properties = new List<ModelProperty>();
-        bool truncated = false;
-        if (steps[0].Data is { } model)
+        var properties = ModelProperty.Describe(steps[0].Data, propertyName, token, out bool truncated);
+        if (properties == null)
         {
-            // CLR declarations only. Avoid TypeDescriptor, attribute construction and property access.
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance;
-            var members = model.GetType().GetProperties(flags);
-            foreach (var property in members.OrderBy(p => p.Name, StringComparer.Ordinal))
-            {
-                token.ThrowIfCancellationRequested();
-                if (propertyName != null && property.Name != propertyName || property.GetIndexParameters().Length != 0)
-                    continue;
-                if (properties.Count == MaxElements)
-                {
-                    truncated = true;
-                    break;
-                }
-                var owner = ModelType(property.DeclaringType!);
-                var type = property.PropertyType;
-                if (owner.Length > 512 || property.Name.Length > 512 || type.Name.Length > 128)
-                {
-                    error = "ViewModelLimit";
-                    return null;
-                }
-                properties.Add(new(property.Name, owner, type.Name,
-                    property.GetMethod?.IsPublic == true, property.SetMethod?.IsPublic == true,
-                    typeof(ICommand).IsAssignableFrom(type)));
-            }
+            error = "ViewModelLimit";
+            return null;
         }
 
         foreach (var step in steps)
@@ -151,11 +123,5 @@ public sealed partial class WindowInspection
         }
         error = null;
         return new(contexts, properties, truncated);
-    }
-
-    private static string ModelType(Type type)
-    {
-        if (type.IsGenericType) type = type.GetGenericTypeDefinition();
-        return type.FullName ?? type.Name;
     }
 }

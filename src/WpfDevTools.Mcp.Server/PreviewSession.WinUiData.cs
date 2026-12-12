@@ -1,0 +1,44 @@
+using ModelContextProtocol.Protocol;
+using WpfDevTools.Inspector;
+
+namespace WpfDevTools.Mcp.Server;
+
+internal sealed partial class PreviewSession
+{
+    private async Task<CallToolResult> SdkData(string targetId, string? elementId, string method, PropertyQuery query,
+        CancellationToken token)
+    {
+        if (elementId == null || query.Recursive ||
+            method == "bindings" && !PublishedBinding.Supported(query.PropertyName))
+            return Failure("Unsupported", "Use sdkName and one of Text, Command, CommandParameter or DataContext.");
+        if (method == "viewModel" && !PublishedModel.Filter(query.PropertyName))
+            return Failure("InvalidPropertyName", "Use an exact CLR property identifier up to 512 characters.");
+        if (sdkElement is not { } selected || selected.Id != elementId)
+            return WinUiError("StaleElement");
+
+        var result = await winSdk!.InspectData(method == "bindings" ? "binding" : method, selected.Generation,
+            query.PropertyName, token);
+        if (result.Error == "StaleElement")
+        {
+            sdkElement = null;
+            return WinUiError(result.Error);
+        }
+        if (result.Error == "Unsupported")
+            return Failure(result.Error, "Select a TextBlock for Text or a Button for Command or CommandParameter.");
+        if (result.Error != null)
+            return Failure(result.Error, "Select a simpler data context or request a single property.");
+        if (result.Binding is { } b)
+            return Result(new
+            {
+                success = true, targetId, elementId, framework = "winui", source = "sdk", sourceEvaluated = false,
+                b.PropertyName, b.Kind, b.Path, b.Mode, b.SourceKind, b.Item, b.HasConverter, b.ElementName,
+                b.RelativeSource, coverage = "bindingExpression", transfer = "Unknown"
+            });
+        var m = result.Model!;
+        return Result(new
+        {
+            success = true, targetId, elementId, framework = "winui", source = "sdk", sourceEvaluated = false,
+            m.Chain, m.Properties, m.PropertiesTruncated, coverage = "visualContext", inheritance = "Unknown"
+        });
+    }
+}

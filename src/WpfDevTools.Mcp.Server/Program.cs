@@ -75,13 +75,16 @@ var options = new McpServerOptions
             "of the current value. No resource is evaluated.", session.ResourceChain, true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
-            "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",
+            "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. " +
+            "WinUI sdkName requires one propertyName (Text on TextBlock, Command or CommandParameter on Button, or " +
+            "DataContext), no recursion. Unknown can include x:Bind. No input values or history.",
             session.Bindings, true),
         Tool("get_validation_errors", "Read published errors for one elementId or omit it for the window. " +
             "WPF reports bindingIssues separately. WinUI customValidation covers registered TextBoxes only. " +
             "Check state and coverage. Empty errors do not establish completion. No messages or revalidation.",
             session.ValidationErrors, true),
         Tool("get_viewmodel", "Follow the WPF DataContext chain from a selected element to the window. " +
+            "WinUI sdkName shows context identity and local settings along the visual path, not proof of inheritance. " +
             "Read public CLR property declarations on its current context. Optional propertyName is an exact filter. " +
             "No values, getters or command evaluation. Check get_bindings for a binding's actual source kind.",
             session.ViewModel, true),

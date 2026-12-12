@@ -43,6 +43,9 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
     internal Task<JsonElement> Read(string name, string? elementId = null, bool stale = false) =>
         Call(name, elementId == null ? new { targetId } : new { targetId, elementId }, stale ? "StaleElement" : null);
 
+    internal Task<JsonElement> Inspect(string method, string elementId, string propertyName, string? error = null) =>
+        Call(method, new { targetId, elementId, propertyName }, error);
+
     internal async Task RequireSkipped(string sdkName) =>
         await Call("select_winui_field", new { targetId, sdkName }, "FieldNotFound");
 

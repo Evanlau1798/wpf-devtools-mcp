@@ -59,6 +59,39 @@ internal sealed class Scenario
         window.AppWindow.Show(false);
     }
 
+    private async Task CheckSources(Client client)
+    {
+        var label = new TextBlock { Name = "Cost", Text = "125" };
+        parent.Children.Add(label);
+        await Task.Delay(100);
+        try
+        {
+            var id = await client.Select("sdkName", "Cost");
+            var literal = await client.Inspect("get_bindings", id, "Text");
+            Require(literal.GetProperty("kind").GetString() == "Unknown", "Guessed the source of a literal.");
+            await client.Inspect("get_bindings", id, "Command", "Unsupported");
+            var inherited = await client.Inspect("get_viewmodel", id, "Value");
+            var chain = inherited.GetProperty("chain");
+            Require(chain[0].GetProperty("local").GetString() == "Unset" &&
+                chain[1].GetProperty("local").GetString() == "Value" &&
+                chain[1].GetProperty("contextIndex").GetInt32() == 0, "Wrong context boundary.");
+            label.DataContext = record;
+            await client.Inspect("get_viewmodel", id, "Value", "StaleElement");
+            label.Tag = "125";
+            label.SetBinding(TextBlock.TextProperty, new Microsoft.UI.Xaml.Data.Binding
+            {
+                Path = new PropertyPath("Tag"), Source = label
+            });
+            id = await client.Select("sdkName", "Cost");
+            var binding = await client.Inspect("get_bindings", id, "Text");
+            Require(label.Text == "125" && binding.GetProperty("path").GetString() == "Tag" &&
+                binding.GetProperty("sourceKind").GetString() == "Source", "Wrong explicit source.");
+            parent.Children.Remove(label);
+            await client.Inspect("get_bindings", id, "Text", "StaleElement");
+        }
+        finally { if (parent.Children.Contains(label)) parent.Children.Remove(label); }
+    }
+
     private async void Check(object sender, RoutedEventArgs args)
     {
         parent.Loaded -= Check;
@@ -99,6 +132,7 @@ internal sealed class Scenario
 
                 await CheckOutline(client);
                 await CheckGeometry(client);
+                await CheckSources(client);
                 restoreInsideHandler = false;
                 box.DataContext = record;
                 var local = await client.Select("validationKey", "Amount");
@@ -116,7 +150,7 @@ internal sealed class Scenario
                 try { await listening.WaitAsync(TimeSpan.FromSeconds(5)); }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             }
-            Console.WriteLine("Inherited changes, reentrancy, local data, stale selections, input exclusions, outlines and geometry verified.");
+            Console.WriteLine("Inherited changes, reentrancy, local data, stale selections, input exclusions, outlines, geometry and bindings verified.");
             Environment.ExitCode = 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); }

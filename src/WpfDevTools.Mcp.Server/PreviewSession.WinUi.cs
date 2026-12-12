@@ -84,6 +84,7 @@ internal sealed partial class PreviewSession
             if (winSdk.CustomValidation) sdk.Add("customValidation");
             if (winSdk.VisualStates) sdk.Add("visualStates");
             if (winSdk.LayoutGeometry) sdk.AddRange(["layoutInfo", "clippingInfo"]);
+            if (winSdk.DataInspection) sdk.AddRange(["bindings", "viewModel"]);
             if (winSdk.NamedElements) sdk.AddRange(["namedElements", "highlightElement"]);
         }
         var providers = new List<object>();

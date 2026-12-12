@@ -294,6 +294,12 @@ SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位�
 
 欄位可見時，使用 `read_winui_field(targetId, elementId, field="textBinding")` 查詢文字綁定的證據。只有 WinApp 證實 Text 使用一般綁定時才回傳 `Binding`。一般值會得到 `Unknown`，可能來自編譯式 `x:Bind` 或固定文字。這次回覆省略文字內容。若要讀目前的目標字串，請另查 `text`。這兩種查詢都無法確認來源路徑或通知是否送達。
 
+若視窗啟用開發 SDK，可在 `providers` 的 `sdk` 項目查找 `bindings` 與 `viewModel`，再以 `select_winui_field(targetId, sdkName="AmountLabel")` 選取唯一且已載入的 TextBlock。只使用這次取得的代號。
+
+1. 呼叫 `get_bindings(targetId, elementId, propertyName="Text")`。若 `kind` 是 `Binding`，先看模式、簡單路徑、轉換器是否存在及來源種類。`item=SameAsContext` 只代表目前 DataItem 和所選元素的 DataContext 參考相同。錯誤路徑也可能有 DataItem。`transfer` 一律是 `Unknown`。沒有一般運算式時，`kind=Unknown` 也可能是固定文字或編譯式綁定。
+2. 若來源是 DataContext 且路徑為 `Amount`，呼叫 `get_viewmodel(targetId, elementId, propertyName="Amount")`。省略欄位會列出最多 64 個公開實例屬性宣告，不含索引子。只檢查所選元素目前的模型，不執行 getter、轉換器或命令，不回傳值。
+3. `chain` 由所選元素沿視覺樹列到 SDK 根元素。比對同次回覆中的 `contextIndex` 與 `local`。`Unset` 代表該層沒有本機值，`Null` 代表本機空值。即使兩層指向同一物件，下層仍可能指定了 `Value`。這些觀察無法證實邏輯繼承、資料傳遞成功或編譯式綁定的根。變更資料或重新掛載後請重新選取。
+
 若想知道哪一層設定決定了 Visibility，請依序選用欄位的 `visibilitySource`、直接父層的 `parentVisibilitySource` 或上兩層的 `regionVisibilitySource`。每次只回傳該元素當下生效的來源，支援 `Default`、`Style`、`Local`。例如本機設為 Visible 時，即使樣式原本設為 Collapsed，仍只會回報 `Local`，無法據此判斷該樣式是否存在。來源缺失或無法辨識時回報 `SourceUnavailable`，可繼續使用同一欄位代號查詢值。
 
 Server 透過官方實驗性操作 Surface.list 與 VisualTree.enumerate 在本機尋找唯一的欄位路徑。每次 VisualTree.query 都在記憶體內處理一個已選元素的完整屬性集合。讀文字時另行核對兩層容器、資料識別、可見性及無障礙元素的畫面位置。回覆只含指定欄位與對應識別碼。Server 不保存樹或屬性集合，主機可能保存指定欄位的回覆。單看 Visible 無法證明欄位沒有被其他內容遮住。

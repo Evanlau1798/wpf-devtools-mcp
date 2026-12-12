@@ -63,6 +63,8 @@ A normally started development window can opt into `WpfDevTools.WinUI`. Call `Wi
 
 With just `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken)`, you can locate a control by name. Call `connect(framework="winui")` and check for `namedElements` and `highlightElement`. Call `select_winui_field(targetId, sdkName="SaveButton")`, then `highlight_element(targetId, elementId)` with the returned ID. Use the same ID with `get_layout_info` or `get_clipping_info` when the SDK advertises `layoutInfo` or `clippingInfo`. Use a unique, loaded name outside text input and item containers. This requires no per-control registration.
 
+If the SDK advertises `bindings` and `viewModel`, reuse that selection. For a Button, ask `get_bindings(targetId, elementId, propertyName="Command")`. If it shows a DataContext binding to `Save`, check the declaration with `get_viewmodel(targetId, elementId, propertyName="Save")`. The SDK never evaluates the command. A missing Binding expression leaves the origin unknown, including possible `x:Bind`.
+
 For a registered form, check `providers` for `customValidation`. Read the form with `get_validation_errors(targetId)`, or use `select_winui_field(targetId, validationKey="Amount")` and request just that field. Check `state` and registration coverage before drawing conclusions. WinApp and the SDK share one window ID when used together. Their element IDs are separate.
 
 To distinguish states with the same effective value, register a layout root and one group already held by your app using `WinUiVisualStates`. With the `visualStates` capability, call `select_winui_field(targetId, rootKey="Main")` and pass its `elementId` to `get_triggers`. The current state alone cannot prove which setter won.

@@ -18,7 +18,11 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Duration = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Status = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutGeometry = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedGeometry? Geometry = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedGeometry? Geometry = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DataInspection = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PropertyName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedBinding? Binding = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedModel? Model = null)
 {
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
@@ -34,11 +38,17 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         (name[0] == '_' || char.IsLetter(name[0])) && name.All(c => char.IsLetterOrDigit(c) || c == '_');
 
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
-        bool geometryAvailable = false)
+        bool geometryAvailable = false, bool dataAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
-        if (LayoutGeometry != null || Geometry != null) return false;
+        if (LayoutGeometry != null || Geometry != null || DataInspection != null || Binding != null || Model != null)
+            return false;
+        if (Method is "binding" or "viewModel")
+            return elementsAvailable && dataAvailable && Generation > 0 && RootKey == null &&
+                ValidationKey == null && SdkName == null && Duration == null &&
+                (Method == "binding" ? PublishedBinding.Supported(PropertyName) : PublishedModel.Filter(PropertyName));
+        if (PropertyName != null) return false;
         if (Method == "geometry")
             return elementsAvailable && geometryAvailable && Generation > 0 && RootKey == null &&
                 ValidationKey == null && SdkName == null && Duration == null;
@@ -76,6 +86,20 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (RootKey != null || VisualStates != null && (Method != "connect" || VisualStates != true)) return false;
         if (SdkName != null || NamedElements != null && (Method != "connect" || NamedElements != true)) return false;
         if (LayoutGeometry != null && (Method != "connect" || LayoutGeometry != true || NamedElements != true)) return false;
+        if (DataInspection != null && (Method != "connect" || DataInspection != true || NamedElements != true)) return false;
+        if (PropertyName != null) return false;
+        if (Method is "binding" or "viewModel")
+        {
+            if (Validation != null || StateGroups != null || Geometry != null || Duration != null || Status != null)
+                return false;
+            if (Error != null)
+                return Binding == null && Model == null && Generation == request.Generation &&
+                    Error is "StaleElement" or "Unsupported" or "DataUnavailable";
+            return Generation == null && (Method == "binding"
+                ? Model == null && Binding?.Valid(request) == true
+                : Binding == null && Model?.Valid(request) == true);
+        }
+        if (Binding != null || Model != null) return false;
         if (Method == "geometry")
         {
             if (Validation != null || StateGroups != null || Duration != null || Status != null) return false;

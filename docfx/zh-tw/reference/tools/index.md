@@ -24,8 +24,8 @@
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |
-| `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 同時指定元素和屬性且不遞迴時，簡單路徑可查分段證據和替代值旗標。 |
-| `get_viewmodel` | `targetId`、`elementId`，可選 `propertyName` | WPF DataContext 來源鏈與公開 CLR 屬性宣告。`contextIndex` 只供同次回覆比較。可用完整名稱篩選，再取前 64 筆。不讀取屬性值或求值命令。 |
+| `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 同時指定元素和屬性且不遞迴時，簡單路徑可查分段證據和替代值旗標。 WinUI SDK 限單一 `sdkName` 代號與指定屬性，支援 TextBlock 的 `Text`、Button 的 `Command`、`CommandParameter` 及所選元素的 `DataContext`。不遞迴，`Unknown` 含可能的 `x:Bind`。 |
+| `get_viewmodel` | `targetId`、`elementId`，可選 `propertyName` | WPF DataContext 來源鏈與公開 CLR 屬性宣告。`contextIndex` 只供同次回覆比較。可用完整名稱篩選，再取前 64 筆。不讀取屬性值或求值命令。 WinUI SDK 限 `sdkName`，沿視覺路徑比較本機設定與物件參考，繼承關係未知。 |
 | `get_validation_errors` | `targetId`，可選 `elementId` | WPF 視窗已建立的視覺節點或指定元素。`errors` 列出當下已公布的錯誤。`bindingIssues` 分列路徑、更新失敗和待更新狀態。省略錯誤訊息，無法確認背景驗證是否結束。WinUI `customValidation` 只查登錄的 TextBox。核對 `state`，單欄須用 `validationKey` 選取的代號。 |
 | `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 WinUI 3 可查 Width 與 Visibility 的生效來源和值。 Button 的 Style 和 Template 僅回來源。 Button 另支援本機 Height 及來源為 Animation 的 Width。 |
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |

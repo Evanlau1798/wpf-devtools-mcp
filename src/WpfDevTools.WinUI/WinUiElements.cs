@@ -47,12 +47,20 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         }
 
         var active = selected;
+        var response = request with { PropertyName = null };
         if (active == null || active.Session != request.Session || active.Generation != request.Generation)
-            return request with { Error = "StaleElement" };
+            return response with { Error = "StaleElement" };
         if (!active.Current())
         {
             Release();
-            return request with { Error = "StaleElement" };
+            return response with { Error = "StaleElement" };
+        }
+        if (request.Method is "binding" or "viewModel")
+        {
+            var facts = active.Data(root, request);
+            if (active.Current()) return facts;
+            Release();
+            return response with { Error = "StaleElement" };
         }
         if (request.Method == "geometry")
         {
@@ -173,6 +181,9 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         {
             if (ReferenceEquals(this, owner.selected)) owner.Release();
         }
+
+        internal WinUiMessage Data(FrameworkElement root, WinUiMessage request) =>
+            WinUiSources.Read(element, root, request);
 
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 

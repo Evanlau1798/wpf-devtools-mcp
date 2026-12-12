@@ -47,6 +47,8 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method is "bindings" or "viewModel" && winSdk?.DataInspection == true)
+            return await WithWinUiErrors(limit => SdkData(targetId, elementId, method, query, limit), token, fromSdk: true);
         if (method is "layout" or "clipping" && winSdk != null &&
             (winApp == null || sdkElement is { } active && active.Id == elementId))
             return await WithWinUiErrors(limit => SdkGeometry(targetId, elementId, method, limit), token, fromSdk: true);

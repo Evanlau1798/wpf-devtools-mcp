@@ -60,6 +60,9 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         object expectedValue, object value, string? code = null) =>
         Call("modify_viewmodel", new { targetId, elementId, propertyName, writeId, expectedValue, value }, code);
 
+    internal Task<JsonElement> UpdateBinding(string elementId, string updateId, string? code = null) =>
+        Call("force_binding_update", new { targetId, elementId, propertyName = "Value", direction = "toSource", updateId }, code);
+
     internal Task<JsonElement> SavePage(string elementId) =>
         Call("get_commands", new { targetId, elementId, commandName = "Save" });
 

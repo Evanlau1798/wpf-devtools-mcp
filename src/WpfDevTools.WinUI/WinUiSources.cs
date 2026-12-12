@@ -22,6 +22,7 @@ internal static class WinUiSources
                 {
                     "DataContext" => FrameworkElement.DataContextProperty,
                     "Text" when element is TextBlock => TextBlock.TextProperty,
+                    "Value" when element is Slider => Slider.ValueProperty,
                     "Command" when element is Button => Button.CommandProperty,
                     "CommandParameter" when element is Button => Button.CommandParameterProperty,
                     _ => null

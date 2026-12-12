@@ -199,6 +199,15 @@ Only when you intend to run app code, call `read_viewmodel_property(targetId, el
 
 `ContextUnavailable` indicates that a chain to the selected window could not be established. For `ViewModelLimit`, narrow the property filter or select a shallower element. Chains over 64 entries and oversized responses return no partial chain.
 
+## Request one binding update
+
+1. Start with a known non-sensitive development field. Use `get_bindings` with the exact `elementId` and `propertyName` and no recursion. A WPF `Width` query can offer a `toTargetId` or `toSourceId`, depending on the binding direction. For a WinUI SDK Slider selected via `sdkName`, query `Value`. Only an explicit TwoWay source update can be offered there. If the desired ID is absent, stop.
+2. For example, use `force_binding_update(targetId, elementId, propertyName="Width", direction="toTarget", updateId=...)` with `toTargetId` to refresh from the source. To write back to the source, specify `direction="toSource"` and use `toSourceId`. Both IDs share one opportunity. Use the most recent query within 60 seconds. These actions run application code and can have external effects. A write uses the current pending value at execution time.
+3. Check `invocation`, then verify the application independently. `Returned` confirms the call returned. A converter can decline a transfer without any validation error, and a notification can update other fields. Consequently `transfer` and `otherEffects` remain `Unknown`. WPF also reports current `bindingStatus` and `hasValidationError`. Later validation can still change the result.
+4. `StaleUpdate` rejects an invalid or replaced observation. On `BindingUpdateError` (WPF returned with a binding error), `UpdateThrew`, `UpdateInterrupted`, timeout or disconnection the application may already have changed. Never replay, reverse direction or roll back automatically.
+
+This operation requires a simple synchronous WPF binding on one current DataContext member or a supported WinUI SDK Slider binding with an explicit update trigger. A MultiBinding, a nested path, and generated `x:Bind` code have no update ID. The tool never refreshes an entire owner.
+
 ## Change a model property
 
 Only request an intentional change to a known non-sensitive development field. Use a WPF visual selection or a WinUI SDK `sdkName` selection. First read that exact property with `read_viewmodel_property`. A response can offer a `writeId` for a public mutable Int32, Boolean or Decimal property on the same managed object. Without this ID, stop. A public setter declaration alone is insufficient.

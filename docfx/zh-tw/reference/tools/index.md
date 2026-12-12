@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 33 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 34 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -24,7 +24,8 @@
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |
-| `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 同時指定元素和屬性且不遞迴時，簡單路徑可查分段證據和替代值旗標。 WinUI SDK 限單一 `sdkName` 代號與指定屬性，支援 TextBlock 的 `Text`、Button 的 `Command`、`CommandParameter` 及所選元素的 `DataContext`。不遞迴，`Unknown` 含可能的 `x:Bind`。 |
+| `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 同時指定元素和屬性且不遞迴時，簡單路徑可查分段證據和替代值旗標。 WinUI SDK 限單一 `sdkName` 代號與指定屬性，支援 TextBlock 的 `Text`、Button 的 `Command`、`CommandParameter`、相容 SDK 的 Slider `Value` 及所選元素的 `DataContext`。不遞迴，`Unknown` 含可能的 `x:Bind`。 |
+| `force_binding_update` | `targetId`、`elementId`、`propertyName`、`direction`、`updateId` | 明確更新一次指定綁定。`toTarget` 使用 `toTargetId`，`toSource` 使用 `toSourceId`。可能影響其他資料。請另驗傳值，勿自動重送。 |
 | `get_viewmodel` | `targetId`、`elementId`，可選 `propertyName`、`cursor` | WPF DataContext 來源鏈與公開 CLR 屬性宣告。`contextIndex` 只供同次回覆比較。可用完整名稱篩選，每頁 64 筆，傳入 `nextCursor` 續查。不讀取屬性值或求值命令。WinUI SDK 限 `sdkName`，沿視覺路徑比較本機設定與物件參考，繼承關係未知。 |
 | `read_viewmodel_property` | `targetId`、`elementId`、`propertyName`、`readId` | 在選定的開發資料上明確讀一次非敏感的 Int32、Boolean 或 Decimal。使用精確查詢提供的代號。會執行應用程式碼，失聯時勿重送。 |
 | `modify_viewmodel` | `targetId`、`elementId`、`propertyName`、`writeId`、`expectedValue`、`value` | 限同一已確認非敏感欄位。使用明確讀值取得的單次代號。重驗舊值、寫入並回讀。可能產生不可逆的後果。勿自動重送或還原。 |

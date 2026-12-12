@@ -4,10 +4,11 @@ namespace WpfDevTools.Inspector;
 
 internal sealed record PublishedBinding(long Generation, string PropertyName, string Kind,
     string? SourceKind = null, string? Path = null, string? Mode = null, string? Item = null,
-    bool? HasConverter = null, string? ElementName = null, string? RelativeSource = null)
+    bool? HasConverter = null, string? ElementName = null, string? RelativeSource = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingDirections? Update = null)
 {
     internal static bool Supported(string? property) =>
-        property is "Text" or "Command" or "CommandParameter" or "DataContext";
+        property is "Text" or "Command" or "CommandParameter" or "DataContext" or "Value";
 
     internal static bool Simple(string? path) => path is { Length: > 0 and <= 256 } &&
         path.Split('.').All(WinUiMessage.ValidName);
@@ -15,6 +16,9 @@ internal sealed record PublishedBinding(long Generation, string PropertyName, st
     internal bool Valid(WinUiMessage request)
     {
         if (Generation != request.Generation || PropertyName != request.PropertyName) return false;
+        if (Update != null && (Kind != "Binding" || PropertyName != "Value" || Mode != "TwoWay" ||
+            Item != "SameAsContext" || SourceKind != "DataContext" || !WinUiMessage.ValidName(Path) ||
+            !Update.Valid(false, true))) return false;
         if (Kind == "Unknown")
             return SourceKind == null && Path == null && Mode == null && Item == null && HasConverter == null &&
                 ElementName == null && RelativeSource == null;

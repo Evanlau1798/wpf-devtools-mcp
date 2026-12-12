@@ -49,6 +49,7 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method == "bindings") bindingUpdate = null;
         if (method == "viewModel")
         {
             if (query.Cursor != null && modelPage != (elementId, query.PropertyName, query.Cursor))
@@ -275,6 +276,7 @@ internal sealed partial class PreviewSession
                 scan.Bindings.Count > 64 || scan.Bindings.Any(b => b is not { Parts.Count: > 0 } ||
                     b.Parts.Any(p => p == null)) || scan.Bindings.Sum(b => b.Parts.Count) > 64)
                 throw new InvalidDataException();
+            RememberDirections(elementId, query, scan);
             if (scan.Validation is { } validation)
             {
                 if (scan.Bindings.Count != 0 || validation.Errors.Count > 64 || validation.BindingIssues.Count > 64 ||
@@ -294,7 +296,8 @@ internal sealed partial class PreviewSession
                 success = true, targetId, elementId, query.Recursive, query.PropertyName,
                 scan.Coverage, coverageReason = scan.Coverage == "wpf-catalog" ? "PropertyRegistryUnavailable" : null,
                 scan.Visited, scan.CheckedProperties, scan.SkippedBranches,
-                scan.UnresolvedExpressions, scan.Bindings, sourceEvaluated = false
+                scan.UnresolvedExpressions, scan.Bindings, sourceEvaluated = false,
+                toSourceId = scan.Update?.ToSourceId, toTargetId = scan.Update?.ToTargetId
             });
         }
         if (method == "source" && result is { Source: { } source, Scan: null, Metadata: null })

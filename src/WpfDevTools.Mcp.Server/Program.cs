@@ -73,11 +73,17 @@ var options = new McpServerOptions
         Tool("get_resource_chain", "Inspect WPF dictionaries in lookup order for one exact string resourceKey. " +
             "Optionally check a local DynamicResource on propertyName. The first key does not prove the source " +
             "of the current value. No resource is evaluated.", session.ResourceChain, true),
+        Tool("force_binding_update", "Request one explicitly intended binding update on known non-sensitive data. " +
+            "Use the same element and propertyName as get_bindings. For direction toTarget pass toTargetId as updateId. " +
+            "For toSource pass toSourceId. Runs application code and may change other fields or external data. " +
+            "Returned confirms only the call. Verify the transfer independently. Never auto-retry.",
+            session.UpdateBinding, false, appCode: true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. " +
-            "WinUI sdkName requires one propertyName (Text on TextBlock, Command or CommandParameter on Button, or " +
-            "DataContext), no recursion. Unknown can include x:Bind. No input values or history.",
+            "WinUI sdkName requires one propertyName (Text on TextBlock, Command or CommandParameter on Button, " +
+            "Value on Slider with a compatible SDK, or DataContext), no recursion. Unknown can include x:Bind. " +
+            "No input values or history. An exact query can offer toTargetId or toSourceId for force_binding_update.",
             session.Bindings, true),
         Tool("get_validation_errors", "Read published errors for one elementId or omit it for the window. " +
             "WPF reports bindingIssues separately. WinUI customValidation covers registered TextBoxes only. " +

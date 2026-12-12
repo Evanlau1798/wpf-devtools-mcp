@@ -15,7 +15,8 @@ internal sealed record InspectionRequest(long Id, string Method, Guid TargetId, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HighlightMilliseconds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandQuery? Command = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReadRequest? ModelRead = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditRequest? Edit = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditRequest? Edit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null);
 
 internal sealed record TargetRuntime(string Framework, string Architecture);
 
@@ -32,7 +33,8 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CommandExecution = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? Command = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReading? Reading = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditResult? Edited = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditResult? Edited = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
@@ -42,7 +44,7 @@ internal static class InspectionProtocol
     // Explicit command operations never authorize a binding getter read.
     internal static bool SupportsAttach(string method) =>
         IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands" or "executeCommand"
-            or "readModelProperty" or "editModelProperty";
+            or "readModelProperty" or "editModelProperty" or "updateBinding";
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"

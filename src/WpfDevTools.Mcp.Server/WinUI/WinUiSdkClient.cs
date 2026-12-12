@@ -16,6 +16,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
     internal bool CommandExecution { get; private set; }
+    internal bool BindingUpdates { get; private set; }
     private long sequence;
     internal WindowEndpoint Window => endpoint.Window;
 
@@ -37,6 +38,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
             client.CommandExecution = hello.CommandExecution == true;
+            client.BindingUpdates = hello.BindingUpdates == true;
             return client;
         }
         catch
@@ -76,6 +78,10 @@ internal sealed class WinUiSdkClient : IDisposable
         string? cursor) =>
         Exchange(method, token, generation: generation, property: property, cursor: cursor);
 
+    internal async Task<BindingUpdated> UpdateBinding(long generation, BindingUpdateRequest request,
+        CancellationToken token) =>
+        (await Exchange("updateBinding", token, generation: generation, update: request)).Updated!;
+
     internal async Task<ModelEditResult> EditModelProperty(long generation, ModelEditRequest request,
         CancellationToken token) =>
         (await Exchange("editModelProperty", token, generation: generation, edit: request)).Edited!;
@@ -91,14 +97,14 @@ internal sealed class WinUiSdkClient : IDisposable
     private async Task<WinUiMessage> Exchange(string method, CancellationToken token,
         string? key = null, long? generation = null, string? rootKey = null, string? sdkName = null,
         int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
-        ModelReadRequest? read = null, ModelEditRequest? edit = null)
+        ModelReadRequest? read = null, ModelEditRequest? edit = null, BindingUpdateRequest? update = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
-            PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit);
+            PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit, Update: update);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
-            ModelCommands, CommandExecution))
+            ModelCommands, CommandExecution, BindingUpdates))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

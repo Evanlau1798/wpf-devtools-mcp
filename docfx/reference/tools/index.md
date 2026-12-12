@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 33 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 34 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -24,7 +24,8 @@ This development build exposes 33 tools over STDIO. Start with `connect`. If the
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
-| `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. Specify one element and property without recursion for member path evidence and fallback status. WinUI SDK requires an `sdkName` ID and one property. Use `Text` on TextBlock, `Command` or `CommandParameter` on Button, or `DataContext`. No recursion. `Unknown` can include `x:Bind`. |
+| `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. Specify one element and property without recursion for member path evidence and fallback status. WinUI SDK requires an `sdkName` ID and one property. Use `Text` on TextBlock, `Command` or `CommandParameter` on Button, `Value` on Slider with a compatible SDK, or `DataContext`. No recursion. `Unknown` can include `x:Bind`. |
+| `force_binding_update` | `targetId`, `elementId`, `propertyName`, `direction`, `updateId` | Request one binding update. Use `toTargetId` for `toTarget` or `toSourceId` for `toSource`. Other data can change. Verify transfer independently. Never auto-retry. |
 | `get_viewmodel` | `targetId`, `elementId`, optional `propertyName`, `cursor` | WPF DataContext chain and public CLR property declarations. Compare `contextIndex` only within this reply. Use an exact name to filter before paging. Pass `nextCursor` for the next 64 entries. No property values or command evaluation. WinUI SDK requires an `sdkName` ID. Compare local entries and object identity on the visual path. Inheritance stays unknown. |
 | `read_viewmodel_property` | `targetId`, `elementId`, `propertyName`, `readId` | Run one public Int32, Boolean or Decimal getter on known non-sensitive development data. Use the one-time offer from an exact query. Can have side effects. Do not retry after disconnection. |
 | `modify_viewmodel` | `targetId`, `elementId`, `propertyName`, `writeId`, `expectedValue`, `value` | Use the single-use ID from a deliberate read of the same known non-sensitive field. Recheck, set and read back. May cause irreversible effects. Never auto-retry or roll back. |

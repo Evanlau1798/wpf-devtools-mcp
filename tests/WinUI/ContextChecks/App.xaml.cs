@@ -59,6 +59,49 @@ internal sealed class Scenario
         window.AppWindow.Show(false);
     }
 
+    private async Task CheckBindingUpdate(Client client)
+    {
+        var source = new Slider { Value = 12 };
+        var field = new Slider { Name = "Pending", DataContext = source };
+        var mirror = new Slider { DataContext = source };
+        static void Bind(Slider target) => target.SetBinding(Slider.ValueProperty, new Microsoft.UI.Xaml.Data.Binding
+        {
+            Mode = Microsoft.UI.Xaml.Data.BindingMode.TwoWay, Path = new PropertyPath("Value"),
+            UpdateSourceTrigger = Microsoft.UI.Xaml.Data.UpdateSourceTrigger.Explicit
+        });
+        Bind(field);
+        Bind(mirror);
+        parent.Children.Add(field);
+        parent.Children.Add(mirror);
+        try
+        {
+            await Task.Delay(100);
+            var id = await client.Select("sdkName", field.Name);
+            field.Value = 45;
+            var page = await client.Inspect("get_bindings", id, "Value");
+            var key = page.GetProperty("toSourceId").GetString()!;
+            Require(source.Value == 12 && mirror.Value == 12 && field.Value == 45, "Unexpected update in query.");
+            var result = await client.UpdateBinding(id, key);
+            Require(result.GetProperty("invocation").GetString() == "Returned" &&
+                result.GetProperty("transfer").GetString() == "Unknown", "Incorrect update evidence.");
+            await Task.Delay(100);
+            Require(source.Value == 45 && mirror.Value == 45, "Expected source notification.");
+            await client.UpdateBinding(id, key, "StaleUpdate");
+            field.Value = 51;
+            page = await client.Inspect("get_bindings", id, "Value");
+            key = page.GetProperty("toSourceId").GetString()!;
+            Bind(field);
+            field.Value = 58;
+            await client.UpdateBinding(id, key, "StaleUpdate");
+            Require(source.Value == 45, "An old ID updated a replacement binding.");
+        }
+        finally
+        {
+            parent.Children.Remove(field);
+            parent.Children.Remove(mirror);
+        }
+    }
+
     private async Task CheckModelValue(Client client)
     {
         var row = new ScalarProbe();
@@ -282,6 +325,7 @@ internal sealed class Scenario
                 await CheckOutline(client);
                 await CheckGeometry(client);
                 await CheckSources(client);
+                await CheckBindingUpdate(client);
                 await CheckModelPages(client);
                 await CheckModelValue(client);
                 await CheckModelEdit(client);

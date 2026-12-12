@@ -61,6 +61,7 @@ public sealed partial class WindowInspection
         {
             ClearCommandWatch();
             ClearModelRead();
+            ForgetBindingUpdate();
         }
         if (window.Dispatcher.CheckAccess()) Clear();
         else if (!window.Dispatcher.HasShutdownStarted)

@@ -26,6 +26,7 @@
     <Compile Include="../WpfDevTools.Inspector/ModelProperty.cs" Link="Transport/ModelProperty.cs" />
     <Compile Include="../WpfDevTools.Inspector/ModelValueReader.cs" Link="Transport/ModelValueReader.cs" />
     <Compile Include="../WpfDevTools.Inspector/ModelEdit.cs" Link="Transport/ModelEdit.cs" />
+    <Compile Include="../WpfDevTools.Inspector/BindingUpdate.cs" Link="Transport/BindingUpdate.cs" />
     <Compile Include="../WpfDevTools.Inspector/ModelCommands.cs" Link="Transport/ModelCommands.cs" />
     <Compile Include="../WpfDevTools.Inspector/WinUiData.cs" Link="Transport/WinUiData.cs" />
   </ItemGroup>

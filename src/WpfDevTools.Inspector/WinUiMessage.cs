@@ -31,7 +31,10 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReadRequest? ModelRead = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReading? Reading = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditRequest? Edit = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditResult? Edited = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditResult? Edited = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingUpdates = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null)
 {
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
@@ -48,7 +51,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
 
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
-        bool executionAvailable = false)
+        bool executionAvailable = false, bool updatesAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
@@ -56,7 +59,13 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             return false;
         if (ModelCursor != null && (Method != "viewModel" || !ModelPages.Key(ModelCursor))) return false;
         if (ModelCommands != null || CommandExecution != null || CommandResult != null) return false;
-        if (Reading != null || Edited != null) return false;
+        if (Reading != null || Edited != null || BindingUpdates != null || Updated != null) return false;
+        if (Method == "updateBinding")
+            return elementsAvailable && dataAvailable && updatesAvailable && Generation > 0 && Duration == null &&
+                Command == null && RootKey == null && ValidationKey == null && SdkName == null &&
+                PropertyName == null && ModelRead == null && Edit == null &&
+                Update is { Direction: "toSource", PropertyName: "Value" } && Update.Valid();
+        if (Update != null || Method == "binding" && PropertyName == "Value" && !updatesAvailable) return false;
         if (Method == "editModelProperty")
             return elementsAvailable && dataAvailable && Generation > 0 && Duration == null && Command == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null && ModelRead == null &&
@@ -120,7 +129,15 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             return false;
         if (ModelCursor != null || PropertyName != null || Command != null ||
             ModelCommands != null && (Method != "connect" || ModelCommands != true || NamedElements != true)) return false;
-        if (ModelRead != null || Edit != null) return false;
+        if (BindingUpdates != null && (Method != "connect" || BindingUpdates != true || DataInspection != true))
+            return false;
+        if (ModelRead != null || Edit != null || Update != null) return false;
+        if (Method == "updateBinding")
+            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
+                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
+                CommandResult == null && Reading == null && Edited == null && request.Update != null &&
+                Updated?.Valid(request.Update, true) == true;
+        if (Updated != null) return false;
         if (Method == "editModelProperty")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&

@@ -199,6 +199,15 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 `ContextUnavailable` 表示無法確認一路到所選視窗的關係。收到 `ViewModelLimit` 時可指定屬性名稱或改查較上層的元素。超過 64 層或回覆過大時，不會回傳殘缺的鏈。
 
+## 要求更新單一 Binding
+
+1. 僅用於確認不含敏感資料的開發欄位。以 `get_bindings` 指定 `elementId` 與 `propertyName`，不遞迴。WPF 查 `Width` 時依支援方向提供 `toTargetId` 或 `toSourceId`。WinUI SDK 以 `sdkName` 選取 Slider 後查 `Value`，只有明確指定觸發方式的 TwoWay 綁定可提供寫回代號。缺少所需方向的代號就停下。
+2. 例如要從來源更新畫面，使用 `toTargetId` 呼叫 `force_binding_update(targetId, elementId, propertyName="Width", direction="toTarget", updateId=...)`。要寫回來源則指定 `direction="toSource"`，使用 `toSourceId`。兩個代號共用一次機會，限最新查詢後 60 秒內使用。操作會執行應用程式碼，可能影響外部服務。寫回使用執行當下的待更新值。
+3. 查看 `invocation` 後另驗應用。`Returned` 只代表呼叫已返回。轉換器可能不傳值且沒有驗證錯誤，通知也可能同步更新其他欄位，因此 `transfer` 與 `otherEffects` 維持 `Unknown`。WPF 另回報當下的 `bindingStatus` 和 `hasValidationError`，稍後的驗證結果仍可能改變。
+4. `StaleUpdate` 代表無效或已被取代的觀測。收到 `BindingUpdateError`（WPF 已返回但回報綁定錯誤）、`UpdateThrew`、`UpdateInterrupted`、逾時或失聯時，應用可能已變動。請勿自動重送、反向操作或還原。
+
+這項操作要求 WPF 綁定目前 DataContext 上的單層成員且同步執行，或使用 WinUI SDK 支援的 Slider 明確寫回。MultiBinding、巢狀路徑及編譯式 `x:Bind` 不提供代號。工具不會重套整個頁面的綁定。
+
 ## 修改模型屬性
 
 僅在明確要修改已確認非敏感的開發資料時使用。選取 WPF 視覺元素或 WinUI SDK 的 `sdkName` 元素，以 `read_viewmodel_property` 明確讀取該欄。若同一受管物件有可修改的公開 Int32、Boolean 或 Decimal 屬性，回覆可能提供 `writeId`。沒有代號就停下，僅憑公開 setter 宣告無法判定能寫入。

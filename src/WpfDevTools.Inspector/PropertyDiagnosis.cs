@@ -8,7 +8,8 @@ namespace WpfDevTools.Inspector;
 
 internal sealed record BindingScan(int Visited, int CheckedProperties, int SkippedBranches,
     int UnresolvedExpressions, IReadOnlyList<BoundProperty> Bindings, string Coverage,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ValidationDetails? Validation = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ValidationDetails? Validation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingDirections? Update = null);
 
 internal sealed record BoundProperty(string Location, string Type, string? Name, string Owner,
     string PropertyName, string QualifiedProperty, IReadOnlyList<BindingPart> Parts);
@@ -43,6 +44,7 @@ public sealed partial class WindowInspection
 
             PropertyResult result;
             PropertyIndex? properties = null;
+            if (method == "bindings") ForgetBindingUpdate();
             if (method is "layout" or "clipping")
                 result = ReadLayout(node, method == "clipping", token);
             else if (method == "resources" && query.PropertyName == null)
@@ -74,6 +76,12 @@ public sealed partial class WindowInspection
                     result = ScanBindings(node, root, properties, query.Recursive,
                         elementId != null && properties.Filtered && !query.Recursive,
                         method == "validation" ? new ValidationReader() : null, token);
+                    if (method == "bindings" && elementId != null && !query.Recursive &&
+                        query.PropertyName is { } name && node is FrameworkElement field &&
+                        result.Scan is { Bindings.Count: 1, UnresolvedExpressions: 0 } scan &&
+                        properties.Resolve(field, out var resolved) == null && resolved != null &&
+                        OfferBindingUpdate(elementId, name, field, resolved.Id) is { } update)
+                        result = result with { Scan = scan with { Update = update } };
                 }
                 else
                 {

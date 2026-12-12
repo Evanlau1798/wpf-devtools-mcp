@@ -27,6 +27,19 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         active.Dispose();
     }
 
+    internal WinUiMessage UpdateBinding(WinUiMessage request, Func<bool> connected)
+    {
+        var update = request.Update!;
+        var reply = request with { Update = null };
+        if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
+            !active.Current()) return reply with { Updated = update.Report("NotStarted") };
+        try { return reply with { Updated = active.UpdateBinding(update, connected) }; }
+        finally
+        {
+            if (ReferenceEquals(selected, active) && !active.Current()) Release();
+        }
+    }
+
     internal WinUiMessage ModelValue(WinUiMessage request, Func<bool> connected)
     {
         var reply = request with { ModelRead = null, Edit = null };
@@ -245,8 +258,49 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         internal ModelReading ReadValue(ModelReadRequest request, Func<bool> connected) =>
             reader.Read(element.DataContext, request, () => connected() && Current());
 
-        internal WinUiMessage Data(FrameworkElement root, WinUiMessage request) =>
-            WinUiSources.Read(element, root, request, pages, reader);
+        private (BindingDirections Keys, Microsoft.UI.Xaml.Data.BindingExpression Expression,
+            long Started)? update;
+
+        internal WinUiMessage Data(FrameworkElement root, WinUiMessage request)
+        {
+            if (request.Method == "binding") update = null;
+            var result = WinUiSources.Read(element, root, request, pages, reader);
+            if (element is Slider && result.Binding is { PropertyName: "Value", Kind: "Binding",
+                Mode: "TwoWay", Item: "SameAsContext", SourceKind: "DataContext" } fact &&
+                WinUiMessage.ValidName(fact.Path) && element.GetBindingExpression(Slider.ValueProperty) is { } expression &&
+                expression.ParentBinding.UpdateSourceTrigger == Microsoft.UI.Xaml.Data.UpdateSourceTrigger.Explicit &&
+                expression.DataItem != null && ReferenceEquals(element.DataContext, expression.DataItem))
+            {
+                var keys = BindingDirections.Create(false, true);
+                update = (keys, expression, Environment.TickCount64);
+                result = result with { Binding = fact with { Update = keys } };
+            }
+            return result;
+        }
+
+        internal BindingUpdated UpdateBinding(BindingUpdateRequest request, Func<bool> connected)
+        {
+            var pending = update;
+            update = null;
+            if (pending is not { } slot || !slot.Keys.Offers(request) || request.PropertyName != "Value")
+                return request.Report("NotStarted");
+            bool Live() => Current() && ReferenceEquals(element.GetBindingExpression(Slider.ValueProperty), slot.Expression) &&
+                slot.Expression.DataItem != null && ReferenceEquals(element.DataContext, slot.Expression.DataItem) &&
+                connected();
+            string failure = "NotStarted";
+            try
+            {
+                if (!Live() || Environment.TickCount64 - slot.Started >= 60_000) return request.Report(failure);
+                failure = "Threw";
+                slot.Expression.UpdateSource();
+                failure = "Unknown";
+                return request.Report(Live() ? "Returned" : failure);
+            }
+            catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
+            {
+                return request.Report(failure);
+            }
+        }
 
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 

@@ -9,8 +9,9 @@ internal sealed partial class PreviewSession
         CancellationToken token)
     {
         if (elementId == null || query.Recursive ||
+            method == "bindings" && query.PropertyName == "Value" && winSdk?.BindingUpdates != true ||
             method == "bindings" && !PublishedBinding.Supported(query.PropertyName))
-            return Failure("Unsupported", "Use sdkName and one of Text, Command, CommandParameter or DataContext.");
+            return Failure("Unsupported", "Use sdkName and one supported property. Slider Value needs a compatible SDK.");
         if (method == "viewModel" && !PublishedModel.Filter(query.PropertyName))
             return Failure("InvalidPropertyName", "Use an exact CLR property identifier up to 512 characters.");
         if (sdkElement is not { } selected || selected.Id != elementId)
@@ -26,16 +27,19 @@ internal sealed partial class PreviewSession
             return WinUiError(result.Error);
         }
         if (result.Error == "Unsupported")
-            return Failure(result.Error, "Select a TextBlock for Text or a Button for Command or CommandParameter.");
+            return Failure(result.Error, "Select a TextBlock for Text, a Button for Command or CommandParameter, or a Slider for Value.");
         if (result.Error != null)
             return Failure(result.Error, "Select a simpler data context or request a single property.");
         if (result.Binding is { } b)
+        {
+            if (b.Update != null) bindingUpdate = (elementId, b.PropertyName, b.Update);
             return Result(new
             {
                 success = true, targetId, elementId, framework = "winui", source = "sdk", sourceEvaluated = false,
                 b.PropertyName, b.Kind, b.Path, b.Mode, b.SourceKind, b.Item, b.HasConverter, b.ElementName,
-                b.RelativeSource, coverage = "bindingExpression", transfer = "Unknown"
+                b.RelativeSource, coverage = "bindingExpression", transfer = "Unknown", toSourceId = b.Update?.ToSourceId
             });
+        }
         var m = result.Model!;
         if (m.NextCursor != null) modelPage = (elementId, query.PropertyName, m.NextCursor);
         if (m.Offer != null) modelRead = (elementId, query.PropertyName!, m.Offer, m.Properties[0].PublicSetter);

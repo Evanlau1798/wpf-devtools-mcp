@@ -83,6 +83,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
                 reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null || reply.Highlight != null ||
                 reply.Image != null || reply.Command != null || reply.Reading != null || reply.Edited != null ||
+                reply.Updated != null ||
                 reply.ModelCommands == false ||
                 reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
@@ -193,10 +194,11 @@ internal sealed partial class PreviewSession : IDisposable
 
     private async Task<InspectionResponse> Exchange(string method, string? elementId, CancellationToken token,
         TreeQuery? query = null, PropertyQuery? property = null, int? highlightMilliseconds = null,
-        CommandQuery? command = null, ModelReadRequest? read = null, ModelEditRequest? edit = null)
+        CommandQuery? command = null, ModelReadRequest? read = null, ModelEditRequest? edit = null,
+        BindingUpdateRequest? update = null)
     {
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
-            highlightMilliseconds, command, read, edit);
+            highlightMilliseconds, command, read, edit, update);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = method == "screenshot"
             ? await PipeFrame.ReadImageAsync(pipe!, token)
@@ -208,6 +210,7 @@ internal sealed partial class PreviewSession : IDisposable
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
             (method == "editModelProperty") != (reply.Edited != null) ||
+            (method == "updateBinding") != (reply.Updated != null) ||
             (method == "screenshot") != (reply.Image != null) ||
             (method == "highlight") != (reply.Highlight != null) ||
             reply.ReusedExistingHost != null || reply.Error != null || selected?.IsCurrent() != true)
@@ -267,6 +270,7 @@ internal sealed partial class PreviewSession : IDisposable
         modelPage = null;
         modelRead = null;
         modelEdit = null;
+        bindingUpdate = null;
     }
 
     public void Dispose() => Reset();

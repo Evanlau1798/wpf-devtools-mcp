@@ -4,7 +4,7 @@ A Windows desktop debugger for agents and developers. The first question we are 
 
 This repository is a fresh implementation. There is no installable release here yet. Earlier beta installers and environment variables do not apply to this tree.
 
-- **WPF** — the source build can inspect named buttons in an SDK-enabled debug window. It reports effective `IsEnabled` and ancestor values without evaluating commands. Request `kind="boundText"` in the summary to inspect a named TextBlock with `get_binding`. This can return target text, so use appropriate development data.
+- **WPF** — the source build can inspect named buttons in a debug window. It reports effective `IsEnabled` and ancestor values without evaluating commands. Request `kind="boundText"` in the summary to inspect a named TextBlock with `get_binding`. This can return target text, so use appropriate development data.
 - **WinUI 3** — the planned workflow uses Microsoft WinApp DevTools where it can safely scope a query. Support depends on verifying the result in an existing app after a source change.
 
 Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文文件](https://wpf-mcptools.evanlau1798.com/zh-tw/).
@@ -13,7 +13,15 @@ Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文
 
 Use Windows x64 and .NET 10. Run `dotnet restore --locked-mode` and `dotnet build --no-restore`. Register the absolute path of `src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe` with your MCP host over STDIO.
 
-In a trusted WPF development build, reference `WpfDevTools.Inspector`. From the loaded window's dispatcher, start `WpfInspectionHost.ListenAsync(window, serverExecutable, stopToken)` once with the same absolute executable path. Observe the returned task for errors. It completes on closure or cancellation. Keep this out of production builds.
+For an existing framework-dependent .NET 10 WPF debug build, start your own app once from PowerShell 7.2 or later. Replace the example path with the local executable. No project edits are required.
+
+```powershell
+./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Start-WpfDebugApp.ps1 -ApplicationPath 'C:\dev\Orders\bin\Debug\net10.0-windows\Orders.exe'
+```
+
+The [managed startup hook](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-startup-hook.md) is scoped to this launch. The app keeps the inspector until exit. The first loaded main window is available to the adjacent server. An app already running without diagnostics remains untouched. Use a non-optimized development build. Existing startup hooks are left alone.
+
+For an explicit SDK integration instead, reference `WpfDevTools.Inspector`. From the loaded window's dispatcher, start `WpfInspectionHost.ListenAsync(window, serverExecutable, stopToken)` once with the same absolute executable path. Observe the returned task for errors. It completes on closure or cancellation. Keep this out of production builds.
 
 Your host manages tool approvals. DevTools opens no confirmation or selection window. The SDK checks the connecting process path in the same Windows user session. Anyone able to run that server under your account can use the enabled endpoint. Keep the installation and the account trusted.
 

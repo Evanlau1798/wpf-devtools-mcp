@@ -4,12 +4,14 @@
 
 ## 查詢執行中的 WPF 偵錯視窗
 
-目前原始碼建置版支援已啟用預覽 SDK 的視窗。工具是否需要確認由 MCP 主機決定，DevTools 不會另外彈窗。SDK 會核對實際 Server 執行檔路徑及 Windows 使用者工作階段。能以您的身分執行該 Server 的其他用戶端，也能查詢已啟用的視窗。
+請依[原始碼建置說明](https://github.com/Evanlau1798/wpf-devtools-mcp#try-the-wpf-source-build)，用 `Start-WpfDebugApp.ps1` 啟動您自己的本機 .NET 10 WPF 偵錯程式，或在指定視窗啟用 SDK。偵錯啟動會在該子程序載入檢查器，只開放主視窗。這條路徑適用於相依於已安裝框架、未開啟最佳化的開發建置。已啟動且沒有開啟診斷的程式無法直接連線。
+
+工具是否需要確認由 MCP 主機決定，DevTools 不會另外彈窗。SDK 會核對實際 Server 執行檔路徑及 Windows 使用者工作階段。能以您的身分執行該 Server 的其他用戶端，也能查詢已啟用的視窗。
 
 1. 呼叫 `connect()`。一個視窗直接取得 `targetId`。收到 `AmbiguousTarget` 時，依已知的程序 ID 和視窗控制代碼比對，60 秒內用 `connect(choiceId)` 指定。無法分辨就停止。候選不包含視窗標題或程式路徑。
 2. 呼叫 `get_ui_summary(targetId)`，依按鈕名稱與位置區分同名項目。每次重新取得摘要，舊元素代號就會失效。摘要若被截斷，無法斷言其他按鈕不存在。
 3. 呼叫 `get_interaction_readiness(targetId, elementId)`，查看按鈕和祖先的有效值與屬性來源。只有子項被強制轉值的資訊，無法確定原因。命令仍未求值。
-4. 呼叫 `disconnect(targetId)` 結束連線。每條連線最多 30 分鐘。要停止接受新連線，由開發者取消 SDK 監聽或關閉視窗。
+4. 呼叫 `disconnect(targetId)` 結束連線。每條連線最多 30 分鐘。要停止接受新連線，請關閉視窗。整合 SDK 的程式也能由開發者取消監聽。
 
 ## 修正後回到原本的欄位
 

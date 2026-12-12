@@ -4,12 +4,14 @@
 
 ## Inspect a running WPF debug window
 
-The source build supports windows that explicitly started the preview SDK. MCP approval settings belong to the host. DevTools does not show a second prompt. The SDK checks the server executable path and Windows user session. Other clients that can run that server as you can also read enabled windows.
+Use the [source build instructions](https://github.com/Evanlau1798/wpf-devtools-mcp#try-the-wpf-source-build) to launch your own local .NET 10 WPF debug app with `Start-WpfDebugApp.ps1` or enable the SDK in a chosen window. Launch mode loads the inspector in the child process and offers only the main window. This requires a framework-dependent, non-optimized development build. An app already running without diagnostics cannot be inspected through this workflow.
+
+MCP approval settings belong to the host. DevTools does not show a second prompt. The SDK checks the server executable path and Windows user session. Other clients that can run that server as you can also read enabled windows.
 
 1. Call `connect()`. A single window returns a `targetId`. If you receive `AmbiguousTarget`, match the known process ID and window handle and call `connect(choiceId)` within 60 seconds. If unsure, stop. No titles or executable paths are included.
 2. Call `get_ui_summary(targetId)`. Use the button name and location to disambiguate. Each new summary invalidates the previous element IDs. A truncated result cannot establish absence.
 3. Call `get_interaction_readiness(targetId, elementId)`. Inspect the effective state and the property source of each reported ancestor. A coerced child value alone cannot identify the cause. The command remains unevaluated.
-4. Call `disconnect(targetId)` to end the connection. The SDK can still accept a new connection until the developer cancels the listener or closes the window. Connections expire after 30 minutes.
+4. Call `disconnect(targetId)` to end the connection. The SDK can still accept a new connection until the window closes or, with SDK integration, the developer cancels the listener. Connections expire after 30 minutes.
 
 ## Check the same field after a source change
 

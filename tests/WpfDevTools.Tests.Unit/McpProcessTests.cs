@@ -159,6 +159,71 @@ public sealed class McpProcessTests
         public int Total { get { Reads++; return 125; } }
     }
 
+    [Fact]
+    public async Task DebugLaunchPreservesTheUnmodifiedAppAndExposesOnlyItsMainWindow()
+    {
+        Assert.Empty(WindowEndpoint.Discover());
+        await using var client = new Client();
+        await client.Initialize();
+        var testDir = new DirectoryInfo(AppContext.BaseDirectory);
+        var appProject = testDir.Parent!.Parent!.Parent!.Parent!;
+        var appPath = Path.Combine(appProject.FullName, "WpfDevTools.Tests.TestApp", "bin",
+            testDir.Parent.Name, testDir.Name, "WpfDevTools.Tests.TestApp.exe");
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(appPath)!, "WpfDevTools.Inspector.dll")));
+        var launch = new ProcessStartInfo("pwsh")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+        };
+        launch.ArgumentList.Add("-NoProfile");
+        launch.ArgumentList.Add("-File");
+        launch.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(client.Executable)!, "Start-WpfDebugApp.ps1"));
+        launch.ArgumentList.Add(appPath);
+        using var script = Process.Start(launch)!;
+        await script.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+        Assert.Equal(0, script.ExitCode);
+        int pid = int.Parse((await script.StandardOutput.ReadLineAsync())!);
+        using var app = Process.GetProcessById(pid);
+        Assert.Equal(appPath, app.MainModule!.FileName, ignoreCase: true);
+        try
+        {
+            for (int i = 0; i < 100 && !WindowEndpoint.Discover().Any(e => e.Owner.Id == pid); i++)
+                await Task.Delay(50);
+            var endpoint = Assert.Single(WindowEndpoint.Discover());
+            Assert.Equal(pid, endpoint.Owner.Id);
+            for (int i = 0; i < 50 && app.MainWindowHandle == 0; i++)
+            {
+                await Task.Delay(50);
+                app.Refresh();
+            }
+            Assert.Equal(app.MainWindowHandle.ToInt64(), endpoint.Handle);
+            var open = await client.Tool("connect", new { });
+            string? targetId = open.GetProperty("targetId").GetString();
+            var summary = await client.Tool("get_ui_summary", new { targetId });
+            var button = Assert.Single(summary.GetProperty("elements").EnumerateArray());
+            Assert.Equal("CommitOrder", button.GetProperty("name").GetString());
+            var elementId = button.GetProperty("elementId").GetString();
+            var result = await client.Tool("get_interaction_readiness", new { targetId, elementId });
+            Assert.Equal("Editor", result.GetProperty("path")[1].GetProperty("name").GetString());
+            var fields = await client.Tool("get_ui_summary", new { targetId, kind = "boundText" });
+            foreach (var (name, status) in new[] { ("Amount", "Active"), ("Missing", "PathError") })
+            {
+                var field = Assert.Single(fields.GetProperty("elements").EnumerateArray(),
+                    e => e.GetProperty("name").GetString() == name);
+                elementId = field.GetProperty("elementId").GetString();
+                var binding = await client.Tool("get_binding", new { targetId, elementId });
+                Assert.Equal(status, binding.GetProperty("bindingStatus").GetString());
+            }
+            Assert.True(app.CloseMainWindow());
+            await app.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(6));
+            Assert.Equal(0, app.ExitCode);
+            await client.Tool("get_ui_summary", new { targetId }, success: false);
+        }
+        finally
+        {
+            if (!app.HasExited) app.Kill();
+        }
+    }
+
     private static Window CreateWindow(string name = "Save")
     {
         var save = new Button { Name = name, Content = "SyntheticSecret" };

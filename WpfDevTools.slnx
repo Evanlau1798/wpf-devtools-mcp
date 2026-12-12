@@ -4,6 +4,7 @@
     <Project Path="src/WpfDevTools.Mcp.Server/WpfDevTools.Mcp.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/WpfDevTools.Tests.TestApp/WpfDevTools.Tests.TestApp.csproj" />
     <Project Path="tests/WpfDevTools.Tests.Unit/WpfDevTools.Tests.Unit.csproj" />
   </Folder>
 </Solution>

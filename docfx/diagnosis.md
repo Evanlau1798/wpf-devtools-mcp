@@ -58,6 +58,14 @@ Binding modes and update triggers describe the declaration. `Default` leaves the
 
 Check `unresolvedExpressions` before concluding that a property has no binding. WPF can keep two expressions marked Active after a trigger switch. On .NET 10 the inspector checks the stored expressions and the winning style layer without asking WPF to rerun the conditions. An unrecognized storage layout, multiple candidates in the same layer or a resource expression can leave a property unresolved. The count covers only the properties checked in this request. A `boundText` or `commands` summary with unresolved expressions sets `truncated=true`.
 
+To locate a break in a path, pass both `elementId` and `propertyName` to `get_bindings` and leave `recursive=false`. Check each simple binding in `parts`. On a recognized .NET 10 layout, `resolutionState="Stored"` means the inspector could read the existing WPF path storage. The entries in `pathSegments` follow member order.
+
+- `AccessorPresent` means WPF retained a source and an accessor. That member can still yield null or fail when evaluated.
+- `Unresolved` means WPF reports a path error and the source is missing at this step. For a break at the second step of `Order.Customer.Amount`, check both the Order instance and the Customer member.
+- `Unconfirmed` means this step is uncertain. This includes later steps where WPF may have retained an older accessor.
+
+Read `usingFallback` together with `status`. A conversion failure may also use a fallback. An `Active` status alone cannot establish that an update occurred. A `resolutionState` of `Unavailable` means step evidence is unavailable, for example on an inactive priority branch or an asynchronous binding. Withheld paths and broad scans omit segment details. These fields cannot reconstruct the input of the last transfer.
+
 On .NET 10, `coverage="wpf-registered"` checks registered properties on realized visuals. On `AmbiguousProperty`, omit the filter and use the returned `qualifiedProperty` for the binding, such as `Example.Meter.Rate`. If the full name is still ambiguous, the query fails. `UnsupportedProperty` means the name or its applicability could not be established. A numeric value can also be `Withheld` if reading it would load a deferred resource.
 
 For `coverage="wpf-catalog"`, only the [compatibility catalog](reference/tools/index.md) is covered.

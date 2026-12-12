@@ -58,6 +58,14 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。若無法辨認儲存格式、同一層有多個候選，或遇到資源運算式，該屬性可能無法解析。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
 
+若要定位解析失敗的地方，請在 `get_bindings` 同時提供 `elementId` 與 `propertyName`，並維持 `recursive=false`。檢查每個簡單綁定的 `parts`。在可辨識的 .NET 10 內部結構上，`resolutionState="Stored"` 表示讀到了 WPF 保留的路徑資料。`pathSegments` 按成員順序排列。
+
+- `AccessorPresent` 表示 WPF 保留了來源與存取方式。該段仍可能傳出 null，或在求值時失敗。
+- `Unresolved` 表示 WPF 記錄了路徑錯誤，這一段缺少來源。例如 `Order.Customer.Amount` 的第二段未解析，請先檢查 Order 實例和 Customer 成員，兩者都可能是原因。
+- `Unconfirmed` 表示無法確認這一段，包含失效段落之後可能殘留的舊資料。
+
+`usingFallback` 是該綁定當下的旗標。請配合 `status` 判讀，轉換失敗也可能使用替代值。`Active` 無法證明目標剛剛收到更新。`resolutionState="Unavailable"` 表示無法取得可靠的分段資料，例如非作用中的優先綁定分支或非同步綁定。隱藏的路徑及廣域查詢不包含分段資料。這些欄位無法還原上次轉換前的值。
+
 在 .NET 10 上，`coverage="wpf-registered"` 會檢查已建立視覺節點上已登錄的屬性。遇到 `AmbiguousProperty`，省略篩選條件重新查詢綁定，選用回覆的 `qualifiedProperty`，例如 `Example.Meter.Rate`。若完整名稱仍有歧義，工具會拒絕選取。`UnsupportedProperty` 表示目前無法確認該名稱或其適用性。`Withheld` 也可能表示讀取數值會載入延遲資源。
 
 若 `coverage="wpf-catalog"`，僅涵蓋[相容清單](reference/tools/index.md)。

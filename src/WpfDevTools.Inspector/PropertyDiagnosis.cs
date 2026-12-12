@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -15,7 +16,10 @@ internal sealed record BoundProperty(string Location, string Type, string? Name,
 // for composite expressions. Only priority children have an active-child marker.
 internal sealed record BindingPart(int? ParentIndex, string Kind, string Status, bool HasValidationError,
     bool? ActiveChild, string? Mode = null, string? UpdateSourceTrigger = null, bool? HasConverter = null,
-    string? SourceKind = null, string? Path = null, string? PathState = null);
+    string? SourceKind = null, string? Path = null, string? PathState = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ResolutionState = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? UsingFallback = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PathSegment>? PathSegments = null);
 
 public sealed partial class WindowInspection
 {
@@ -34,7 +38,8 @@ public sealed partial class WindowInspection
             PropertyResult result;
             if (method == "bindings")
             {
-                result = ScanBindings(node, root, properties, query.Recursive, token);
+                result = ScanBindings(node, root, properties, query.Recursive,
+                    elementId != null && properties.Filtered && !query.Recursive, token);
             }
             else
             {
@@ -70,7 +75,7 @@ public sealed partial class WindowInspection
     }
 
     private static PropertyResult ScanBindings(DependencyObject root, VisualAddress anchor, PropertyIndex properties,
-        bool recursive, CancellationToken token)
+        bool recursive, bool focused, CancellationToken token)
     {
         var found = new List<BoundProperty>();
         var visited = new List<(VisualAddress Address, int Count)>();
@@ -101,7 +106,7 @@ public sealed partial class WindowInspection
             if (expression == null) return true;
 
             var parts = new List<BindingPart>();
-            if (!Append(expression, parts, null, null, ref remaining)) return false;
+            if (!Append(expression, parts, null, null, focused, ref remaining)) return false;
             owner ??= group!.DisplayOwner(item);
             var qualified = owner.FullName + "." + id.Name;
             if (address.Name?.Length > 128 || item.GetType().Name.Length > 128 ||
@@ -144,7 +149,7 @@ public sealed partial class WindowInspection
     }
 
     private static bool Append(BindingExpressionBase expression, List<BindingPart> parts,
-        int? parent, bool? active, ref int remaining)
+        int? parent, bool? active, bool focused, ref int remaining)
     {
         if (remaining-- <= 0) return false;
         var index = parts.Count;
@@ -159,22 +164,24 @@ public sealed partial class WindowInspection
                 var source = binding.ElementName != null ? "ElementName" :
                     binding.RelativeSource is { } relative ? "RelativeSource." + relative.Mode :
                     binding.Source != null ? "Source" : "ImplicitOrUnknown";
+                var resolution = simple && focused ? StoredPath.Read(single, path!, active) : null;
                 parts.Add(new(parent, "Binding", status, invalid, active, binding.Mode.ToString(),
                     binding.UpdateSourceTrigger.ToString(), binding.Converter != null, source,
-                    simple ? path : null, simple ? "MemberPath" : path == null ? "Unspecified" : "Withheld"));
+                    simple ? path : null, simple ? "MemberPath" : path == null ? "Unspecified" : "Withheld",
+                    resolution?.State, resolution?.UsingFallback, resolution?.Segments));
                 break;
             case MultiBindingExpression multi:
                 var group = multi.ParentMultiBinding;
                 parts.Add(new(parent, "MultiBinding", status, invalid, active, group.Mode.ToString(),
                     group.UpdateSourceTrigger.ToString(), group.Converter != null));
                 foreach (var child in multi.BindingExpressions)
-                    if (!Append(child, parts, index, null, ref remaining)) return false;
+                    if (!Append(child, parts, index, null, focused, ref remaining)) return false;
                 break;
             case PriorityBindingExpression priority:
                 parts.Add(new(parent, "PriorityBinding", status, invalid, active));
                 foreach (var child in priority.BindingExpressions)
                     if (!Append(child, parts, index, ReferenceEquals(child, priority.ActiveBindingExpression),
-                        ref remaining)) return false;
+                        focused, ref remaining)) return false;
                 break;
             default:
                 return false;

@@ -41,8 +41,8 @@ var options = new McpServerOptions
             "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
-            "Filter by propertyName such as TextBox.Text. Reuse qualifiedProperty for custom properties. " +
-            "Check coverage and unresolvedExpressions before interpreting an empty list. No input values or history.",
+            "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
+            "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",
             session.Bindings, true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
             "WinUI supports Width and Visibility from a tree or field ID. WPF also reports expression, animation " +

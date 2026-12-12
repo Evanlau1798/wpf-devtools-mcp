@@ -23,7 +23,7 @@ public sealed class InspectionSessionTests
         Assert.Equal(connected.TargetId, reply.TargetId);
         Assert.False(reply.Observation!.Path[0].Effective);
         Assert.False(reply.Observation.CommandEvaluated);
-        Assert.Equal(1, app.Prompts);
+        Assert.True(app.Checks >= 3);
         app.Stop.Cancel();
         await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(app.ServerClosed);
@@ -38,17 +38,17 @@ public sealed class InspectionSessionTests
         Assert.Equal(Guid.Empty, response.TargetId);
         Assert.Null(response.Summary);
         await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(1, app.Prompts);
+        Assert.Equal(1, app.Checks);
     }
 
     [WpfFact]
-    public async Task NoInspectionBeforeApproval()
+    public async Task NoInspectionBeforeHandshake()
     {
         using var app = new SessionFixture();
         var response = await app.Request(1, "summary", Guid.Empty);
         Assert.Equal("InvalidHandshake", response.Error);
         Assert.Null(response.Summary);
-        Assert.Equal(0, app.Prompts);
+        Assert.Equal(0, app.Checks);
         await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
@@ -71,41 +71,26 @@ public sealed class InspectionSessionTests
     }
 
     [WpfFact]
-    public async Task ClosingPipeWhilePromptIsOpenCancelsPendingApproval()
+    public async Task ClosingConnectedClientStopsTheListener()
     {
-        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var app = new SessionFixture(prompt: token =>
-        {
-            entered.SetResult(token);
-            return pending.Task;
-        });
-        await InspectionProtocol.WriteAsync(app.Client, new InspectionRequest(1, "connect", Guid.Empty, null), default);
-        var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var app = new SessionFixture();
+        await app.Request(1, "connect", Guid.Empty);
         app.Client.Dispose();
         await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(token.IsCancellationRequested);
-        pending.SetResult(true);
         Assert.True(app.ServerClosed);
     }
 
     [WpfFact]
-    public async Task ASecondRequestBeforeConsentInvalidatesThePromptEvenWithoutDisconnect()
+    public async Task InvalidatedPeerCannotContinueReading()
     {
-        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var app = new SessionFixture(prompt: token =>
-        {
-            entered.SetResult(token);
-            return pending.Task;
-        });
-        await InspectionProtocol.WriteAsync(app.Client, new InspectionRequest(1, "connect", Guid.Empty, null), default);
-        var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await InspectionProtocol.WriteAsync(app.Client, new InspectionRequest(2, "summary", Guid.Empty, null), default);
-        await app.Listener.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.True(token.IsCancellationRequested);
+        using var app = new SessionFixture();
+        var open = await app.Request(1, "connect", Guid.Empty);
+        app.Invalidated = true;
+        var response = await app.Request(2, "summary", open.TargetId);
+        Assert.Equal("Denied", response.Error);
+        Assert.Null(response.Summary);
+        await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(app.ServerClosed);
-        pending.SetResult(true);
     }
 
     private sealed class SessionFixture : IDisposable
@@ -116,13 +101,14 @@ public sealed class InspectionSessionTests
             ShowInTaskbar = false, Content = new Button { Name = "Apply", IsEnabled = false }
         };
 
-        public int Prompts { get; private set; }
+        public bool Invalidated { get; set; }
+        public int Checks { get; private set; }
         public CancellationTokenSource Stop { get; } = new(TimeSpan.FromSeconds(15));
         public NamedPipeClientStream Client { get; }
         public Task Listener { get; }
         public bool ServerClosed { get; private set; }
 
-        public SessionFixture(bool allow = true, Func<CancellationToken, Task<bool>>? prompt = null)
+        public SessionFixture(bool allow = true)
         {
             window.Show();
             string name = $"WpfDevTools.Tests.{Guid.NewGuid():N}";
@@ -138,10 +124,10 @@ public sealed class InspectionSessionTests
                 using (server)
                 {
                     await server.WaitForConnectionAsync(Stop.Token);
-                    await InspectionSession.ServeAsync(server, window, token =>
+                    await InspectionSession.ServeAsync(server, window, () =>
                     {
-                        Prompts++;
-                        return prompt?.Invoke(token) ?? Task.FromResult(allow);
+                        Checks++;
+                        return allow && !Invalidated;
                     }, Stop.Token);
                 }
                 ServerClosed = true;

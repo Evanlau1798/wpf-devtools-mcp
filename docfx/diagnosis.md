@@ -2,14 +2,14 @@
 
 [繁體中文](zh-tw/diagnosis.md)
 
-The following examples describe acceptance criteria for the new debugger. They are not commands to run against a production app.
+## Inspect a running WPF debug window
 
-## Preserve the running WPF session
+The source build supports windows that explicitly started the preview SDK. MCP approval settings belong to the host. DevTools does not show a second prompt. The SDK checks the server executable path and Windows user session. Other clients that can run that server as you can also read enabled windows.
 
-1. Choose the app and confirm the scope of inspection. Cancel if the process or window is unclear.
-2. Locate the specific button. Two controls with the same label must be disambiguated.
-3. Inspect the effective state of the button and its ancestors. Include the source of a blocking value. A coerced child value alone cannot identify the parent responsible.
-4. Report command state as unknown if it has not been evaluated. A diagnostic must not invoke the command to fill that gap.
+1. Call `connect()`. A single window returns a `targetId`. If you receive `AmbiguousTarget`, match the known process ID and window handle and call `connect(choiceId)` within 60 seconds. If unsure, stop. No titles or executable paths are included.
+2. Call `get_ui_summary(targetId)`. Use the button name and location to disambiguate. Each new summary invalidates the previous element IDs. A truncated result cannot establish absence.
+3. Call `get_interaction_readiness(targetId, elementId)`. Inspect the effective state and the property source of each reported ancestor. A coerced child value alone cannot identify the cause. The command remains unevaluated.
+4. Call `disconnect(targetId)` to end the connection. The SDK can still accept a new connection until the developer cancels the listener or closes the window. Connections expire after 30 minutes.
 
 ## Check the same field after a source change
 

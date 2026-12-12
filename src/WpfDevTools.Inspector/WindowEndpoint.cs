@@ -84,7 +84,7 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
     }
 
     internal static async Task ListenAsync(Window window,
-        Func<PeerProcess, Action, CancellationToken, Task<bool>> confirm, CancellationToken stop)
+        string serverExecutable, CancellationToken stop)
     {
         window.VerifyAccess();
         var self = PeerProcess.FromId(Environment.ProcessId);
@@ -107,14 +107,10 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
                     PeerProcess.FromId(id) is not { } requester || !endpoint.IsCurrent())
                     continue;
 
-                using var connection = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-                await InspectionSession.ServeAsync(pipe, window, async token =>
-                {
-                    if (!window.IsVisible || requester != PeerProcess.FromId(id)) return false;
-                    bool approved = await confirm(requester, connection.Cancel, token);
-                    return approved && !token.IsCancellationRequested && window.IsVisible &&
-                           endpoint.IsCurrent() && requester == PeerProcess.FromId(id);
-                }, connection.Token);
+                await InspectionSession.ServeAsync(pipe, window, () =>
+                    StringComparer.OrdinalIgnoreCase.Equals(serverExecutable, requester.Executable) &&
+                    requester == PeerProcess.FromId(id) && endpoint.IsCurrent() && window.IsVisible,
+                    lifetime.Token);
             }
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }

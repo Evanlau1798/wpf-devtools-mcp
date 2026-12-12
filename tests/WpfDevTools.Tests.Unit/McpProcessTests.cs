@@ -1,0 +1,212 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using WpfDevTools.Inspector;
+using Xunit;
+
+namespace WpfDevTools.Tests.Unit;
+
+[CollectionDefinition("MCP process", DisableParallelization = true)]
+public sealed class McpProcessCollection;
+
+[Collection("MCP process")]
+public sealed class McpProcessTests
+{
+    [Fact]
+    public async Task DescribesOnlyThePreviewOperationsAndReturnsNoCandidateData()
+    {
+        Assert.Empty(WindowEndpoint.Discover());
+        await using var client = new Client();
+        await client.Initialize();
+        var listing = await client.Invoke("tools/list", new { });
+        Assert.Equal(new[] { "connect", "disconnect", "get_interaction_readiness", "get_ui_summary" },
+            listing.GetProperty("tools").EnumerateArray()
+                .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
+        var missing = await client.Tool("connect", new { }, success: false);
+        Assert.Equal("NoDebugWindow", missing.GetProperty("code").GetString());
+        Assert.DoesNotContain(Environment.ProcessPath!, missing.GetRawText(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [WpfFact]
+    public async Task TrustedServerConnectsAndReusesTheSessionWithoutOpeningAnyWindow()
+    {
+        Assert.Empty(WindowEndpoint.Discover());
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var window = CreateWindow();
+        await using var client = new Client();
+        var listener = WpfInspectionHost.ListenAsync(window, client.Executable, stop.Token);
+        try
+        {
+            await client.Initialize();
+            var connection = await client.Tool("connect", new { });
+            string? targetId = connection.GetProperty("targetId").GetString();
+            Assert.False(string.IsNullOrEmpty(targetId));
+            var scene = await client.Tool("get_ui_summary", new { targetId });
+            Assert.DoesNotContain("SyntheticSecret", scene.GetRawText());
+            var element = Assert.Single(scene.GetProperty("elements").EnumerateArray());
+            Assert.Equal("Save", element.GetProperty("name").GetString());
+            var elementId = element.GetProperty("elementId").GetString();
+            var read = await client.Tool("get_interaction_readiness", new { targetId, elementId });
+            Assert.False(read.GetProperty("commandEvaluated").GetBoolean());
+            var ancestor = read.GetProperty("path")[2];
+            Assert.Equal("Blocker", ancestor.GetProperty("name").GetString());
+            Assert.False(ancestor.GetProperty("localValue").GetBoolean());
+            await client.Tool("get_ui_summary", new { targetId = Guid.NewGuid() }, success: false);
+            Assert.Empty(window.OwnedWindows.Cast<Window>());
+            Assert.False(client.HasWindow);
+            await client.Tool("disconnect", new { targetId });
+            var again = await client.Tool("connect", new { });
+            string? next = again.GetProperty("targetId").GetString();
+            Assert.NotEqual(targetId, next);
+            await client.Tool("get_interaction_readiness", new { targetId = next, elementId }, success: false);
+            stop.Cancel();
+            await listener.WaitAsync(TimeSpan.FromSeconds(5));
+            await client.Tool("get_ui_summary", new { targetId = next }, success: false);
+        }
+        finally { window.Close(); }
+    }
+
+    [WpfFact]
+    public async Task AmbiguityReturnsScopedChoicesInsteadOfOpeningAWindow()
+    {
+        Assert.Empty(WindowEndpoint.Discover());
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        Window[] windows = [CreateWindow("First"), CreateWindow("Second")];
+        var listeners = new List<Task>();
+        await using var client = new Client();
+        try
+        {
+            foreach (var window in windows)
+                listeners.Add(WpfInspectionHost.ListenAsync(window, client.Executable, stop.Token));
+            await client.Initialize();
+            var ambiguous = await client.Tool("connect", new { }, success: false);
+            Assert.Equal("AmbiguousTarget", ambiguous.GetProperty("code").GetString());
+            Assert.DoesNotContain("DoNotReturnCandidateTitle", ambiguous.GetRawText());
+            Assert.DoesNotContain(Environment.ProcessPath!, ambiguous.GetRawText());
+            var choices = ambiguous.GetProperty("choices").EnumerateArray().ToArray();
+            Assert.Equal(2, choices.Length);
+            long handle = new System.Windows.Interop.WindowInteropHelper(windows[1]).Handle.ToInt64();
+            var choice = Assert.Single(choices, row => row.GetProperty("windowHandle").GetInt64() == handle);
+            var choiceId = choice.GetProperty("choiceId").GetString();
+            var miss = await client.Tool("connect", new { choiceId = "not-a-choice" }, success: false);
+            Assert.Equal("StaleChoice", miss.GetProperty("code").GetString());
+            var connection = await client.Tool("connect", new { choiceId });
+            var targetId = connection.GetProperty("targetId").GetString();
+            var summary = await client.Tool("get_ui_summary", new { targetId });
+            Assert.Equal("Second", Assert.Single(summary.GetProperty("elements").EnumerateArray()).GetProperty("name").GetString());
+            await client.Tool("disconnect", new { targetId });
+            await client.Tool("connect", new { choiceId }, success: false);
+            Assert.False(client.HasWindow);
+            Assert.All(windows, window => Assert.Empty(window.OwnedWindows.Cast<Window>()));
+        }
+        finally
+        {
+            foreach (var window in windows) window.Close();
+            await Task.WhenAll(listeners).WaitAsync(TimeSpan.FromSeconds(4));
+        }
+    }
+
+    private static Window CreateWindow(string name = "Save")
+    {
+        var save = new Button { Name = name, Content = "SyntheticSecret" };
+        var inner = new Grid { Name = "Inner", Children = { save } };
+        var window = new Window
+        {
+            Title = "DoNotReturnCandidateTitle",
+            ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000,
+            Width = 240, Height = 160, Content = new Grid { Name = "Blocker", IsEnabled = false, Children = { inner } }
+        };
+        window.Show();
+        return window;
+    }
+
+    private sealed class Client : IAsyncDisposable
+    {
+        private readonly Process process;
+        private readonly Task<string> errors;
+        private readonly CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
+        private int id;
+
+        public Client()
+        {
+            const string name = "WpfDevTools.Mcp.Server";
+            var testDir = new DirectoryInfo(AppContext.BaseDirectory);
+            var root = testDir.Parent!.Parent!.Parent!.Parent!.Parent!;
+            string exe = Path.Combine(root.FullName, "src", name, "bin", testDir.Parent.Name,
+                testDir.Name, name + ".exe");
+            var options = new ProcessStartInfo(exe)
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardInputEncoding = new UTF8Encoding(false),
+                StandardOutputEncoding = Encoding.UTF8
+            };
+            process = Process.Start(options)!;
+            errors = process.StandardError.ReadToEndAsync();
+        }
+
+        public bool HasWindow
+        {
+            get { process.Refresh(); return process.MainWindowHandle != 0; }
+        }
+
+        public string Executable => process.StartInfo.FileName;
+
+        public async Task Initialize()
+        {
+            var hello = await Invoke("initialize", new
+            {
+                protocolVersion = "2025-11-25",
+                capabilities = new { },
+                clientInfo = new { name = "local-test", version = "1.0" }
+            });
+            Assert.True(hello.TryGetProperty("serverInfo", out _));
+            await process.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+        }
+
+        public async Task<JsonElement> Tool(string name, object arguments, bool success = true)
+        {
+            var result = await Invoke("tools/call", new { name, arguments });
+            Assert.Equal(!success, result.GetProperty("isError").GetBoolean());
+            var structured = result.GetProperty("structuredContent");
+            Assert.Equal(success, structured.GetProperty("success").GetBoolean());
+            return structured;
+        }
+
+        public async Task<JsonElement> Invoke(string method, object parameters)
+        {
+            var message = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = ++id, method, @params = parameters });
+            await process.StandardInput.WriteLineAsync(message);
+            while (await process.StandardOutput.ReadLineAsync(limit.Token) is { } line)
+            {
+                using var json = JsonDocument.Parse(line);
+                var root = json.RootElement;
+                if (!root.TryGetProperty("id", out var value)) continue;
+                Assert.Equal(id, value.GetInt32());
+                Assert.True(root.TryGetProperty("result", out var result), line);
+                return result.Clone();
+            }
+            throw new IOException("Server ended before returning a result.");
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                process.StandardInput.Close();
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.DoesNotContain("SyntheticSecret", await errors);
+                Assert.Equal(0, process.ExitCode);
+            }
+            finally
+            {
+                if (!process.HasExited) process.Kill();
+                process.Dispose();
+                limit.Dispose();
+            }
+        }
+    }
+}

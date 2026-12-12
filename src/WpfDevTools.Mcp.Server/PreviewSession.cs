@@ -1,0 +1,186 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ModelContextProtocol.Protocol;
+using WpfDevTools.Inspector;
+
+namespace WpfDevTools.Mcp.Server;
+
+internal sealed class PreviewSession : IDisposable
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+    };
+
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private NamedPipeClientStream? pipe;
+    private WindowEndpoint? selected;
+    private Guid grant;
+    private string? address;
+    private long sequence;
+
+    private readonly Dictionary<string, WindowEndpoint> candidates = new(StringComparer.Ordinal);
+    private long choicesIssued;
+
+    public Task<CallToolResult> Connect(CancellationToken cancellationToken, string? choiceId = null) =>
+        ExecuteAsync(async token =>
+        {
+            if (pipe != null)
+                return Failure("AlreadyConnected", "Disconnect the current target before selecting another.");
+            if (choiceId != null)
+            {
+                if (!candidates.TryGetValue(choiceId, out selected) ||
+                    Environment.TickCount64 - choicesIssued > 60_000 || !selected.IsCurrent())
+                    return Failure("StaleChoice", "Run connect() again and identify the intended debug window.");
+            }
+            else
+            {
+                candidates.Clear();
+                var choices = WindowEndpoint.Discover();
+                if (choices.Count == 0)
+                    return Failure("NoDebugWindow", "Open a WPF window with its debug host enabled.");
+                if (choices.Count > 1)
+                {
+                    choicesIssued = Environment.TickCount64;
+                    foreach (var window in choices)
+                        candidates.Add(Guid.NewGuid().ToString("N"), window);
+                    return Result(new
+                    {
+                        success = false,
+                        code = "AmbiguousTarget",
+                        next = "Use connect(choiceId) within one minute if the intended window is known. Do not guess.",
+                        choices = candidates.Select(pair => new
+                        {
+                            choiceId = pair.Key, processId = pair.Value.Owner.Id, windowHandle = pair.Value.Handle
+                        })
+                    }, true);
+                }
+                selected = choices[0];
+            }
+
+            candidates.Clear();
+            pipe = await selected.ConnectAsync(token);
+            sequence = 1;
+            await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
+            var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
+            if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
+                reply.Summary != null || reply.Observation != null || !selected.IsCurrent())
+            {
+                Reset();
+                return reply.Error == "Denied"
+                    ? Failure("Denied", "Check that the debug window is visible and uses this server installation.")
+                    : Failure("InvalidHandshake", "Check the installed debug host version.");
+            }
+
+            grant = reply.TargetId;
+            address = Guid.NewGuid().ToString("N");
+            return Result(new { success = true, targetId = address, mode = "wpf-sdk", capabilities = new[] { "namedButtons", "isEnabled" } });
+        }, TimeSpan.FromSeconds(8), cancellationToken);
+
+    public Task<CallToolResult> Summary(string targetId, CancellationToken cancellationToken) =>
+        ReadAsync(targetId, null, cancellationToken);
+
+    public Task<CallToolResult> Inspect(string targetId, string elementId, CancellationToken cancellationToken) =>
+        elementId is not { Length: 32 } || !Guid.TryParseExact(elementId, "N", out _)
+            ? Task.FromResult(Failure("InvalidElement", "Use an elementId from the latest summary."))
+            : ReadAsync(targetId, elementId, cancellationToken);
+
+    public Task<CallToolResult> Disconnect(string targetId, CancellationToken cancellationToken) =>
+        ExecuteAsync(_ =>
+        {
+            if (pipe == null || targetId != address) return Task.FromResult(Stale());
+            Reset();
+            return Task.FromResult(Result(new { success = true }));
+        }, TimeSpan.FromSeconds(5), cancellationToken);
+
+    private Task<CallToolResult> ReadAsync(string targetId, string? elementId, CancellationToken cancellationToken) =>
+        ExecuteAsync(async token =>
+        {
+            if (pipe == null || targetId != address) return Stale();
+            if (selected?.IsCurrent() != true)
+            {
+                Reset();
+                return Stale();
+            }
+
+            var request = new InspectionRequest(++sequence, elementId == null ? "summary" : "inspect", grant, elementId);
+            await InspectionProtocol.WriteAsync(pipe, request, token);
+            var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
+            if (reply.Id != sequence || reply.TargetId != grant || reply.Error != null || !selected.IsCurrent())
+                throw new InvalidDataException();
+
+            if (elementId == null && reply is { Summary: { Elements.Count: <= 64 } summary, Observation: null })
+                return Result(new { success = true, targetId, summary.Elements, summary.Truncated });
+            if (elementId != null && reply is { Observation: { Path.Count: <= 32 } observation, Summary: null })
+            {
+                if (observation.Status == ObservationStatus.StaleTarget)
+                    return Failure("StaleElement", "Get a fresh summary and identify the intended row again.");
+                if (observation.Status is not (ObservationStatus.Observed or ObservationStatus.Incomplete)
+                    || observation.Path.Count == 0)
+                    throw new InvalidDataException();
+                return Result(new { success = true, targetId, elementId, observation.Status,
+                    observation.Path, observation.CommandEvaluated });
+            }
+            throw new InvalidDataException();
+        }, TimeSpan.FromSeconds(8), cancellationToken);
+
+    private async Task<CallToolResult> ExecuteAsync(Func<CancellationToken, Task<CallToolResult>> operation,
+        TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        if (!await gate.WaitAsync(0, cancellationToken))
+            return Failure("Busy", "Wait for the current request to finish.");
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(timeout);
+            var result = await operation(limit.Token);
+            limit.Token.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            Reset();
+            cancellationToken.ThrowIfCancellationRequested();
+            return Failure("Timeout", "The session ended. Check the debug window and reconnect.");
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or
+            InvalidOperationException or JsonException or UnauthorizedAccessException)
+        {
+            Reset();
+            return Stale();
+        }
+        finally { gate.Release(); }
+    }
+
+    private void Reset()
+    {
+        candidates.Clear();
+        pipe?.Dispose();
+        pipe = null;
+        selected = null;
+        address = null;
+        grant = default;
+    }
+
+    public void Dispose() => Reset();
+
+    private static CallToolResult Stale() =>
+        Failure("StaleTarget", "Use the current targetId or request a new connection.");
+
+    private static CallToolResult Failure(string code, string next) =>
+        Result(new { success = false, code, next }, true);
+
+    private static CallToolResult Result(object body, bool error = false)
+    {
+        var payload = JsonSerializer.SerializeToElement(body, Json);
+        return new CallToolResult
+        {
+            IsError = error,
+            StructuredContent = payload,
+            Content = [new TextContentBlock { Text = payload.GetRawText() }]
+        };
+    }
+}

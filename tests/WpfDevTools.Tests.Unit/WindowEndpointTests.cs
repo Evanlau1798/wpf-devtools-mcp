@@ -18,12 +18,7 @@ public sealed class WindowEndpointTests
         {
             long handle = new WindowInteropHelper(window).Handle.ToInt64();
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            PeerProcess? requester = null;
-            var listening = WindowEndpoint.ListenAsync(window, (peer, _, _) =>
-            {
-                requester = peer;
-                return Task.FromResult(true);
-            }, stop.Token);
+            var listening = WindowEndpoint.ListenAsync(window, Environment.ProcessPath!, stop.Token);
 
             var choice = Assert.Single(WindowEndpoint.Discover(),
                 t => t.Handle == handle && t.Owner.Id == Environment.ProcessId);
@@ -33,7 +28,6 @@ public sealed class WindowEndpointTests
             await InspectionProtocol.WriteAsync(client, new InspectionRequest(1, "connect", Guid.Empty, null), stop.Token);
             var open = await InspectionProtocol.ReadAsync<InspectionResponse>(client, stop.Token);
             Assert.NotEqual(Guid.Empty, open.TargetId);
-            Assert.Equal(choice.Owner, requester);
 
             await InspectionProtocol.WriteAsync(client, new InspectionRequest(2, "summary", open.TargetId, null), stop.Token);
             var scene = await InspectionProtocol.ReadAsync<InspectionResponse>(client, stop.Token);
@@ -54,8 +48,7 @@ public sealed class WindowEndpointTests
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try
         {
-            var listening = WindowEndpoint.ListenAsync(window, (_, _, _) =>
-                throw new InvalidOperationException("A stale caller must never prompt."), stop.Token);
+            var listening = WindowEndpoint.ListenAsync(window, Environment.ProcessPath!, stop.Token);
             var handle = new WindowInteropHelper(window).Handle.ToInt64();
             var choice = Assert.Single(WindowEndpoint.Discover(),
                 t => t.Handle == handle && t.Owner.Id == Environment.ProcessId);
@@ -70,15 +63,13 @@ public sealed class WindowEndpointTests
     }
 
     [WpfFact]
-    public async Task DenialLeavesTheWindowAvailableForAnExplicitNewAttempt()
+    public async Task AnUnrelatedExecutableCannotAcquireASession()
     {
         var window = OpenWindow();
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try
         {
-            int confirmations = 0;
-            var listening = WindowEndpoint.ListenAsync(window, (_, _, _) =>
-                Task.FromResult(++confirmations == 2), stop.Token);
+            var listening = WpfInspectionHost.ListenAsync(window, stop.Token);
             long handle = new WindowInteropHelper(window).Handle.ToInt64();
             var choice = Assert.Single(WindowEndpoint.Discover(), t => t.Handle == handle);
             async Task<InspectionResponse> Ask()
@@ -88,13 +79,19 @@ public sealed class WindowEndpointTests
                 return await InspectionProtocol.ReadAsync<InspectionResponse>(client, stop.Token);
             }
             Assert.Equal("Denied", (await Ask()).Error);
-            var result = await Ask();
-            Assert.Null(result.Error);
-            Assert.NotEqual(Guid.Empty, result.TargetId);
+            Assert.Equal("Denied", (await Ask()).Error);
             stop.Cancel();
             await listening.WaitAsync(TimeSpan.FromSeconds(4));
         }
         finally { window.Close(); }
+    }
+
+    [WpfTheory]
+    [InlineData("WpfDevTools.Mcp.Server.exe")]
+    [InlineData("C:/tools/dotnet.exe")]
+    public void RejectsUnscopedServerPaths(string path)
+    {
+        Assert.Throws<ArgumentException>(() => { _ = WpfInspectionHost.ListenAsync(new Window(), path); });
     }
 
     private static Window OpenWindow()

@@ -5,15 +5,15 @@ using System.Windows.Threading;
 
 namespace WpfDevTools.Inspector;
 
-// One authenticated, duplex connection owns exactly one window and one grant.
+// One authenticated, duplex connection owns exactly one window and one session.
 // Neither the target ID nor any client-supplied field can approve access.
 internal static class InspectionSession
 {
     internal static async Task ServeAsync(Stream pipe, Window window,
-        Func<CancellationToken, Task<bool>> requestConsent, CancellationToken stop)
+        Func<bool> isCurrentPeer, CancellationToken stop)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        lifetime.CancelAfter(TimeSpan.FromMinutes(2));
+        lifetime.CancelAfter(TimeSpan.FromSeconds(5));
         var token = lifetime.Token;
         Task<InspectionRequest?>? pending = null;
         try
@@ -26,16 +26,8 @@ internal static class InspectionSession
                 return;
             }
 
-            // Listen for EOF while waiting for the user's decision. A client that
-            // disappears must not be able to leave a live approval prompt behind.
-            pending = ReceiveAsync();
-            var prompt = window.Dispatcher.InvokeAsync(() => requestConsent(token),
-                DispatcherPriority.Normal, token).Task.Unwrap();
-            // A valid follow-up needs the fresh ID we have not issued yet.
-            await Task.WhenAny(pending, prompt).WaitAsync(token).ConfigureAwait(false);
-            if (pending.IsCompleted)
-                return;
-            if (!await prompt.ConfigureAwait(false))
+            if (!await window.Dispatcher.InvokeAsync(isCurrentPeer, DispatcherPriority.Normal, token)
+                    .Task.WaitAsync(token).ConfigureAwait(false))
             {
                 await ReplyAsync(new(1, Guid.Empty, "Denied")).ConfigureAwait(false);
                 return;
@@ -45,6 +37,7 @@ internal static class InspectionSession
             lifetime.CancelAfter(TimeSpan.FromMinutes(30));
             var targetId = Guid.NewGuid();
             var scope = new WindowInspection(window);
+            pending = ReceiveAsync();
             await ReplyAsync(new(1, targetId)).ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
@@ -61,13 +54,16 @@ internal static class InspectionSession
                 using var action = CancellationTokenSource.CreateLinkedTokenSource(token);
                 action.CancelAfter(TimeSpan.FromSeconds(5));
                 var response = await window.Dispatcher.InvokeAsync(() =>
-                    request.Method == "summary"
+                {
+                    if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
+                    return request.Method == "summary"
                         ? new InspectionResponse(id, targetId, Summary: scope.Summarize(action.Token))
                         : new InspectionResponse(id, targetId,
-                            Observation: scope.InspectButton(request.ElementId!, action.Token)),
-                    DispatcherPriority.Background, action.Token).Task.WaitAsync(action.Token).ConfigureAwait(false);
+                            Observation: scope.InspectButton(request.ElementId!, action.Token));
+                }, DispatcherPriority.Background, action.Token).Task.WaitAsync(action.Token).ConfigureAwait(false);
                 action.Token.ThrowIfCancellationRequested();
                 await InspectionProtocol.WriteAsync(pipe, response, action.Token).ConfigureAwait(false);
+                if (response.Error != null) return;
             }
         }
         catch (OperationCanceledException)

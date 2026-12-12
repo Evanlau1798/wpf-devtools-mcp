@@ -4,10 +4,20 @@ A Windows desktop debugger for agents and developers. The first question we are 
 
 This repository is a fresh implementation. There is no installable release here yet. Earlier beta installers and environment variables do not apply to this tree.
 
-- **WPF** — the first milestone is a read-only inspection of a running app. The agent should locate the exact element, report the effective property value and identify the blocking ancestor without invoking command logic.
+- **WPF** — the source build can inspect named buttons in an SDK-enabled debug window. It reports effective `IsEnabled` and ancestor values without evaluating commands.
 - **WinUI 3** — the planned workflow uses Microsoft WinApp DevTools where it can safely scope a query. Support depends on verifying the result in an existing app after a source change.
 
 Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文文件](https://wpf-mcptools.evanlau1798.com/zh-tw/).
+
+## Try the WPF source build
+
+Use Windows x64 and .NET 10. Run `dotnet restore --locked-mode` and `dotnet build --no-restore`. Register the absolute path of `src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe` with your MCP host over STDIO.
+
+In a trusted WPF development build, reference `WpfDevTools.Inspector`. From the loaded window's dispatcher, start `WpfInspectionHost.ListenAsync(window, serverExecutable, stopToken)` once with the same absolute executable path. Observe the returned task for errors. It completes on closure or cancellation. Keep this out of production builds.
+
+Your host manages tool approvals. DevTools opens no confirmation or selection window. The SDK checks the connecting process path in the same Windows user session. Anyone able to run that server under your account can use the enabled endpoint. Keep the installation and the account trusted.
+
+Use `connect()`, then `get_ui_summary(targetId)` and `get_interaction_readiness(targetId, elementId)`. End with `disconnect(targetId)`. See the [diagnosis guide](https://wpf-mcptools.evanlau1798.com/diagnosis.html) for ambiguous targets and limits.
 
 ## Build the documentation
 

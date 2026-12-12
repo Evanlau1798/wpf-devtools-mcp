@@ -93,6 +93,28 @@ public sealed class InspectionSessionTests
         Assert.True(app.ServerClosed);
     }
 
+    [WpfTheory]
+    [InlineData("fields")]
+    [InlineData("commands")]
+    [InlineData("binding")]
+    [InlineData("number")]
+    public async Task AttachedWindowRejectsOtherReadsEvenWithoutTheMcpFilter(string method)
+    {
+        using var app = new SessionFixture(attach: true);
+        var open = await app.Request(1, "connect", Guid.Empty);
+        Assert.Equal("wpf-attach", open.Mode);
+        var reply = await app.Request(2, method, open.TargetId,
+            method is "number" or "binding" ? Guid.NewGuid().ToString("N") : null);
+        Assert.Equal("Unsupported", reply.Error);
+        Assert.Null(reply.Summary);
+        Assert.Null(reply.Binding);
+        Assert.Null(reply.Number);
+        var allowed = await app.Request(3, "summary", open.TargetId);
+        Assert.Equal("Apply", Assert.Single(allowed.Summary!.Elements).Name);
+        app.Stop.Cancel();
+        await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     private sealed class SessionFixture : IDisposable
     {
         private readonly Window window = new()
@@ -108,7 +130,7 @@ public sealed class InspectionSessionTests
         public Task Listener { get; }
         public bool ServerClosed { get; private set; }
 
-        public SessionFixture(bool allow = true)
+        public SessionFixture(bool allow = true, bool attach = false)
         {
             window.Show();
             string name = $"WpfDevTools.Tests.{Guid.NewGuid():N}";
@@ -128,7 +150,7 @@ public sealed class InspectionSessionTests
                     {
                         Checks++;
                         return allow && !Invalidated;
-                    }, Stop.Token);
+                    }, Stop.Token, attachedReuse: attach ? false : null);
                 }
                 ServerClosed = true;
             }

@@ -10,7 +10,7 @@ namespace WpfDevTools.Inspector;
 internal static class InspectionSession
 {
     internal static async Task ServeAsync(Stream pipe, Window window,
-        Func<bool> isCurrentPeer, CancellationToken stop, bool debugLaunch = false)
+        Func<bool> isCurrentPeer, CancellationToken stop, bool debugLaunch = false, bool? attachedReuse = null)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
         lifetime.CancelAfter(TimeSpan.FromSeconds(5));
@@ -38,7 +38,8 @@ internal static class InspectionSession
             var targetId = Guid.NewGuid();
             var scope = new WindowInspection(window);
             pending = ReceiveAsync();
-            await ReplyAsync(new(1, targetId, Mode: debugLaunch ? "wpf-launch" : "wpf-sdk")).ConfigureAwait(false);
+            string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
+            await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse)).ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
             {
@@ -51,6 +52,11 @@ internal static class InspectionSession
                 }
 
                 pending = ReceiveAsync();
+                if (attachedReuse.HasValue && request.Method is not ("summary" or "inspect"))
+                {
+                    await ReplyAsync(new(id, targetId, "Unsupported")).ConfigureAwait(false);
+                    continue;
+                }
                 using var action = CancellationTokenSource.CreateLinkedTokenSource(token);
                 action.CancelAfter(TimeSpan.FromSeconds(5));
                 var response = await window.Dispatcher.InvokeAsync(() =>

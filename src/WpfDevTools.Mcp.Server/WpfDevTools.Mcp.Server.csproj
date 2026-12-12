@@ -11,11 +11,14 @@
     <Version>0.1.0-dev</Version>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../scripts/Select-WpfDebugProject.ps1" Link="Select-WpfDebugProject.ps1"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../scripts/Start-WpfDebugApp.ps1" Link="Start-WpfDebugApp.ps1"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../scripts/Start-WinUiDebugApp.ps1" Link="Start-WinUiDebugApp.ps1"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../WpfDevTools.Inspector/WpfDevTools.Inspector.csproj" />
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.750501" />
     <PackageReference Include="ModelContextProtocol.Core" Version="1.4.0" />
   </ItemGroup>
 </Project>

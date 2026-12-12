@@ -5,14 +5,18 @@ using System.Windows;
 using WpfDevTools.Inspector;
 
 // The .NET startup hook contract requires this name in the global namespace.
-// Runs only at developer launch, before Application.Run creates a window.
+// Launch runs before Application.Run. A live development selection has its own authenticated lifetime.
 internal static class StartupHook
 {
     public static void Initialize()
     {
         const string key = "WPFDEVTOOLS_DEBUG_APP";
         string? expected = Environment.GetEnvironmentVariable(key);
-        if (string.IsNullOrEmpty(expected)) return;
+        if (string.IsNullOrEmpty(expected))
+        {
+            ProjectSelection.TryAccept();
+            return;
+        }
         Environment.SetEnvironmentVariable(key, null);
         var inspector = typeof(StartupHook).Assembly.Location;
         if (!StringComparer.OrdinalIgnoreCase.Equals(

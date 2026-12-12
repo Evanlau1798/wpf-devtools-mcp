@@ -326,6 +326,7 @@ public sealed partial class McpProcessTests
             get { process.Refresh(); return process.MainWindowHandle != 0; }
         }
 
+        public int HostId => process.Id;
         public string Executable => process.StartInfo.FileName;
 
         public async Task Initialize()

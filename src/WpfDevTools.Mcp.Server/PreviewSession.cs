@@ -77,7 +77,9 @@ internal sealed partial class PreviewSession : IDisposable
             await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                reply.Mode is not ("wpf-sdk" or "wpf-launch") ||
+                reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
+                (reply.Mode == "wpf-attach") != selected.SelectedServer.HasValue ||
+                selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null || !selected.IsCurrent())
             {
                 Reset();
@@ -88,6 +90,9 @@ internal sealed partial class PreviewSession : IDisposable
 
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
+            if (selected.SelectedServer.HasValue)
+                return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost,
+                    capabilities = new[] { "namedButtons", "isEnabled" } });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities = new[] { "namedButtons", "isEnabled", "boundText", "commands" } });
         }, TimeSpan.FromSeconds(8), cancellationToken);
 
@@ -132,6 +137,8 @@ internal sealed partial class PreviewSession : IDisposable
                 return Stale();
             }
 
+            if (selected.SelectedServer.HasValue && method is not ("summary" or "inspect"))
+                return Failure("Unsupported", "This window supports named buttons and IsEnabled only.");
             var request = new InspectionRequest(++sequence, method, grant, elementId);
             await InspectionProtocol.WriteAsync(pipe, request, token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);

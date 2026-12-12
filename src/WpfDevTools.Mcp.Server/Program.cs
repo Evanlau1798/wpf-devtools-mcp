@@ -2,6 +2,12 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using WpfDevTools.Mcp.Server;
 
+if (args is ["--select-wpf-project", var app, var host, var job])
+{
+    Environment.ExitCode = await DebugProject.SelectAsync(app, host, job);
+    return;
+}
+
 if (args is ["--check-exposure"])
 {
     Environment.ExitCode = WpfDevTools.Mcp.Server.WinUI.ExposureCheck.Worker();

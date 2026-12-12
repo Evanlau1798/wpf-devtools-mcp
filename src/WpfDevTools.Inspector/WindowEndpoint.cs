@@ -47,10 +47,11 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
     }
 }
 
-internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
+internal sealed record WindowEndpoint(PeerProcess Owner, long Handle, int? SelectedServer = null)
 {
     private const string Prefix = "WpfDevTools.Inspector.v1.";
-    private string PipeName => $"{Prefix}{Owner.Id}.{Handle}";
+    private string PipeName => $"{Prefix}{Owner.Id}.{Handle}" +
+        (SelectedServer is int id ? "." + id : "");
 
     internal bool IsCurrent() => Handle != 0 && Owner == PeerProcess.FromId(Owner.Id) &&
         GetWindowThreadProcessId((nint)Handle, out int pid) != 0 && pid == Owner.Id;
@@ -63,10 +64,12 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
             string name = Path.GetFileName(path);
             if (!name.StartsWith(Prefix, StringComparison.Ordinal)) continue;
             var parts = name[Prefix.Length..].Split('.');
-            if (parts.Length != 2 || !int.TryParse(parts[0], out int pid) ||
+            if (parts.Length is not (2 or 3) ||
+                parts.Length == 3 && parts[2] != Environment.ProcessId.ToString() ||
+                !int.TryParse(parts[0], out int pid) ||
                 !long.TryParse(parts[1], out long handle) || PeerProcess.FromId(pid) is not { } peer)
                 continue;
-            var choice = new WindowEndpoint(peer, handle);
+            var choice = new WindowEndpoint(peer, handle, parts.Length == 3 ? Environment.ProcessId : null);
             if (name == choice.PipeName && choice.IsCurrent())
                 result.Add(choice);
         }
@@ -93,7 +96,8 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
     }
 
     internal static async Task ListenAsync(Window window,
-        string serverExecutable, CancellationToken stop, bool debugLaunch = false)
+        string serverExecutable, CancellationToken stop, bool debugLaunch = false,
+        ProjectSelection? selection = null)
     {
         window.VerifyAccess();
         var self = PeerProcess.FromId(Environment.ProcessId);
@@ -102,24 +106,30 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
             throw new InvalidOperationException("Start inspection after the window has loaded.");
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var endpoint = new WindowEndpoint(self, handle);
+        var endpoint = new WindowEndpoint(self, handle, selection?.Server.Id);
+        bool reused = false;
         window.Closed += OnClosed;
         try
         {
+            // Discovery uses the pipe name. Keep the name reserved between sessions.
+            using var pipe = new NamedPipeServerStream(endpoint.PipeName, PipeDirection.InOut, 1,
+                PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly |
+                PipeOptions.FirstPipeInstance);
             while (!lifetime.IsCancellationRequested)
             {
-                using var pipe = new NamedPipeServerStream(endpoint.PipeName, PipeDirection.InOut, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly |
-                    PipeOptions.FirstPipeInstance);
                 await pipe.WaitForConnectionAsync(lifetime.Token);
-                if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out int id) ||
-                    PeerProcess.FromId(id) is not { } requester || !endpoint.IsCurrent())
-                    continue;
-
-                await InspectionSession.ServeAsync(pipe, window, () =>
-                    StringComparer.OrdinalIgnoreCase.Equals(serverExecutable, requester.Executable) &&
-                    requester == PeerProcess.FromId(id) && endpoint.IsCurrent() && window.IsVisible,
-                    lifetime.Token, debugLaunch);
+                if (GetNamedPipeClientProcessId(pipe.SafePipeHandle, out int id) &&
+                    PeerProcess.FromId(id) is { } requester && endpoint.IsCurrent() &&
+                    (selection == null || requester == selection.Server))
+                {
+                    await InspectionSession.ServeAsync(pipe, window, () =>
+                        StringComparer.OrdinalIgnoreCase.Equals(serverExecutable, requester.Executable) &&
+                        requester == PeerProcess.FromId(id) && endpoint.IsCurrent() && window.IsVisible &&
+                        (selection == null || selection.IsCurrent(window)),
+                        lifetime.Token, debugLaunch, selection == null ? null : reused);
+                    reused = true;
+                }
+                if (!lifetime.IsCancellationRequested) pipe.Disconnect();
             }
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -136,9 +146,9 @@ internal sealed record WindowEndpoint(PeerProcess Owner, long Handle)
 
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle handle, out int processId);
+    internal static extern bool GetNamedPipeClientProcessId(SafePipeHandle handle, out int processId);
 
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle handle, out int processId);
+    internal static extern bool GetNamedPipeServerProcessId(SafePipeHandle handle, out int processId);
 }

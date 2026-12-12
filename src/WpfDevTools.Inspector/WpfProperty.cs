@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,13 +15,15 @@ internal sealed record PropertyQuery(string? PropertyName, bool Recursive = fals
         if (PropertyName != null && (PropertyName.Length is 0 or > 512 || string.IsNullOrWhiteSpace(PropertyName)))
             return false;
         if (method == "validation") return PropertyName == null && Recursive == (elementId == null);
+        if (method == "viewModel") return elementId != null && !Recursive;
         return method == "bindings" ||
             method is "source" or "metadata" && !Recursive && PropertyName != null && elementId != null;
     }
 }
 
 internal sealed record PropertyResult(string? Error = null, BindingScan? Scan = null,
-    PropertySource? Source = null, PropertyDefinition? Metadata = null);
+    PropertySource? Source = null, PropertyDefinition? Metadata = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ViewModelInfo? ViewModel = null);
 
 internal sealed record PropertySource(string Owner, string PropertyName, string BaseSource,
     bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value);

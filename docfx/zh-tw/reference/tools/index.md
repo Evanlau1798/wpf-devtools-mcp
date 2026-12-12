@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 16 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 17 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -14,6 +14,7 @@
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |
 | `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 同時指定元素和屬性且不遞迴時，簡單路徑可查分段證據和替代值旗標。 |
+| `get_viewmodel` | `targetId`、`elementId`，可選 `propertyName` | WPF DataContext 來源鏈與公開 CLR 屬性宣告。`contextIndex` 只供同次回覆比較。可用完整名稱篩選，再取前 64 筆。不讀取屬性值或求值命令。 |
 | `get_validation_errors` | `targetId`，可選 `elementId` | WPF 視窗已建立的視覺節點或指定元素。`errors` 列出當下已公布的錯誤。`bindingIssues` 分列路徑、更新失敗和待更新狀態。省略錯誤訊息，無法確認背景驗證是否結束。 |
 | `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 WinUI 3 可查 Width 與 Visibility 的生效來源和值。 |
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |

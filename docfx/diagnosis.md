@@ -74,6 +74,18 @@ Both scans return `UnsupportedProperty` when no node can be confirmed to support
 
 Retry the same query on `PropertyRegistryBusy` or `PropertyRegistryChanged` when registration settles. `PropertyRegistryLimit` means the registry exceeds 16,384 entries.
 
+## Which object supplies the WPF DataContext?
+
+Select a field with `get_visual_tree`, then call `get_viewmodel(targetId, elementId)` in any WPF connection mode. Read `chain` from the selected element to its window. Each `parentKind` shows how to reach the next entry. The chain follows logical parents first. For a generated template child without a logical parent it follows the nearest visual framework element, often a ContentPresenter. WinUI 3 returns `Unsupported`.
+
+1. Look for `baseSource` changing from `Inherited` to `Local`. A local assignment can keep the same object or set it to null and block inheritance. Check `dataState`, `isExpression`, `isCurrent` and `isCoerced` together.
+2. Compare `contextIndex` within this response. It points to the first zero-based entry holding that same object. Two rows can have the same `dataType` and different indices. A null context has no index. After recycling or `StaleElement`, select the element again.
+3. For a binding on DataContext itself, inspect `sourceKind` and any simple `path`. Index keys are omitted. To see whether the field's **Text** binding uses its own source, call `get_bindings` for Text on the same element.
+
+`properties` describes public, non-indexed CLR instance properties of the selected context. For a specific declaration, supply an exact, case-sensitive `propertyName` such as `Submit` (1–512 characters, nonblank). The filter runs before the 64-property limit. Check `propertiesTruncated`. Generic types use the definition name without type arguments. `publicGetter`, `publicSetter` and `commandType` describe declarations only. The tool does not read property values, call getters, check command availability or execute commands.
+
+`ContextUnavailable` indicates that a chain to the selected window could not be established. For `ViewModelLimit`, narrow the property filter or select a shallower element. Chains over 64 entries and oversized responses return no partial chain.
+
 ## Why does the form still fail after clearing an error?
 
 Call `get_validation_errors(targetId)` for the realized WPF window. For a single field, get a fresh ID from `get_visual_tree` and pass `elementId`. That query checks only the selected element. A form's BindingGroup can report an error on the form while the field has none. The tool works in all three WPF connection modes. WinUI 3 returns `Unsupported`.

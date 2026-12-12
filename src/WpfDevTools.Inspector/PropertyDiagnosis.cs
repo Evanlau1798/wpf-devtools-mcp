@@ -33,31 +33,40 @@ public sealed partial class WindowInspection
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node) return Stale();
 
-            // Load WPF's validation DPs before capturing the registration snapshot.
-            if (method == "validation") _ = Validation.ErrorsProperty;
-            if (PropertyIndex.Open(query.PropertyName, token, out var properties) is { } failure)
-                return new(failure);
-            if (properties.Empty) return new("UnsupportedProperty");
             PropertyResult result;
-            if (method is "bindings" or "validation")
+            PropertyIndex? properties = null;
+            if (method == "viewModel")
             {
-                result = ScanBindings(node, root, properties, query.Recursive,
-                    elementId != null && properties.Filtered && !query.Recursive,
-                    method == "validation" ? new ValidationReader() : null, token);
+                var model = ReadViewModel(node, query.PropertyName, token, out var error);
+                result = new(Error: error, ViewModel: model);
             }
             else
             {
-                if (properties.Resolve(node, out var property) is { } error) return new(error);
-                if (property == null) return new("UnsupportedProperty");
-                result = method == "metadata" ? new(Metadata: property.Describe(node)) :
-                    new(Source: property.Observe(node));
+                // Load WPF's validation DPs before capturing the registration snapshot.
+                if (method == "validation") _ = Validation.ErrorsProperty;
+                if (PropertyIndex.Open(query.PropertyName, token, out properties) is { } failure)
+                    return new(failure);
+                if (properties.Empty) return new("UnsupportedProperty");
+                if (method is "bindings" or "validation")
+                {
+                    result = ScanBindings(node, root, properties, query.Recursive,
+                        elementId != null && properties.Filtered && !query.Recursive,
+                        method == "validation" ? new ValidationReader() : null, token);
+                }
+                else
+                {
+                    if (properties.Resolve(node, out var property) is { } error) return new(error);
+                    if (property == null) return new("UnsupportedProperty");
+                    result = method == "metadata" ? new(Metadata: property.Describe(node)) :
+                        new(Source: property.Observe(node));
+                }
             }
 
             token.ThrowIfCancellationRequested();
             if (result.Error == "StaleElement" || !ReferenceEquals(node, ResolveVisual(root)) ||
                 elementId != null && (TreeRoot(elementId) is not { } current ||
                     !ReferenceEquals(node, ResolveVisual(current)))) return Stale();
-            if (properties.Verify(token) is { } changed) return new(changed);
+            if (properties?.Verify(token) is { } changed) return new(changed);
             return result;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -162,6 +171,11 @@ public sealed partial class WindowInspection
         }
     }
 
+    private static string BindingSourceKind(Binding binding) =>
+        binding.ElementName != null ? "ElementName" :
+        binding.RelativeSource is { } relative ? "RelativeSource." + relative.Mode :
+        binding.Source != null ? "Source" : "ImplicitOrUnknown";
+
     private static bool Append(BindingExpressionBase expression, List<BindingPart> parts,
         int? parent, bool? active, bool focused, ref int remaining)
     {
@@ -175,9 +189,7 @@ public sealed partial class WindowInspection
                 var binding = single.ParentBinding;
                 var path = binding.Path?.Path;
                 bool simple = BindingSelection.SimplePath(path);
-                var source = binding.ElementName != null ? "ElementName" :
-                    binding.RelativeSource is { } relative ? "RelativeSource." + relative.Mode :
-                    binding.Source != null ? "Source" : "ImplicitOrUnknown";
+                var source = BindingSourceKind(binding);
                 var resolution = simple && focused ? StoredPath.Read(single, path!, active) : null;
                 parts.Add(new(parent, "Binding", status, invalid, active, binding.Mode.ToString(),
                     binding.UpdateSourceTrigger.ToString(), binding.Converter != null, source,

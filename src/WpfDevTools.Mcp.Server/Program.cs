@@ -48,6 +48,10 @@ var options = new McpServerOptions
             "the realized window. Check bindingIssues separately for path, transfer or pending update states. " +
             "No messages or revalidation. Empty errors do not establish that validation has finished.",
             session.ValidationErrors, true),
+        Tool("get_viewmodel", "Follow the WPF DataContext chain from a selected element to the window. " +
+            "Read public CLR property declarations on its current context. Optional propertyName is an exact filter. " +
+            "No values, getters or command evaluation. Check get_bindings for a binding's actual source kind.",
+            session.ViewModel, true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
             "WinUI supports Width and Visibility from a tree or field ID. WPF also reports expression, animation " +
             "and coercion flags. Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",

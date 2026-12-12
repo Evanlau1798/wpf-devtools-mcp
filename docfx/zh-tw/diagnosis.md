@@ -74,6 +74,18 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 `PropertyRegistryBusy` 或 `PropertyRegistryChanged` 表示登錄期間無法取得一致的結果，稍後可直接重試。若登錄表超過 16,384 筆，會回覆 `PropertyRegistryLimit`。
 
+## WPF 欄位的 DataContext 從哪裡來？
+
+用 `get_visual_tree` 選取欄位，再呼叫 `get_viewmodel(targetId, elementId)`。三種 WPF 接入方式都能查詢。從 `chain` 第一筆選定元素往上讀到視窗，`parentKind` 表示這一筆如何連到下一層。工具優先沿邏輯父層查找。模板產生的子項若沒有邏輯父層，則沿視覺樹尋找最近的 FrameworkElement，常見的是 ContentPresenter。WinUI 3 回覆 `Unsupported`。
+
+1. 找出 `baseSource` 從 `Inherited` 變成 `Local` 的位置。本機設定可能仍指向同一物件，也可能明確設為 null 而中斷繼承。一起核對 `dataState`、`isExpression`、`isCurrent` 與 `isCoerced`。
+2. 在同一次回覆內比較 `contextIndex`。索引從零開始，指向同一物件首次出現的位置。兩筆資料的 `dataType` 可能相同，索引卻不同。null 沒有索引。資料列回收或收到 `StaleElement` 時，請重新選取元素。
+3. 若 DataContext 本身有綁定，可查看 `sourceKind` 與簡單路徑 `path`，索引鍵會省略。若要確認欄位的 **Text** 綁定是否另有來源，請對同一元素用 `get_bindings` 查 Text。
+
+`properties` 列出所選元素當下 DataContext 的公開 CLR 執行個體屬性，排除索引子。可指定完整且區分大小寫的 `propertyName`，例如 `Submit`，長度 1 至 512 個字元且不得全為空白。工具先篩選再取前 64 筆。用 `propertiesTruncated` 確認是否還有其他宣告。泛型顯示定義名稱，省略型別引數。`publicGetter`、`publicSetter` 與 `commandType` 只描述型別宣告。工具不讀取屬性值、不呼叫 getter、不檢查命令能否執行，也不執行命令。
+
+`ContextUnavailable` 表示無法確認一路到所選視窗的關係。收到 `ViewModelLimit` 時可指定屬性名稱或改查較上層的元素。超過 64 層或回覆過大時，不會回傳殘缺的鏈。
+
 ## 錯誤已清除，為何表單仍然無法送出？
 
 用 `get_validation_errors(targetId)` 查詢 WPF 視窗內已建立的視覺節點。若只查一個欄位，從 `get_visual_tree` 取得新的 `elementId` 一併傳入。指定代號只查該元素。欄位本身沒有錯誤時，表單上的 BindingGroup 仍可能有錯。三種 WPF 接入方式都能查詢，WinUI 3 回覆 `Unsupported`。

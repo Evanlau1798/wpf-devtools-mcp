@@ -14,6 +14,10 @@ internal sealed partial class PreviewSession
         string? elementId = null) =>
         Property(targetId, "validation", elementId, new(null, elementId == null), cancellationToken);
 
+    public Task<CallToolResult> ViewModel(string targetId, string elementId, CancellationToken cancellationToken,
+        string? propertyName = null) =>
+        Property(targetId, "viewModel", elementId, new(propertyName), cancellationToken);
+
     public Task<CallToolResult> ValueSource(string targetId, string elementId, string propertyName,
         CancellationToken cancellationToken) =>
         Property(targetId, "source", elementId, new(propertyName), cancellationToken);
@@ -34,14 +38,31 @@ internal sealed partial class PreviewSession
             return Stale();
         }
         if (!query.Valid(method, elementId))
-            return elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _))
-                ? Failure("InvalidElement", "Select a current WPF tree element.")
+        {
+            if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
+                return Failure("InvalidElement", "Select a current WPF tree element.");
+            return method == "viewModel"
+                ? Failure("InvalidPropertyName", "Use a nonblank CLR property name of up to 512 characters.")
                 : UnsupportedProperty();
+        }
 
         var reply = await Exchange(method, elementId, token, property: query);
         if (reply is not { Property: { } result, Observation: null, Summary: null, Binding: null,
             Number: null, Runtime: null }) throw new InvalidDataException();
 
+        if (result.ViewModel is { } model)
+        {
+            if (method != "viewModel" || result is not { Error: null, Scan: null, Source: null, Metadata: null } ||
+                model.Chain.Count is < 1 or > 64 || model.Chain.Any(step => step == null) ||
+                model.Chain[^1].ParentKind != "Window" || model.Properties.Count > 64 ||
+                model.Properties.Any(p => p == null || query.PropertyName != null && p.Name != query.PropertyName))
+                throw new InvalidDataException();
+            return Result(new
+            {
+                success = true, targetId, elementId, model.Chain, model.Properties, model.PropertiesTruncated,
+                sourceEvaluated = false
+            });
+        }
         if (result is { Error: { } error, Scan: null, Source: null, Metadata: null })
         {
             if (error == "StaleTarget")
@@ -60,6 +81,8 @@ internal sealed partial class PreviewSession
                 "PropertyRegistryUnavailable" => Failure(error, "The WPF registration table could not be verified."),
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
                 "ValidationLimit" => Failure(error, "Inspect one element or reduce the error set. No partial data was returned."),
+                "ContextUnavailable" => Failure(error, "Choose a WPF framework element with a parent path to this window."),
+                "ViewModelLimit" => Failure(error, "Filter the declaration by name or select a shallower element."),
                 "PropertyUnavailable" => Failure(error, "The property could not be inspected in this state."),
                 _ => throw new InvalidDataException()
             };

@@ -31,7 +31,8 @@ internal static class InspectionProtocol
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
             || IsPropertyRead(method);
 
-    internal static bool IsPropertyRead(string method) => method is "bindings" or "source" or "metadata" or "validation";
+    internal static bool IsPropertyRead(string method) =>
+        method is "bindings" or "source" or "metadata" or "validation" or "viewModel";
 
     private const int MaxBytes = 128 * 1024;
     private static readonly JsonSerializerOptions Options = new()
@@ -65,6 +66,8 @@ internal static class InspectionProtocol
             var code = scan.Validation == null ? "BindingLimit" : "ValidationLimit";
             bytes = JsonSerializer.SerializeToUtf8Bytes(reply with { Property = new(code) }, Options);
         }
+        if (bytes.Length > MaxBytes && message is InspectionResponse { Property.ViewModel: not null } model)
+            bytes = JsonSerializer.SerializeToUtf8Bytes(model with { Property = new("ViewModelLimit") }, Options);
         ValidateLength(bytes.Length);
         byte[] header = new byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);

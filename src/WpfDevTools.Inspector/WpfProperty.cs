@@ -16,6 +16,8 @@ internal sealed record PropertyQuery(string? PropertyName, bool Recursive = fals
             return false;
         if (method == "validation") return PropertyName == null && Recursive == (elementId == null);
         if (method == "viewModel") return elementId != null && !Recursive;
+        if (method == "xaml") return !Recursive && PropertyName == null;
+        if (method == "scope") return !Recursive && PropertyName is not { Length: > 128 };
         return method == "bindings" ||
             method is "source" or "metadata" && !Recursive && PropertyName != null && elementId != null;
     }
@@ -23,7 +25,9 @@ internal sealed record PropertyQuery(string? PropertyName, bool Recursive = fals
 
 internal sealed record PropertyResult(string? Error = null, BindingScan? Scan = null,
     PropertySource? Source = null, PropertyDefinition? Metadata = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ViewModelInfo? ViewModel = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ViewModelInfo? ViewModel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScopeInfo? Scope = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SnippetNode[]? Xaml = null);
 
 internal sealed record PropertySource(string Owner, string PropertyName, string BaseSource,
     bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value);

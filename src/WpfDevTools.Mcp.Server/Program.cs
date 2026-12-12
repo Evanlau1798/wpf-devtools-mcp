@@ -44,6 +44,12 @@ var options = new McpServerOptions
         Tool("get_ui_summary", "List named buttons (default), boundText for named bound TextBlocks, " +
             "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),
+        Tool("serialize_to_xaml", "Reconstruct a WPF layout fragment from realized logical content for elementId or " +
+            "the window. Read omissions before using it. Original source, text, data and dynamic values are omitted.",
+            session.SerializeToXaml, true),
+        Tool("get_namescope", "List registered names in the WPF scope containing elementId or the window by default. " +
+            "Use name for an exact match. Compare instance numbers within one response only. " +
+            "Existing visual IDs are reused where possible. Check complete before inferring absence.", session.NameScope, true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",

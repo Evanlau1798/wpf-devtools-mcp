@@ -54,6 +54,7 @@ internal sealed class VisualPages<T> where T : class
     private int skippedBranches;
 
     internal IReadOnlyList<TreeEntry<T>> Entries { get; private set; } = [];
+    internal IEnumerable<KeyValuePair<string, T>> Issued => issued;
     internal bool CanResume(string value) => value == cursor;
     internal T? Find(string id) => issued.GetValueOrDefault(id);
     internal void Forget(string id) => issued.Remove(id);

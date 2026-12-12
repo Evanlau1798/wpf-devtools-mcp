@@ -30,7 +30,7 @@ public sealed partial class McpProcessTests
             Assert.Equal("wpf-attach", connected.GetProperty("mode").GetString());
             Assert.False(connected.GetProperty("reusedExistingHost").GetBoolean());
             Assert.Equal(new[] { "namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
-                    "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree" },
+                    "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope", "xaml" },
                 connected.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()));
             string targetId = connected.GetProperty("targetId").GetString()!;
             var scene = await client.Tool("get_ui_summary", new { targetId });

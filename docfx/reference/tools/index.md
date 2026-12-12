@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 18 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 20 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -11,6 +11,8 @@ This development build exposes 18 tools over STDIO. Start with `connect`. If the
 | `ping` | `targetId` | WPF Dispatcher round trip or WinUI surface check. `elapsedMs` includes transport and any CLI startup. The WinUI SDK also checks the UI thread, with separate timing when both providers are present. |
 | `get_visual_tree` | `targetId`, optional `elementId`, `depth`, `filter`, `compact`, `pageSize`. Continue with `targetId` and `cursor` alone. | Paged structure, template parts and visual IDs. A new visual tree replaces visual tree IDs. WinUI IDs provide no data-row identity. |
 | `get_logical_tree` | `targetId`, optional visual `elementId`, `compareVisual`, `depth`, `filter`, `compact`, `pageSize`. Resume with `targetId` and `cursor` alone. | WPF content structure. Set `compareVisual=true` to pair logical and visual rows by instance. Check `relation`, `skippedBranches` and `depthLimited`. No new IDs. |
+| `get_namescope` | `targetId`, optional `elementId`, `name` | WPF name registrations and aliases. Check `complete`. Instance numbers are local to one snapshot. |
+| `serialize_to_xaml` | `targetId`, optional `elementId` | Reconstruct WPF logical content and selected static layout. Check each node's `omissions`. No original source, text or dynamic values. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |

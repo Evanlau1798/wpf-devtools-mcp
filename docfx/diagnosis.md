@@ -50,6 +50,18 @@ Set `compareVisual=true` to capture both trees in one Dispatcher operation. A Co
 
 Use the same depth, filter, compact and page size options as for the visual tree. Both sides share the 12,000-row limit. To continue, pass **only** `targetId` and `cursor` to `get_logical_tree`. To follow a parent omitted by a type filter, repeat without the filter. Restart after `TreeChanged` or `StaleCursor`. Starting a new logical tree, visual tree or summary invalidates the logical cursor. The logical query preserves existing visual IDs. WinUI 3 supports the visual tree and returns `Unsupported` for this query.
 
+## Look up WPF registrations and reconstruct a layout
+
+Call `get_namescope(targetId)` for the window's registered names. To separate two instances of a template, first call `get_visual_tree(targetId, filter="TextBlock")`. Use the parents to identify each instance, then call `get_namescope(targetId, elementId)` on each generated child. A name registered by a template can be absent from a visual node's local name.
+
+- `kind` identifies an ordinary registered dictionary or the realized template. Use the optional `name` for an exact, case-sensitive lookup. Check `complete` before inferring absence within the requested scope. Hidden or detached registrations can make it false.
+- `entries` maps names to types and instance numbers. Aliases in one response share a number. Never compare these numbers across snapshots. Nonvisual entries can represent resources such as a transform.
+- `ownerElementId` and entry `elementId` reuse IDs from an existing visual page where available. A null ID cannot be used to target another operation. Reselect after template replacement or data changes. The preview reads built-in .NET 10 WPF tables and skips internal generated names. A custom or unverifiable scope returns `ScopeUnavailable`. Use a specific name if the result exceeds 64 entries. Scopes over 2,048 registrations are outside the preview.
+
+Call `serialize_to_xaml(targetId, elementId)` to inspect a selected layout or omit the ID for the window. The `xaml` string reconstructs supported WPF logical content as observed at runtime. The `nodes` list follows structural elements in preorder and excludes property elements such as row definitions. Check each node's `type`, emitted `tag` and `omissions` before using the fragment. For example, a custom Border can contribute its base layout. A TextBlock with a binding can report `Text:Binding` with no text in the fragment.
+
+The reconstruction includes selected local layout values, static grid tracks and attached grid positions. Templates, private branches, text, application data, resource declarations, styles, handlers and dynamic values are omitted. Capture is bounded to 128 visited items and depth 48. For `XamlLimit` choose a smaller subtree. No broken fragment is returned. This is a diagnostic reconstruction with no source round-trip guarantee. Handle it as untrusted text. WinUI 3 returns `Unsupported` for both tools.
+
 ## Count realized visuals in either framework
 
 Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinApp TextBlock selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.

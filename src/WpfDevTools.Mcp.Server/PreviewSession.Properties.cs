@@ -14,6 +14,10 @@ internal sealed partial class PreviewSession
         string? elementId = null) =>
         Property(targetId, "validation", elementId, new(null, elementId == null), cancellationToken);
 
+    public Task<CallToolResult> NameScope(string targetId, CancellationToken cancellationToken,
+        string? elementId = null, string? name = null) =>
+        Property(targetId, "scope", elementId, new(name), cancellationToken);
+
     public Task<CallToolResult> ViewModel(string targetId, string elementId, CancellationToken cancellationToken,
         string? propertyName = null) =>
         Property(targetId, "viewModel", elementId, new(propertyName), cancellationToken);
@@ -30,6 +34,10 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method == "xaml" && HasWinUi)
+            return Failure("Unsupported", "WinUI content ownership is not available for reconstruction.");
+        if (method == "scope" && HasWinUi)
+            return Failure("Unsupported", "The WinUI visual tree cannot prove name registration.");
         if (method == "validation" && HasWinUi)
             return await WithWinUiErrors(limit => WinUiValidationErrors(targetId, elementId, limit), token, fromSdk: true);
         if (winSdk != null && winApp == null) return RequiresOfficial();
@@ -44,6 +52,7 @@ internal sealed partial class PreviewSession
         {
             if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
                 return Failure("InvalidElement", "Select a current WPF tree element.");
+            if (method == "scope") return Failure("InvalidName", "Use an exact, nonblank name up to 128 characters.");
             return method == "viewModel"
                 ? Failure("InvalidPropertyName", "Use a nonblank CLR property name of up to 512 characters.")
                 : UnsupportedProperty();
@@ -53,6 +62,28 @@ internal sealed partial class PreviewSession
         if (reply is not { Property: { } result, Observation: null, Summary: null, Binding: null,
             Number: null, Runtime: null }) throw new InvalidDataException();
 
+        if (result.Xaml is { } nodes)
+        {
+            if (method != "xaml" || result is not { Error: null, ViewModel: null, Scope: null, Scan: null,
+                Source: null, Metadata: null }) throw new InvalidDataException();
+            return PresentXaml(targetId, elementId, nodes);
+        }
+        if (result.Scope is { } scope)
+        {
+            if (method != "scope" || result is not { Error: null, ViewModel: null, Scan: null, Source: null, Metadata: null } ||
+                scope.Kind is not ("Template" or "Registered") || scope.Entries.Count > 64 ||
+                scope.OwnerElementId != null && !Guid.TryParseExact(scope.OwnerElementId, "N", out _) ||
+                scope.Entries.Any(p => p.Key.Length is 0 or > 128 ||
+                    query.PropertyName != null && p.Key != query.PropertyName ||
+                    p.Value is not { Type.Length: > 0 and <= 128, Instance: >= 0 and < 64 } ||
+                    p.Value.ElementId != null && !Guid.TryParseExact(p.Value.ElementId, "N", out _)))
+                throw new InvalidDataException();
+            return Result(new
+            {
+                success = true, targetId, elementId, snapshotId = Guid.NewGuid().ToString("N"),
+                scope.Kind, scope.OwnerElementId, scope.Complete, scope.Entries
+            });
+        }
         if (result.ViewModel is { } model)
         {
             if (method != "viewModel" || result is not { Error: null, Scan: null, Source: null, Metadata: null } ||
@@ -84,6 +115,10 @@ internal sealed partial class PreviewSession
                 "PropertyRegistryUnavailable" => Failure(error, "The WPF registration table could not be verified."),
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
                 "ValidationLimit" => Failure(error, "Inspect one element or reduce the error set. No partial data was returned."),
+                "ScopeUnavailable" => Failure(error, "Select an element inside a realized built-in WPF name scope."),
+                "ScopeLimit" => Failure(error, "Narrow the result to one registered name. No partial list was returned."),
+                "XamlUnavailable" => Failure(error, "Select a supported WPF content root with a verifiable visual path."),
+                "XamlLimit" => Failure(error, "Choose a smaller element. No partial XAML was returned."),
                 "ContextUnavailable" => Failure(error, "Choose a WPF framework element with a parent path to this window."),
                 "ViewModelLimit" => Failure(error, "Filter the declaration by name or select a shallower element."),
                 "PropertyUnavailable" => Failure(error, "The property could not be inspected in this state."),

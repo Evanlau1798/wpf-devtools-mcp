@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 18 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 20 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -11,6 +11,8 @@
 | `ping` | `targetId` | 確認 WPF Dispatcher 是否回應，或核對 WinUI Surface。`elapsedMs` 包含傳輸與必要的 CLI 啟動時間。有 WinUI SDK 時也會核對 UI 執行緒並在雙來源時分列時間。 |
 | `get_visual_tree` | `targetId`，可選 `elementId`、`depth`、`filter`、`compact`、`pageSize`。續頁只帶 `targetId` 和 `cursor`。 | 分頁回傳結構、模板子項與視覺代號。另開視覺樹查詢會使舊視覺樹代號失效。WinUI 樹代號無法證明資料列身分。 |
 | `get_logical_tree` | `targetId`，可選視覺 `elementId`、`compareVisual`、`depth`、`filter`、`compact`、`pageSize`。續頁只帶 `targetId` 和 `cursor`。 | WPF 邏輯內容。設 `compareVisual=true` 可依實例配對邏輯與視覺節點。核對 `relation`、`skippedBranches`、`depthLimited`。不發新代號。 |
+| `get_namescope` | `targetId`，可選 `elementId`、`name` | 查 WPF 實際登錄的名稱與別名。請檢查 `complete`，實例編號只在同一快照可比對。 |
+| `serialize_to_xaml` | `targetId`，可選 `elementId` | 重建 WPF 邏輯內容與部分靜態版面。檢查各節點的 `omissions`。不含原始碼、文字及動態值。 |
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |

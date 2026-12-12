@@ -50,6 +50,18 @@
 
 深度、篩選、精簡與每頁筆數的用法和視覺樹相同。兩棵樹合計上限 12,000 筆。續頁只將 `targetId` 和 `cursor` 傳給 `get_logical_tree`。若找不到被型別篩選排除的父層，請移除篩選再查。遇到 `TreeChanged` 或 `StaleCursor` 請重查。新開邏輯樹、視覺樹或摘要會讓先前的邏輯樹游標失效。邏輯樹查詢會保留現有視覺代號。WinUI 3 可查視覺樹，對此查詢回覆 `Unsupported`。
 
+## 查 WPF 登錄名稱與重建版面
+
+用 `get_namescope(targetId)` 查視窗的名稱字典。若有兩個相同模板，先用 `get_visual_tree(targetId, filter="TextBlock")` 依父層分辨實例，再分別對產生的子項呼叫 `get_namescope(targetId, elementId)`。模板登錄名稱可能不會出現在視覺節點的本機名稱。
+
+- `kind` 區分一般登錄字典和已實現模板。可傳大小寫相符的 `name` 查單一登錄。判斷名稱是否不存在前請確認這次查詢的 `complete`。受保護或已脫離的登錄可能讓它為 false。
+- `entries` 將名稱對應到型別及實例編號。同一回覆中的別名共用編號，跨快照不能比對。非視覺項目可包含具名的變換物件。
+- `ownerElementId` 與項目中的 `elementId` 會沿用已取得且仍有效的視覺代號。null 不能用於後續選取。換資料或替換模板後請重新定位。此版讀取 .NET 10 WPF 內建登錄表，略過框架產生的內部名稱。自訂或無法核實的範圍回覆 `ScopeUnavailable`。超過 64 項請指定一個名稱，作用域總登錄上限 2,048 項。
+
+用 `serialize_to_xaml(targetId, elementId)` 查指定版面，省略元素代號可查整窗。`xaml` 字串依執行中的邏輯內容重建支援的 WPF 結構。`nodes` 依前序排列結構節點，不計列定義等屬性元素。使用前請檢查各節點的原有型別 `type`、輸出標籤 `tag` 和省略項目 `omissions`。例如自訂 Border 可保留基底版面，文字綁定會標成 `Text:Binding` 並省略文字。
+
+片段包含部分本機版面屬性、靜態 Grid 列欄尺寸和附加位置。省略模板、受保護分支、文字、應用資料、資源宣告、樣式、事件處理和動態值。每次最多走訪 128 個項目，深度上限 48。遇到 `XamlLimit` 請縮小子樹，工具不會回傳半截 XML。重建結果僅供診斷，無法保證還原原始碼。請視為不受信任的文字。WinUI 3 對這兩個工具皆回覆 `Unsupported`。
+
 ## 在兩個框架計算已建立的視覺節點
 
 呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。

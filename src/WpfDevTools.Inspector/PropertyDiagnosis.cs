@@ -30,12 +30,18 @@ public sealed partial class WindowInspection
         try
         {
             token.ThrowIfCancellationRequested();
+            if (method is "scope" or "xaml" && elementId != null && RequiresCustomChildren(elementId))
+                return new(method == "scope" ? "ScopeUnavailable" : "XamlUnavailable");
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node) return Stale();
 
             PropertyResult result;
             PropertyIndex? properties = null;
-            if (method == "viewModel")
+            if (method == "xaml")
+                result = CaptureXaml(node, token);
+            else if (method == "scope")
+                result = ReadScope(node, query.PropertyName, token);
+            else if (method == "viewModel")
             {
                 var model = ReadViewModel(node, query.PropertyName, token, out var error);
                 result = new(Error: error, ViewModel: model);

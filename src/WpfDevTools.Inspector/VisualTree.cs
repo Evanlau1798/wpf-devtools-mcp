@@ -15,6 +15,7 @@ public sealed partial class WindowInspection
         private readonly WeakReference<DependencyObject> instance;
         private readonly WeakReference<object>? context;
         internal VisualAddress? Parent { get; }
+        internal DependencyObject? Identity => instance.TryGetTarget(out var node) ? node : null;
         private int Slot { get; }
         internal bool Protected { get; }
         internal string? Name { get; }

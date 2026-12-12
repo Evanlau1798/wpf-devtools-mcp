@@ -10,6 +10,10 @@ internal sealed partial class PreviewSession
         string? elementId = null, string? propertyName = null, bool recursive = false) =>
         Property(targetId, "bindings", elementId, new(propertyName, recursive), cancellationToken);
 
+    public Task<CallToolResult> ValidationErrors(string targetId, CancellationToken cancellationToken,
+        string? elementId = null) =>
+        Property(targetId, "validation", elementId, new(null, elementId == null), cancellationToken);
+
     public Task<CallToolResult> ValueSource(string targetId, string elementId, string propertyName,
         CancellationToken cancellationToken) =>
         Property(targetId, "source", elementId, new(propertyName), cancellationToken);
@@ -55,19 +59,38 @@ internal sealed partial class PreviewSession
                 "PropertyRegistryLimit" => Failure(error, "The WPF registration table exceeds the inspection limit."),
                 "PropertyRegistryUnavailable" => Failure(error, "The WPF registration table could not be verified."),
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
+                "ValidationLimit" => Failure(error, "Inspect one element or reduce the error set. No partial data was returned."),
                 "PropertyUnavailable" => Failure(error, "The property could not be inspected in this state."),
                 _ => throw new InvalidDataException()
             };
         }
         if (result.Error != null) throw new InvalidDataException();
-        if (method == "bindings" && result is { Scan: { } scan, Source: null, Metadata: null })
+        if (method is "bindings" or "validation" && result is { Scan: { } scan, Source: null, Metadata: null })
         {
             if (scan.Coverage is not ("wpf-registered" or "wpf-catalog") ||
-                scan.Visited is < 1 or > 2048 || scan.CheckedProperties is < 1 or > 1_048_576 || scan.SkippedBranches < 0 ||
+                scan.Visited is < 1 or > 2048 || scan.CheckedProperties is < 0 or > 1_048_576 || scan.SkippedBranches < 0 ||
+                scan.CheckedProperties == 0 && (scan.Coverage != "wpf-catalog" ||
+                    scan.Validation is not { BindingIssues.Count: 0 } || scan.Validation.Errors.Any(e =>
+                        e is not { QualifiedProperty: null, PartIndex: null, BindingStatus: null, Origin: "Unknown" or "BindingGroup" })) ||
                 scan.UnresolvedExpressions < 0 || scan.UnresolvedExpressions > scan.CheckedProperties ||
+                (method == "validation") != (scan.Validation != null) ||
                 scan.Bindings.Count > 64 || scan.Bindings.Any(b => b is not { Parts.Count: > 0 } ||
                     b.Parts.Any(p => p == null)) || scan.Bindings.Sum(b => b.Parts.Count) > 64)
                 throw new InvalidDataException();
+            if (scan.Validation is { } validation)
+            {
+                if (scan.Bindings.Count != 0 || validation.Errors.Count > 64 || validation.BindingIssues.Count > 64 ||
+                    validation.Errors.Any(e => e == null) || validation.BindingIssues.Any(e => e == null) ||
+                    elementId != null && (scan.Visited != 1 || scan.SkippedBranches != 0))
+                    throw new InvalidDataException();
+                return Result(new
+                {
+                    success = true, targetId, elementId, scope = query.Recursive ? "window" : "element",
+                    scan.Coverage, coverageReason = scan.Coverage == "wpf-catalog" ? "PropertyRegistryUnavailable" : null,
+                    scan.Visited, scan.CheckedProperties, scan.SkippedBranches, scan.UnresolvedExpressions,
+                    validation.Errors, validation.BindingIssues, pendingValidation = "Unobserved", sourceEvaluated = false
+                });
+            }
             return Result(new
             {
                 success = true, targetId, elementId, query.Recursive, query.PropertyName,

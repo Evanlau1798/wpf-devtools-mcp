@@ -74,6 +74,18 @@ Both scans return `UnsupportedProperty` when no node can be confirmed to support
 
 Retry the same query on `PropertyRegistryBusy` or `PropertyRegistryChanged` when registration settles. `PropertyRegistryLimit` means the registry exceeds 16,384 entries.
 
+## Why does the form still fail after clearing an error?
+
+Call `get_validation_errors(targetId)` for the realized WPF window. For a single field, get a fresh ID from `get_visual_tree` and pass `elementId`. That query checks only the selected element. A form's BindingGroup can report an error on the form while the field has none. The tool works in all three WPF connection modes. WinUI 3 returns `Unsupported`.
+
+- `errors` lists each entry that WPF has published in [Validation.Errors](https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.validation.geterrors?view=windowsdesktop-10.0), including multiple entries with the same rule. Check `location` from the query root, the rule type and `origin`. A matching expression gives you `qualifiedProperty`, a zero-based `partIndex` in the same order as `get_bindings`, and `bindingStatus`. A group or unknown origin gives no property attribution. Messages, exceptions and input values stay out of the reply.
+- `bindingIssues` lists path and transfer failures, `AsyncRequestPending` and bindings with `isDirty=true` (a pending source update). Check `activeChild` on priority branches. A failed inactive branch can coexist with a working display. Use a fresh tree after a row change and recheck the binding before relying on an earlier position.
+- `pendingValidation="Unobserved"` means the app may still be validating. An empty list describes the current sample only. The inspector never asks the model for errors or runs a rule. Query again after the app processes a notification.
+
+Check `coverage` and `unresolvedExpressions` for gaps in binding attribution. PasswordBox branches are skipped and counted in `skippedBranches`. Unrealized items and other windows are outside the scan. The node, depth, property and message limits above apply. Validation checks up to 16,384 expression parts in total, up to 64 per property, and returns at most 64 errors and 64 binding issues. On `ValidationLimit` no partial data is returned. Select a single field or retry after the error set shrinks.
+
+If the compatibility catalog has no applicable property on this node, `checkedProperties=0` still allows published errors. Their binding attribution is unknown and `bindingIssues` is empty.
+
 ## An enabled card does nothing
 
 Use `get_ui_summary(targetId, kind="commands")` to find WPF ButtonBase controls with a direct command binding, including unnamed cards. Identify the intended control by its type and visual location. Locations are local to this summary. If several controls match and you cannot distinguish them, stop.

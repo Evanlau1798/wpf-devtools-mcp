@@ -31,7 +31,7 @@ internal static class InspectionProtocol
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
             || IsPropertyRead(method);
 
-    internal static bool IsPropertyRead(string method) => method is "bindings" or "source" or "metadata";
+    internal static bool IsPropertyRead(string method) => method is "bindings" or "source" or "metadata" or "validation";
 
     private const int MaxBytes = 128 * 1024;
     private static readonly JsonSerializerOptions Options = new()
@@ -60,8 +60,11 @@ internal static class InspectionProtocol
     public static async Task WriteAsync<T>(Stream stream, T message, CancellationToken cancellation)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(message, Options);
-        if (bytes.Length > MaxBytes && message is InspectionResponse { Property.Scan: not null } reply)
-            bytes = JsonSerializer.SerializeToUtf8Bytes(reply with { Property = new("BindingLimit") }, Options);
+        if (bytes.Length > MaxBytes && message is InspectionResponse { Property.Scan: { } scan } reply)
+        {
+            var code = scan.Validation == null ? "BindingLimit" : "ValidationLimit";
+            bytes = JsonSerializer.SerializeToUtf8Bytes(reply with { Property = new(code) }, Options);
+        }
         ValidateLength(bytes.Length);
         byte[] header = new byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);

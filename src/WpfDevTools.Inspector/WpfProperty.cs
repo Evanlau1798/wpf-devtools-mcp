@@ -13,6 +13,7 @@ internal sealed record PropertyQuery(string? PropertyName, bool Recursive = fals
             return false;
         if (PropertyName != null && (PropertyName.Length is 0 or > 512 || string.IsNullOrWhiteSpace(PropertyName)))
             return false;
+        if (method == "validation") return PropertyName == null && Recursive == (elementId == null);
         return method == "bindings" ||
             method is "source" or "metadata" && !Recursive && PropertyName != null && elementId != null;
     }

@@ -24,7 +24,7 @@ public sealed partial class McpProcessTests
         var listing = await client.Invoke("tools/list", new { });
         Assert.Equal(new[] { "connect", "disconnect", "get_binding", "get_bindings", "get_dp_metadata",
                 "get_dp_value_source", "get_interaction_readiness", "get_processes",
-                "get_ui_summary", "get_visual_count", "get_visual_tree", "ping", "read_binding_number",
+                "get_ui_summary", "get_validation_errors", "get_visual_count", "get_visual_tree", "ping", "read_binding_number",
                 "read_winui_field", "select_winui_field" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));

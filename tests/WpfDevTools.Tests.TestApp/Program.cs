@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace WpfDevTools.Tests.TestApp;
@@ -8,8 +9,26 @@ namespace WpfDevTools.Tests.TestApp;
 // A plain WPF debug application. Deliberately has no reference to the inspector.
 internal static class Program
 {
+    private sealed class VisualHost : FrameworkElement
+    {
+        private readonly DrawingVisual child = new();
+        protected override int VisualChildrenCount => 1;
+        protected override Visual GetVisualChild(int index) => index == 0 ? child : throw new ArgumentOutOfRangeException();
+
+        internal VisualHost()
+        {
+            AddVisualChild(child);
+            // A non-runtime owner makes the registered-property layout unverifiable.
+            var owner = new System.Reflection.TypeDelegator(typeof(VisualHost));
+            var dp = DependencyProperty.RegisterAttached("Score", typeof(int), owner);
+            var expression = BindingOperations.SetBinding(child, dp, new Binding("Value") { Source = new { Value = 41 } });
+            Validation.MarkInvalid(expression, new ValidationError(new ExceptionValidationRule(), expression, "SyntheticSecret", null));
+            if (Validation.GetErrors(child).Count != 1) throw new InvalidOperationException();
+        }
+    }
+
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         var app = new Application();
         var root = new StackPanel { Name = "Editor", IsEnabled = false };
@@ -23,6 +42,7 @@ internal static class Program
         var broken = new TextBlock { Name = "Missing" };
         broken.SetBinding(TextBlock.TextProperty, new Binding("Order.Ttoal"));
         root.Children.Add(broken);
+        if (args is ["catalog"]) root.Children.Add(new VisualHost());
         var window = new Window
         {
             Content = root, DataContext = new { Order = new { Total = 125 }, Save = System.Windows.Input.ApplicationCommands.Save },

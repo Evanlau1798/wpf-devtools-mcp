@@ -44,6 +44,10 @@ var options = new McpServerOptions
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",
             session.Bindings, true),
+        Tool("get_validation_errors", "List published WPF validation errors for one elementId or, if omitted, " +
+            "the realized window. Check bindingIssues separately for path, transfer or pending update states. " +
+            "No messages or revalidation. Empty errors do not establish that validation has finished.",
+            session.ValidationErrors, true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
             "WinUI supports Width and Visibility from a tree or field ID. WPF also reports expression, animation " +
             "and coercion flags. Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",

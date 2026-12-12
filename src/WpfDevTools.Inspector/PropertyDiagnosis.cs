@@ -7,7 +7,8 @@ using System.Windows.Media;
 namespace WpfDevTools.Inspector;
 
 internal sealed record BindingScan(int Visited, int CheckedProperties, int SkippedBranches,
-    int UnresolvedExpressions, IReadOnlyList<BoundProperty> Bindings, string Coverage);
+    int UnresolvedExpressions, IReadOnlyList<BoundProperty> Bindings, string Coverage,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ValidationDetails? Validation = null);
 
 internal sealed record BoundProperty(string Location, string Type, string? Name, string Owner,
     string PropertyName, string QualifiedProperty, IReadOnlyList<BindingPart> Parts);
@@ -32,14 +33,17 @@ public sealed partial class WindowInspection
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node) return Stale();
 
+            // Load WPF's validation DPs before capturing the registration snapshot.
+            if (method == "validation") _ = Validation.ErrorsProperty;
             if (PropertyIndex.Open(query.PropertyName, token, out var properties) is { } failure)
                 return new(failure);
             if (properties.Empty) return new("UnsupportedProperty");
             PropertyResult result;
-            if (method == "bindings")
+            if (method is "bindings" or "validation")
             {
                 result = ScanBindings(node, root, properties, query.Recursive,
-                    elementId != null && properties.Filtered && !query.Recursive, token);
+                    elementId != null && properties.Filtered && !query.Recursive,
+                    method == "validation" ? new ValidationReader() : null, token);
             }
             else
             {
@@ -75,26 +79,33 @@ public sealed partial class WindowInspection
     }
 
     private static PropertyResult ScanBindings(DependencyObject root, VisualAddress anchor, PropertyIndex properties,
-        bool recursive, bool focused, CancellationToken token)
+        bool recursive, bool focused, ValidationReader? validation, CancellationToken token)
     {
         var found = new List<BoundProperty>();
         var visited = new List<(VisualAddress Address, int Count)>();
         var expressions = new List<(DependencyObject Node, DependencyProperty Id, BindingExpressionBase Expression)>();
         int skipped = 0, checks = 0, unresolved = 0, remaining = MaxElements;
         string? failure = null;
-        if (!Visit(root, anchor, "", 0)) return new(failure ?? "BindingLimit");
-        if (checks == 0) return new("UnsupportedProperty");
+        if (!Visit(root, anchor, "", 0))
+            return new(failure ?? (validation == null ? "BindingLimit" : "ValidationLimit"));
+        // WPF may publish errors on visuals with no applicable catalog properties.
+        if (checks == 0 && validation == null) return new("UnsupportedProperty");
 
         foreach (var (address, count) in visited)
         {
             token.ThrowIfCancellationRequested();
             if (address.Current() is not { } item ||
-                recursive && VisualTreeHelper.GetChildrenCount(item) != count) return new("StaleElement");
+                recursive && VisualTreeHelper.GetChildrenCount(item) != count ||
+                validation?.Unchanged(item) == false) return new("StaleElement");
         }
         foreach (var (item, id, expression) in expressions)
+        {
+            token.ThrowIfCancellationRequested();
             if (!StoredBinding.TryRead(item, id, out var current) || !ReferenceEquals(expression, current))
                 return new("StaleElement");
-        return new(Scan: new(visited.Count, checks, skipped, unresolved, found, properties.Coverage));
+        }
+        return new(Scan: new(visited.Count, checks, skipped, unresolved, found, properties.Coverage,
+            validation?.Details));
 
         bool Probe(DependencyObject item, VisualAddress address, string location, DependencyProperty id,
             Type? owner, PropertyIndex.Group? group)
@@ -105,14 +116,16 @@ public sealed partial class WindowInspection
             if (!StoredBinding.TryRead(item, id, out var expression)) unresolved++;
             if (expression == null) return true;
 
-            var parts = new List<BindingPart>();
-            if (!Append(expression, parts, null, null, focused, ref remaining)) return false;
             owner ??= group!.DisplayOwner(item);
             var qualified = owner.FullName + "." + id.Name;
             if (address.Name?.Length > 128 || item.GetType().Name.Length > 128 ||
                 owner.FullName == null || qualified.Length > 512) return false;
-            found.Add(new(location, item.GetType().Name, address.Name, owner.Name, id.Name, qualified, parts));
             expressions.Add((item, id, expression));
+            if (validation != null) return validation.Probe(expression, qualified);
+
+            var parts = new List<BindingPart>();
+            if (!Append(expression, parts, null, null, focused, ref remaining)) return false;
+            found.Add(new(location, item.GetType().Name, address.Name, owner.Name, id.Name, qualified, parts));
             return true;
         }
 
@@ -127,6 +140,7 @@ public sealed partial class WindowInspection
             }
             int count = recursive ? VisualTreeHelper.GetChildrenCount(item) : 0;
             visited.Add((address, count));
+            if (validation?.Begin(item, address.Name, location) == false) return false;
             if (properties.Filtered)
             {
                 failure = properties.Resolve(item, out var property);

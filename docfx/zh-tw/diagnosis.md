@@ -74,6 +74,18 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 `PropertyRegistryBusy` 或 `PropertyRegistryChanged` 表示登錄期間無法取得一致的結果，稍後可直接重試。若登錄表超過 16,384 筆，會回覆 `PropertyRegistryLimit`。
 
+## 錯誤已清除，為何表單仍然無法送出？
+
+用 `get_validation_errors(targetId)` 查詢 WPF 視窗內已建立的視覺節點。若只查一個欄位，從 `get_visual_tree` 取得新的 `elementId` 一併傳入。指定代號只查該元素。欄位本身沒有錯誤時，表單上的 BindingGroup 仍可能有錯。三種 WPF 接入方式都能查詢，WinUI 3 回覆 `Unsupported`。
+
+- `errors` 逐筆列出 WPF 已公布在 [Validation.Errors](https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.validation.geterrors?view=windowsdesktop-10.0) 的錯誤。同一規則的多筆錯誤會分開保留。請看相對於查詢根節點的 `location`、規則型別和 `origin`。若能對應當前綁定，會提供 `qualifiedProperty`、依 `get_bindings` 順序由零起算的 `partIndex` 和 `bindingStatus`。群組或歸屬未知時不指定屬性。回覆省略訊息、例外和輸入值。
+- `bindingIssues` 另列路徑與傳值失敗、`AsyncRequestPending` 及 `isDirty=true` 的待寫回狀態。優先綁定要一起看 `activeChild`。未作用的分支失敗時，畫面仍可能正常。換列後，請重新取樹並核對目前綁定，舊位置只能用來協助定位。
+- `pendingValidation="Unobserved"` 表示無法確認應用程式是否仍在驗證。清單為空只代表這次取樣的狀態。查詢不會向資料模型索取錯誤或執行驗證規則。可在應用程式處理通知後重查。
+
+請看 `coverage` 和 `unresolvedExpressions` 判斷綁定歸屬是否有缺漏。PasswordBox 分支會略過並計入 `skippedBranches`。尚未建立的項目和其他視窗不在範圍內。節點、深度、屬性檢查與訊息大小沿用前述上限。驗證查詢最多檢查 16,384 個運算式分支，每項屬性最多 64 個。驗證錯誤和綁定問題各最多 64 筆。遇到 `ValidationLimit` 不會回傳部分清單，請改查單一欄位或等錯誤減少後重試。
+
+相容清單可能沒有適用於該節點的屬性。此時 `checkedProperties=0` 仍會列出 WPF 已公布的錯誤，綁定歸屬無法確認，`bindingIssues` 為空。
+
 ## 卡片已啟用，操作卻沒有反應
 
 呼叫 `get_ui_summary(targetId, kind="commands")`，可找到直接綁定命令的 WPF ButtonBase 控制項，包括沒有名稱的卡片。依控制項型別與視覺樹位置辨識目標。位置只適用於當次摘要，若仍無法分辨就停止。

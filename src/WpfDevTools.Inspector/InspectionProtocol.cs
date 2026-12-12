@@ -11,7 +11,8 @@ namespace WpfDevTools.Inspector;
 
 internal sealed record InspectionRequest(long Id, string Method, Guid TargetId, string? ElementId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TreeQuery? Tree = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyQuery? Property = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyQuery? Property = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HighlightMilliseconds = null);
 
 internal sealed record TargetRuntime(string Framework, string Architecture);
 
@@ -21,12 +22,18 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TargetRuntime? Runtime = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisualTally? Visuals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TreeResult? Tree = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyResult? Property = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyResult? Property = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Highlight = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
 {
-    // The server and the in-process endpoint share the same passive read surface.
+    internal const int MaxHighlightMilliseconds = 30_000;
+
+    // The temporary adorner is an explicit UI action, separate from passive reads.
+    // Attaching to an existing app still does not authorize source getter evaluation.
+    internal static bool SupportsAttach(string method) => IsPassiveRead(method) || method == "highlight";
+
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
             || method == "logical" || IsPropertyRead(method);

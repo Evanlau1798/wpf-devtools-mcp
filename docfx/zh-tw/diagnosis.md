@@ -93,6 +93,14 @@
 
 限 .NET 10 WPF。最多走訪 64 個元素、128 個樣式、128 次字典和 16,384 個項目。超限回 `ResourceLimit` 且不回傳部分結果。無法驗證視窗路徑或儲存方式時可能回 `ResourcesUnavailable`。WinUI 3 回 `Unsupported`。
 
+## 在 WPF 視窗中標示所選元素
+
+確認 `connect` 回覆包含 `highlightElement`。將最新的視覺樹或摘要代號傳給 `highlight_element(targetId, elementId)`，可在目前視窗中加入黑白雙線框。這項操作會暫時改變畫面。線框不接收鍵盤焦點或滑鼠輸入。WinUI 3 目前回覆 `Unsupported`。
+
+- `duration` 使用整數毫秒，預設 2,000，可指定 1 至 30,000。期限到達後由應用的 UI 執行緒移除。若執行緒忙碌，移除可能延後。`Added` 表示已加入裝飾層。遮擋、裁切或太短的時間仍可能讓你看不到標示。
+- 要提前清除，使用相同代號呼叫 `highlight_element(targetId, elementId, duration=0)`。`Cleared` 表示已移除，`Inactive` 表示此代號沒有作用中的標示。這不會移除其他元素的標示。
+- 每個連線一次只標示一個元素。改標其他元素、重新取得視覺樹或摘要、元素隱藏、卸載、資料切換或斷線會移除原有標示。若讀到 `StaleElement`，請重新定位預期的資料列。`HighlightUnavailable` 表示目前無法核實可見性、排版、路徑或裝飾層。
+
 ## 控制項有尺寸，為什麼看不見
 
 從 `get_visual_tree` 選取元素，使用同一組 `targetId` 和 `elementId` 呼叫 `get_layout_info`。先核對 `layoutInfo` 能力。尺寸以 DIP 表示。`desired` 是排版要求，可能包含邊距。`actual` 與 `render` 是框架回報的尺寸。查詢不會強制排版。

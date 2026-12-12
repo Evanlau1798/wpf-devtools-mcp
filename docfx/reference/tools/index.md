@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 26 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 27 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -19,6 +19,7 @@ This development build exposes 26 tools over STDIO. Start with `connect`. If the
 | `get_resource_chain` | `targetId`, `elementId`, `resourceKey`, optional `propertyName` | WPF dictionary order and optional local dynamic reference. The first key match may differ from the current value source. |
 | `get_layout_info` | `targetId`, `elementId` | Read reported actual, desired and render sizes. Check `pathValid` on WPF. WinApp supplies available sizes and origins. |
 | `get_clipping_info` | `targetId`, `elementId` | Approximate intersection of a WPF render box with the client area and visual clips. Occlusion stays unknown. |
+| `highlight_element` | `targetId`, `elementId`, optional `duration` | Temporarily outline the selected WPF element for 2,000 ms by default, up to 30,000 ms. Pass 0 with the same ID to clear it early. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |

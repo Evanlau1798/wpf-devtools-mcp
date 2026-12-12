@@ -72,6 +72,7 @@ public sealed partial class WindowInspection
                 return tree.Next(tree.Entries.Count);
             }
 
+            ClearHighlight();
             ClearLogicalTree();
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node)

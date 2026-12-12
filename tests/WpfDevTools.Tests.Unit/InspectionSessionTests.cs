@@ -30,6 +30,43 @@ public sealed class InspectionSessionTests
     }
 
     [WpfFact]
+    public async Task HighlightRevocationRemovesOnlyTheAttachedSessionOutline()
+    {
+        var text = new TextBlock { Text = "Synthetic" };
+        using var app = new SessionFixture(attach: true, field: text);
+        var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(text);
+        var target = (await app.Request(1, "connect", Guid.Empty)).TargetId;
+        await InspectionProtocol.WriteAsync(app.Client,
+            new InspectionRequest(2, "tree", target, null, new(Filter: "TextBlock")), app.Stop.Token);
+        var page = await InspectionProtocol.ReadAsync<InspectionResponse>(app.Client, app.Stop.Token);
+        var id = Assert.Single(page.Tree!.Page!.Nodes).ElementId;
+        await InspectionProtocol.WriteAsync(app.Client,
+            new InspectionRequest(3, "highlight", target, id, HighlightMilliseconds: 30000), app.Stop.Token);
+        Assert.Equal("Added", (await InspectionProtocol.ReadAsync<InspectionResponse>(app.Client, app.Stop.Token)).Highlight);
+        Assert.Single(layer.GetAdorners(text)!);
+        app.Stop.Cancel();
+        await app.Listener.WaitAsync(TimeSpan.FromSeconds(5));
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Assert.Null(layer.GetAdorners(text));
+    }
+
+    [WpfTheory]
+    [InlineData("highlight", null)]
+    [InlineData("highlight", -1)]
+    [InlineData("highlight", 30001)]
+    [InlineData("inspect", 1000)]
+    public async Task HighlightRejectsInvalidOrMisplacedDuration(string method, int? duration)
+    {
+        using var app = new SessionFixture();
+        var target = (await app.Request(1, "connect", Guid.Empty)).TargetId;
+        await InspectionProtocol.WriteAsync(app.Client, new InspectionRequest(2, method, target,
+            Guid.NewGuid().ToString("N"), HighlightMilliseconds: duration), app.Stop.Token);
+        var rejected = await InspectionProtocol.ReadAsync<InspectionResponse>(app.Client, app.Stop.Token);
+        Assert.Equal("InvalidRequest", rejected.Error);
+        Assert.Null(rejected.Highlight);
+    }
+
+    [WpfFact]
     public async Task DeniedClientGetsNeitherAnIdNorAWindowSummary()
     {
         using var app = new SessionFixture(allow: false);

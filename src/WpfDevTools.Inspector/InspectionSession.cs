@@ -17,11 +17,13 @@ internal static class InspectionSession
         lifetime.CancelAfter(TimeSpan.FromSeconds(5));
         var token = lifetime.Token;
         Task<InspectionRequest?>? pending = null;
+        WindowInspection? scope = null;
         try
         {
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
-            if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null } ||
+            if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null,
+                    HighlightMilliseconds: null } ||
                 hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
@@ -38,7 +40,7 @@ internal static class InspectionSession
             token.ThrowIfCancellationRequested();
             lifetime.CancelAfter(TimeSpan.FromMinutes(30));
             var targetId = Guid.NewGuid();
-            var scope = new WindowInspection(window);
+            scope = new WindowInspection(window);
             pending = ReceiveAsync();
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse)).ConfigureAwait(false);
@@ -54,7 +56,7 @@ internal static class InspectionSession
                 }
 
                 pending = ReceiveAsync();
-                if (attachedReuse.HasValue && !InspectionProtocol.IsPassiveRead(request.Method))
+                if (attachedReuse.HasValue && !InspectionProtocol.SupportsAttach(request.Method))
                 {
                     await ReplyAsync(new(id, targetId, "Unsupported")).ConfigureAwait(false);
                     continue;
@@ -66,6 +68,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "highlight" => new InspectionResponse(id, targetId,
+                            Highlight: scope.Highlight(request.ElementId!, request.HighlightMilliseconds!.Value, action.Token)),
                         "ping" => new InspectionResponse(id, targetId, Runtime: new TargetRuntime(
                             RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture.ToString())),
                         var method when InspectionProtocol.IsPropertyRead(method) => new InspectionResponse(id, targetId,
@@ -105,6 +109,7 @@ internal static class InspectionSession
         finally
         {
             lifetime.Cancel();
+            scope?.EndHighlight();
             if (pending != null) await pending.ConfigureAwait(false);
         }
 
@@ -127,6 +132,10 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "highlight" => request.Tree == null && request.Property == null &&
+            request.HighlightMilliseconds is >= 0 and <= InspectionProtocol.MaxHighlightMilliseconds &&
+            request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
+        _ when request.HighlightMilliseconds != null => false,
         var method when InspectionProtocol.IsPropertyRead(method) =>
             request.Tree == null && request.Property?.Valid(method, request.ElementId) == true,
         _ when request.Property != null => false,

@@ -81,7 +81,7 @@ internal sealed partial class PreviewSession : IDisposable
                 (reply.Mode == "wpf-attach") != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
-                reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null ||
+                reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null || reply.Highlight != null ||
                 !selected.IsCurrent())
             {
                 Reset();
@@ -94,7 +94,8 @@ internal sealed partial class PreviewSession : IDisposable
             address = Guid.NewGuid().ToString("N");
             string[] capabilities = ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
-                "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo"];
+                "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
+                "highlightElement"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -141,7 +142,7 @@ internal sealed partial class PreviewSession : IDisposable
                 return Stale();
             }
 
-            if (selected.SelectedServer.HasValue && !InspectionProtocol.IsPassiveRead(method))
+            if (selected.SelectedServer.HasValue && !InspectionProtocol.SupportsAttach(method))
                 return Failure("Unsupported", "Use the existing target value. Attached sessions cannot run source getters.");
             var reply = await Exchange(method, elementId, token);
             if (reply.Runtime != null) throw new InvalidDataException();
@@ -184,14 +185,15 @@ internal sealed partial class PreviewSession : IDisposable
         }, TimeSpan.FromSeconds(8), cancellationToken);
 
     private async Task<InspectionResponse> Exchange(string method, string? elementId, CancellationToken token,
-        TreeQuery? query = null, PropertyQuery? property = null)
+        TreeQuery? query = null, PropertyQuery? property = null, int? highlightMilliseconds = null)
     {
-        var request = new InspectionRequest(++sequence, method, grant, elementId, query, property);
+        var request = new InspectionRequest(++sequence, method, grant, elementId, query, property, highlightMilliseconds);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe!, token);
         if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
+            (method == "highlight") != (reply.Highlight != null) ||
             reply.ReusedExistingHost != null || reply.Error != null || selected?.IsCurrent() != true)
             throw new InvalidDataException();
         return reply;

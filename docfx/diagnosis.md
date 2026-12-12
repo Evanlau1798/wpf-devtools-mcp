@@ -93,6 +93,14 @@ Call `get_resource_chain(targetId, elementId, resourceKey)` with one exact, case
 
 This query requires .NET 10 WPF. It checks up to 64 elements, 128 styles, 128 dictionary visits and 16,384 entries. A larger path returns `ResourceLimit` without a partial result. An unverifiable window path or unsupported storage can return `ResourcesUnavailable`. WinUI 3 returns `Unsupported`.
 
+## Locate the selected element in a WPF window
+
+Check for `highlightElement` in the connection capabilities. Call `highlight_element(targetId, elementId)` with a current visual tree or summary ID. This temporarily adds a black and white double outline to the window. The outline accepts neither keyboard focus nor pointer input. WinUI 3 currently returns `Unsupported`.
+
+- Set `duration` in whole milliseconds from 1 through 30,000. The default is 2,000. Removal runs on the app's UI thread and can be delayed while it is busy. `Added` confirms installation in the adorner layer. A very short duration, clipping or occlusion can still keep it out of view.
+- To clear early, call `highlight_element(targetId, elementId, duration=0)` with the same ID. `Cleared` confirms removal. `Inactive` leaves any outline on a different element untouched.
+- Each session has one outline. Replacing it, requesting a new visual tree or summary, hiding or unloading the element, changing its data context or disconnecting removes it. On `StaleElement`, locate the intended row again. On `HighlightUnavailable`, check visibility, layout, the visual path and the adorner layer.
+
 ## Why can a control have a size and still be missing?
 
 Select a node in `get_visual_tree` and call `get_layout_info` with the same `targetId` and `elementId`. Check the `layoutInfo` capability first. Sizes use device-independent pixels (DIPs). The requested `desired` size can include margins. The framework reports `actual` and `render` sizes. The query never forces a layout pass.

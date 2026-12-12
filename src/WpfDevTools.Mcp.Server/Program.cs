@@ -56,6 +56,9 @@ var options = new McpServerOptions
         Tool("get_template_tree", "Inspect the realized WPF ControlTemplate for the selected control. Check state, " +
             "namesVerified and skippedBranches. Includes only parts belonging to this owner. Never applies a template.",
             session.TemplateTree, true),
+        Tool("highlight_element", "Temporarily outline a selected WPF element. Duration is in milliseconds " +
+            "(default 2000, maximum 30000). Use duration 0 with the same ID to clear it. Added confirms the " +
+            "adorner was installed. Occlusion can still hide it.", session.Highlight, false),
         Tool("get_layout_info", "Read the selected visual's reported DIP sizes and coordinates without forcing layout. " +
             "Check WPF validity before using window bounds. WinApp reports origins only. Neither proves visibility.",
             session.LayoutInfo, true),

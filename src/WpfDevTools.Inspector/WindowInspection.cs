@@ -27,6 +27,7 @@ public sealed partial class WindowInspection(Window window)
     internal ButtonSummary Summarize(SummaryKind kind, CancellationToken cancellation = default)
     {
         window.VerifyAccess();
+        ClearHighlight();
         selections.Clear();
         tree.Clear();
         ClearLogicalTree();

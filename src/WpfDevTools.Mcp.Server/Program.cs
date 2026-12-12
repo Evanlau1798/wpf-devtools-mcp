@@ -25,6 +25,10 @@ var options = new McpServerOptions
         Tool("connect", "Connect to a debug window. Specify framework wpf (default) or winui. When a window or PID is specified, " +
             "pass windowHandle or processId. These only narrow enabled targets. Reuse the framework with choiceId. Never guess.",
             session.Connect, false),
+        Tool("get_processes", "List enabled debug windows for wpf (default) or winui. Optional processId and windowHandle narrow " +
+            "the list. Does not select or enable a target. A listing does not establish responsiveness.", session.Processes, true),
+        Tool("ping", "Check the selected WPF Dispatcher or WinUI DevTools surface. Elapsed time includes transport " +
+            "and, on WinUI, CLI startup. Surface availability does not prove UI responsiveness.", session.Ping, true),
         Tool("get_ui_summary", "List named buttons (default), boundText for named bound TextBlocks, " +
             "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),

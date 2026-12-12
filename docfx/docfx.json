@@ -1,6 +1,7 @@
 {
   "build": {
-    "content": [{ "files": ["*.md", "toc.yml", "zh-tw/*.md", "zh-tw/toc.yml"] }],
+    "content": [{ "files": ["*.md", "toc.yml", "zh-tw/*.md", "zh-tw/toc.yml",
+      "reference/tools/index.md", "zh-tw/reference/tools/index.md"] }],
     "resource": [{ "files": ["CNAME"] }],
     "dest": "_site",
     "template": ["default"],

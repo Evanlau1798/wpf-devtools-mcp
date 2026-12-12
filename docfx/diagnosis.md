@@ -16,6 +16,10 @@ MCP approval settings belong to the host. DevTools does not show a second prompt
 
 When the task specifies a process or window, pass the known `processId`, `windowHandle` or both to `connect`. This also works with `framework="winui"`. These constraints only narrow the enabled candidates. If you get `TargetNotEnabled`, keep the original app running and stop. Do not drop the constraints or start another app. A successful WPF connection reports `wpf-sdk` for an explicit host or `wpf-launch` for the debug launcher. Rebuild the server and inspector together.
 
+To list candidates without connecting, call `get_processes()` for WPF or `get_processes(framework="winui")`. Each row contains a process ID, window handle and executable file name. Full paths and window titles are omitted. The list only covers advertised endpoints and does not guarantee access. Use the same optional `processId` and `windowHandle` filters as on `connect`. Check `truncated` before concluding that a window is missing.
+
+If the session appears stalled, call `ping(targetId)`. A WPF reply (`wpf-dispatcher`) confirms a round trip to the selected window's Dispatcher and includes the target runtime and architecture. The WPF exchange times out after three seconds. A WinUI reply (`winui-surface`) confirms that the same visible DevTools surface and root are available. It cannot establish UI thread responsiveness. `elapsedMs` includes transport overhead and any WinApp CLI startup. Successful probes preserve element IDs. After a timeout, reconnect to the original window and obtain new IDs.
+
 Match each argument name in `tools/list` exactly, including case. Legacy arguments such as `windowFilter` and `selectionStrategy` return `UnknownArgument`. Identify the intended window before retrying with supported identifiers.
 
 1. Call `connect()` for automatic discovery. A single window returns a `targetId`. If you receive `AmbiguousTarget`, match the known process ID and window handle and call `connect(choiceId)` within 60 seconds. If unsure, stop. No titles or executable paths are included.

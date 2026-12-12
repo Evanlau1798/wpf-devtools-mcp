@@ -80,7 +80,8 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 (reply.Mode == "wpf-attach") != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
-                reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null || !selected.IsCurrent())
+                reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
+                reply.Runtime != null || !selected.IsCurrent())
             {
                 Reset();
                 return reply.Error == "Denied"
@@ -139,11 +140,8 @@ internal sealed partial class PreviewSession : IDisposable
 
             if (selected.SelectedServer.HasValue && !InspectionProtocol.IsPassiveRead(method))
                 return Failure("Unsupported", "Use the existing target value. Attached sessions cannot run source getters.");
-            var request = new InspectionRequest(++sequence, method, grant, elementId);
-            await InspectionProtocol.WriteAsync(pipe, request, token);
-            var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
-            if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null || reply.Error != null || !selected.IsCurrent())
-                throw new InvalidDataException();
+            var reply = await Exchange(method, elementId, token);
+            if (reply.Runtime != null) throw new InvalidDataException();
 
             if (method == "number" && reply is { Number: { } read, Binding: null, Observation: null, Summary: null })
             {
@@ -181,6 +179,17 @@ internal sealed partial class PreviewSession : IDisposable
             }
             throw new InvalidDataException();
         }, TimeSpan.FromSeconds(8), cancellationToken);
+
+    private async Task<InspectionResponse> Exchange(string method, string? elementId, CancellationToken token)
+    {
+        var request = new InspectionRequest(++sequence, method, grant, elementId);
+        await InspectionProtocol.WriteAsync(pipe!, request, token);
+        var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe!, token);
+        if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
+            reply.ReusedExistingHost != null || reply.Error != null || selected?.IsCurrent() != true)
+            throw new InvalidDataException();
+        return reply;
+    }
 
     private async Task<CallToolResult> ExecuteAsync(Func<CancellationToken, Task<CallToolResult>> operation,
         TimeSpan timeout, CancellationToken cancellationToken)

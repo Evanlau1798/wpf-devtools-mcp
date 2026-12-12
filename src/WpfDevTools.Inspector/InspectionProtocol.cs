@@ -11,16 +11,19 @@ namespace WpfDevTools.Inspector;
 
 internal sealed record InspectionRequest(long Id, string Method, Guid TargetId, string? ElementId);
 
+internal sealed record TargetRuntime(string Framework, string Architecture);
+
 internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error = null,
     ButtonSummary? Summary = null, EnabledObservation? Observation = null, BindingObservation? Binding = null,
-    NumberRead? Number = null, string? Mode = null, bool? ReusedExistingHost = null);
+    NumberRead? Number = null, string? Mode = null, bool? ReusedExistingHost = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TargetRuntime? Runtime = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
 {
     // The server and the in-process endpoint share the same passive read surface.
     internal static bool IsPassiveRead(string method) =>
-        method is "summary" or "inspect" or "fields" or "commands" or "binding";
+        method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping";
 
     private const int MaxBytes = 128 * 1024;
     private static readonly JsonSerializerOptions Options = new()

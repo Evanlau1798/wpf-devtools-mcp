@@ -56,6 +56,12 @@ internal sealed class WinAppClient : IWinUiProbe, IDisposable
         lease.Check(leaseFile, app);
     }
 
+    internal async Task<(int ProcessId, long Window)> ProbeSurface(CancellationToken token)
+    {
+        if (await Surface(token) != root) throw new WinUiFault("WinUiWindowChanged");
+        return (lease.Id, lease.Window);
+    }
+
     private async Task<string> Surface(CancellationToken token)
     {
         using var doc = await Call("Surface.list", [], token);

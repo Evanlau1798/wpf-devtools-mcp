@@ -22,8 +22,8 @@ public sealed partial class McpProcessTests
         await using var client = new Client();
         await client.Initialize();
         var listing = await client.Invoke("tools/list", new { });
-        Assert.Equal(new[] { "connect", "disconnect", "get_binding", "get_interaction_readiness", "get_ui_summary",
-                "read_binding_number", "read_winui_field", "select_winui_field" },
+        Assert.Equal(new[] { "connect", "disconnect", "get_binding", "get_interaction_readiness", "get_processes",
+                "get_ui_summary", "ping", "read_binding_number", "read_winui_field", "select_winui_field" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
         var missing = await client.Tool("connect", new { }, success: false);
@@ -92,6 +92,8 @@ public sealed partial class McpProcessTests
             long handle = new System.Windows.Interop.WindowInteropHelper(windows[1]).Handle.ToInt64();
             var choice = Assert.Single(choices, row => row.GetProperty("windowHandle").GetInt64() == handle);
             var choiceId = choice.GetProperty("choiceId").GetString();
+            var scoped = await client.Tool("get_processes", new { windowHandle = handle });
+            Assert.Single(scoped.GetProperty("windows").EnumerateArray());
             var miss = await client.Tool("connect", new { choiceId = "not-a-choice" }, success: false);
             Assert.Equal("StaleChoice", miss.GetProperty("code").GetString());
             var connection = await client.Tool("connect", new { choiceId });

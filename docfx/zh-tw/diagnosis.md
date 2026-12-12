@@ -16,6 +16,10 @@
 
 任務已指定程序或視窗時，請在 `connect` 帶入已知的 `processId`、`windowHandle` 或兩者，也可搭配 `framework="winui"`。這些條件只會縮小已啟用的候選範圍。收到 `TargetNotEnabled` 時，保留原程序並停止，不要省略條件重試或自行另開程式。WPF 直接整合 SDK 會回報 `wpf-sdk`，透過偵錯啟動則為 `wpf-launch`。請一併重建 Server 與 Inspector。
 
+如果想先列出候選視窗，WPF 可呼叫 `get_processes()`，WinUI 3 則用 `get_processes(framework="winui")`。清單只列已提供診斷端點的視窗，每筆包含程序代號、視窗控制代碼及執行檔名稱，省略完整路徑與視窗標題。清單本身無法保證可連線。可沿用 `connect` 的 `processId` 與 `windowHandle` 縮小範圍。判定視窗不存在前須先確認 `truncated`。
+
+懷疑連線卡住時，可呼叫 `ping(targetId)`。WPF 的 `wpf-dispatcher` 表示所選視窗的 Dispatcher 已回應，附上實際執行階段和架構。WPF 往返時限為三秒。WinUI 的 `winui-surface` 表示同一個可見的 DevTools Surface 及根節點仍在，無法據此判斷 UI 執行緒是否正常。`elapsedMs` 包含傳輸時間，WinUI 也包含啟動 CLI 的時間。成功時原元素代號仍有效。逾時後請重新連線到原視窗，並重新取得代號。
+
 所有工具的參數名稱須與 `tools/list` 的大小寫相符。舊版 `windowFilter`、`selectionStrategy` 等參數會得到 `UnknownArgument`。請先核對原本要查的視窗，再用新版識別方式連線。
 
 1. 自動探索時呼叫 `connect()`。一個視窗直接取得 `targetId`。收到 `AmbiguousTarget` 時，依已知的程序 ID 和視窗控制代碼比對，60 秒內用 `connect(choiceId)` 指定。無法分辨就停止。候選不包含視窗標題或程式路徑。

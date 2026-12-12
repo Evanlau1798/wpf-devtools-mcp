@@ -2,5 +2,7 @@
   href: index.md
 - name: Checking a diagnosis
   href: diagnosis.md
+- name: MCP tools
+  href: reference/tools/index.md
 - name: 繁體中文
   href: zh-tw/index.md

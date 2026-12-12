@@ -2,5 +2,7 @@
   href: index.md
 - name: 如何驗證診斷結果
   href: diagnosis.md
+- name: MCP 工具
+  href: reference/tools/index.md
 - name: English
   href: ../index.md

@@ -66,6 +66,10 @@ try {
     $null = Invoke-SampleTool 'connect' @{
         framework = 'winui'; processId = $app.Id; windowHandle = $lease.Window + 1
     } 'TargetNotEnabled'
+    $listing = Invoke-SampleTool 'get_processes' @{ framework = 'winui'; processId = $app.Id }
+    if ($listing.truncated -or $listing.windows.Count -ne 1 -or
+        $listing.windows[0].processId -ne $app.Id -or $listing.windows[0].windowHandle -ne $lease.Window -or
+        $listing.windows[0].executableName -cne 'winui-unpackaged-app.exe') { throw 'Unexpected WinUI inventory.' }
     $connection = Invoke-SampleTool 'connect' @{
         framework = 'winui'; processId = $app.Id; windowHandle = $lease.Window
     }
@@ -74,6 +78,10 @@ try {
     if (!$target) { throw 'Missing target ID.' }
     $select = @{ targetId = $target; name = 'CounterText'; automationId = 'CounterDisplay' }
     $element = (Invoke-SampleTool 'select_winui_field' $select).elementId
+    $probe = Invoke-SampleTool 'ping' @{ targetId = $target }
+    if ($probe.probe -cne 'winui-surface' -or $probe.targetId -cne $target -or
+        $probe.windowHandle -ne $lease.Window -or $probe.processId -ne $app.Id -or
+        $null -eq $probe.elapsedMs -or $probe.elapsedMs -le 0) { throw 'Unexpected WinUI surface probe.' }
     $request = @{ targetId = $target; elementId = $element; field = 'text' }
     foreach ($field in 'regionVisibility', 'parentVisibility', 'visibility', 'text',
         'regionVisibilitySource', 'parentVisibilitySource', 'visibilitySource') {

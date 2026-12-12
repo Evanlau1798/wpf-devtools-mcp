@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
@@ -64,6 +65,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "ping" => new InspectionResponse(id, targetId, Runtime: new TargetRuntime(
+                            RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture.ToString())),
                         "summary" => new InspectionResponse(id, targetId, Summary: scope.Summarize(action.Token)),
                         "fields" => new InspectionResponse(id, targetId,
                             Summary: scope.Summarize(SummaryKind.BoundText, action.Token)),
@@ -115,7 +118,7 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
-        "summary" or "fields" or "commands" => request.ElementId == null,
+        "summary" or "fields" or "commands" or "ping" => request.ElementId == null,
         "inspect" or "binding" or "number" => request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
         _ => false
     };

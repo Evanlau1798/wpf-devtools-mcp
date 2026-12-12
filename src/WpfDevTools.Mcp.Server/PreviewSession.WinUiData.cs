@@ -17,7 +17,9 @@ internal sealed partial class PreviewSession
             return WinUiError("StaleElement");
 
         var result = await winSdk!.InspectData(method == "bindings" ? "binding" : method, selected.Generation,
-            query.PropertyName, token);
+            query.PropertyName, token, query.Cursor);
+        if (result.Error == "StaleCursor")
+            return Failure(result.Error, "The context changed. Request the first page.");
         if (result.Error == "StaleElement")
         {
             sdkElement = null;
@@ -35,10 +37,13 @@ internal sealed partial class PreviewSession
                 b.RelativeSource, coverage = "bindingExpression", transfer = "Unknown"
             });
         var m = result.Model!;
+        if (m.NextCursor != null) modelPage = (elementId, query.PropertyName, m.NextCursor);
+        if (m.Offer != null) modelRead = (elementId, query.PropertyName!, m.Offer);
         return Result(new
         {
             success = true, targetId, elementId, framework = "winui", source = "sdk", sourceEvaluated = false,
-            m.Chain, m.Properties, m.PropertiesTruncated, coverage = "visualContext", inheritance = "Unknown"
+            m.Chain, m.Properties, m.PropertiesTruncated, m.NextCursor, readId = m.Offer?.ReadId,
+            coverage = "visualContext", inheritance = "Unknown"
         });
     }
 }

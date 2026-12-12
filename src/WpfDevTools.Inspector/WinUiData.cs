@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace WpfDevTools.Inspector;
 
 internal sealed record PublishedBinding(long Generation, string PropertyName, string Kind,
@@ -33,7 +35,9 @@ internal sealed record PublishedBinding(long Generation, string PropertyName, st
 internal sealed record PublishedContext(string Type, string Name, string Local, string? DataType, int? ContextIndex);
 
 internal sealed record PublishedModel(long Generation, PublishedContext[] Chain, ModelProperty[] Properties,
-    bool PropertiesTruncated)
+    bool PropertiesTruncated,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReadOffer? Offer = null)
 {
     internal const int MaxDepth = 64;
 
@@ -47,8 +51,10 @@ internal sealed record PublishedModel(long Generation, PublishedContext[] Chain,
 
     internal bool Valid(WinUiMessage request)
     {
+        if (Offer != null && (request.ModelCursor != null ||
+            !Offer.Matches(request.PropertyName, Properties, PropertiesTruncated))) return false;
         if (Generation != request.Generation || Chain.Length is 0 or > MaxDepth ||
-            Properties.Length > ModelProperty.Limit || PropertiesTruncated && Properties.Length != ModelProperty.Limit)
+            !ModelPages.Valid(request.ModelCursor, Properties.Length, PropertiesTruncated, NextCursor))
             return false;
         for (int i = 0; i < Chain.Length; i++)
         {

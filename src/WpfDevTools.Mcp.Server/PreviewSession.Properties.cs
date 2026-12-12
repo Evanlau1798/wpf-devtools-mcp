@@ -31,9 +31,11 @@ internal sealed partial class PreviewSession
         string? elementId = null, string? name = null) =>
         Property(targetId, "scope", elementId, new(name), cancellationToken);
 
+    private (string? Element, string? Filter, string Cursor)? modelPage;
+
     public Task<CallToolResult> ViewModel(string targetId, string elementId, CancellationToken cancellationToken,
-        string? propertyName = null) =>
-        Property(targetId, "viewModel", elementId, new(propertyName), cancellationToken);
+        string? propertyName = null, string? cursor = null) =>
+        Property(targetId, "viewModel", elementId, new(propertyName, Cursor: cursor), cancellationToken);
 
     public Task<CallToolResult> ValueSource(string targetId, string elementId, string propertyName,
         CancellationToken cancellationToken) =>
@@ -47,6 +49,13 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method == "viewModel")
+        {
+            if (query.Cursor != null && modelPage != (elementId, query.PropertyName, query.Cursor))
+                return Failure("StaleCursor", "Use the latest cursor on the same selection and filter.");
+            modelPage = null;
+            modelRead = null;
+        }
         if (method is "bindings" or "viewModel" && winSdk?.DataInspection == true)
             return await WithWinUiErrors(limit => SdkData(targetId, elementId, method, query, limit), token, fromSdk: true);
         if (method is "layout" or "clipping" && winSdk != null &&
@@ -193,12 +202,21 @@ internal sealed partial class PreviewSession
         {
             if (method != "viewModel" || result is not { Error: null, Scan: null, Source: null, Metadata: null } ||
                 model.Chain.Count is < 1 or > 64 || model.Chain.Any(step => step == null) ||
-                model.Chain[^1].ParentKind != "Window" || model.Properties.Count > 64 ||
+                model.Chain[^1].ParentKind != "Window" ||
+                !ModelPages.Valid(query.Cursor, model.Properties.Count, model.PropertiesTruncated, model.NextCursor) ||
                 model.Properties.Any(p => p == null || query.PropertyName != null && p.Name != query.PropertyName))
                 throw new InvalidDataException();
+            if (model.NextCursor != null) modelPage = (elementId, query.PropertyName, model.NextCursor);
+            if (model.Offer is { } offer)
+            {
+                if (query.Cursor != null || !offer.Matches(query.PropertyName, model.Properties, model.PropertiesTruncated))
+                    throw new InvalidDataException();
+                modelRead = (elementId!, query.PropertyName!, offer);
+            }
             return Result(new
             {
                 success = true, targetId, elementId, model.Chain, model.Properties, model.PropertiesTruncated,
+                model.NextCursor, readId = model.Offer?.ReadId,
                 sourceEvaluated = false
             });
         }
@@ -237,6 +255,7 @@ internal sealed partial class PreviewSession
                 "XamlUnavailable" => Failure(error, "Select a supported WPF content root with a verifiable visual path."),
                 "XamlLimit" => Failure(error, "Choose a smaller element. No partial XAML was returned."),
                 "ContextUnavailable" => Failure(error, "Choose a WPF framework element with a parent path to this window."),
+                "StaleCursor" when query.Cursor != null => Failure(error, "The context changed. Request the first page."),
                 "ViewModelLimit" => Failure(error, "Filter the declaration by name or select a shallower element."),
                 "PropertyUnavailable" => Failure(error, "The property could not be inspected in this state."),
                 _ => throw new InvalidDataException()

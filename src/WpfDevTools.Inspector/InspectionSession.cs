@@ -23,7 +23,7 @@ internal static class InspectionSession
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
             if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null,
-                    HighlightMilliseconds: null, Command: null } ||
+                    HighlightMilliseconds: null, Command: null, ModelRead: null } ||
                 hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
@@ -70,6 +70,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "readModelProperty" => new InspectionResponse(id, targetId,
+                            Reading: scope.ReadModelProperty(request.ElementId!, request.ModelRead!, isCurrentPeer, action.Token)),
                         "listCommands" or "evaluateCommands" or "executeCommand" => new InspectionResponse(id, targetId,
                             Command: scope.InspectCommands(request.ElementId!, request.Command!, isCurrentPeer, action.Token)),
                         "screenshot" => new InspectionResponse(id, targetId,
@@ -139,6 +141,9 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "readModelProperty" => request.Tree == null && request.Property == null && request.Command == null &&
+            request.HighlightMilliseconds == null && ModelPages.Key(request.ElementId) && request.ModelRead?.Valid() == true,
+        _ when request.ModelRead != null => false,
         "listCommands" or "evaluateCommands" or "executeCommand" => request.Tree == null && request.Property == null &&
             request.HighlightMilliseconds == null && CommandQuery.Id(request.ElementId) &&
             request.Command?.Valid(request.Method) == true,

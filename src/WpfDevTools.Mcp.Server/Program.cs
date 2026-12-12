@@ -100,8 +100,13 @@ var options = new McpServerOptions
         Tool("get_viewmodel", "Follow the WPF DataContext chain from a selected element to the window. " +
             "WinUI sdkName shows context identity and local settings along the visual path, not proof of inheritance. " +
             "Read public CLR property declarations on its current context. Optional propertyName is an exact filter. " +
+            "Use nextCursor once as cursor with the same selection and filter to continue. " +
             "No values, getters or command evaluation. Check get_bindings for a binding's actual source kind.",
             session.ViewModel, true),
+        Tool("read_viewmodel_property", "Run one explicitly requested public Int32 or Boolean getter using readId " +
+            "from get_viewmodel with an exact propertyName. Only use known non-sensitive development fields. " +
+            "The application getter can have external effects. Never auto-retry.", session.ReadModelProperty,
+            false, appCode: true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
             "WinUI supports Width and Visibility. WinUI Button adds local Height and animated Width. " +
             "Style and Template on a WinUI Button return only the DP source. " +

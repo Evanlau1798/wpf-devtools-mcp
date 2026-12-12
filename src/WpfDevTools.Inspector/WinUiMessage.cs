@@ -21,12 +21,15 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedGeometry? Geometry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DataInspection = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PropertyName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelCursor = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedBinding? Binding = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedModel? Model = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelCommands = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CommandExecution = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandQuery? Command = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? CommandResult = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? CommandResult = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReadRequest? ModelRead = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReading? Reading = null)
 {
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
@@ -49,7 +52,14 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             StateGroups != null || NamedElements != null || Status != null) return false;
         if (LayoutGeometry != null || Geometry != null || DataInspection != null || Binding != null || Model != null)
             return false;
+        if (ModelCursor != null && (Method != "viewModel" || !ModelPages.Key(ModelCursor))) return false;
         if (ModelCommands != null || CommandExecution != null || CommandResult != null) return false;
+        if (Reading != null) return false;
+        if (Method == "readModelProperty")
+            return elementsAvailable && dataAvailable && Generation > 0 && Duration == null && Command == null &&
+                RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
+                ModelRead?.Valid() == true && PublishedModel.Filter(ModelRead.PropertyName);
+        if (ModelRead != null) return false;
         if (Method == "executeCommand" && !executionAvailable) return false;
         if (CommandQuery.Method(Method))
             return elementsAvailable && commandsAvailable && Generation > 0 && Duration == null &&
@@ -101,8 +111,14 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (DataInspection != null && (Method != "connect" || DataInspection != true || NamedElements != true)) return false;
         if (CommandExecution != null && (Method != "connect" || CommandExecution != true || ModelCommands != true))
             return false;
-        if (PropertyName != null || Command != null ||
+        if (ModelCursor != null || PropertyName != null || Command != null ||
             ModelCommands != null && (Method != "connect" || ModelCommands != true || NamedElements != true)) return false;
+        if (ModelRead != null) return false;
+        if (Method == "readModelProperty")
+            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
+                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
+                CommandResult == null && request.ModelRead != null && Reading?.Valid(request.ModelRead) == true;
+        if (Reading != null) return false;
         if (CommandQuery.Method(Method))
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
@@ -114,7 +130,8 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
                 return false;
             if (Error != null)
                 return Binding == null && Model == null && Generation == request.Generation &&
-                    Error is "StaleElement" or "Unsupported" or "DataUnavailable";
+                    (Error is "StaleElement" or "Unsupported" or "DataUnavailable" ||
+                        Error == "StaleCursor" && request.ModelCursor != null);
             return Generation == null && (Method == "binding"
                 ? Model == null && Binding?.Valid(request) == true
                 : Binding == null && Model?.Valid(request) == true);

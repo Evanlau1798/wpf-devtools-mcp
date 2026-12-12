@@ -50,6 +50,12 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         Call("evaluate_commands", new { targetId, elementId, evaluationId,
             commandNames = new[] { "Save" }, parameter = "go" }, code);
 
+    internal Task<JsonElement> Declarations(string elementId, string? cursor, string? code = null) =>
+        Call("get_viewmodel", new { targetId, elementId, cursor }, code);
+
+    internal Task<JsonElement> Observe(string elementId, string propertyName, string readId, string? code = null) =>
+        Call("read_viewmodel_property", new { targetId, elementId, propertyName, readId }, code);
+
     internal Task<JsonElement> SavePage(string elementId) =>
         Call("get_commands", new { targetId, elementId, commandName = "Save" });
 

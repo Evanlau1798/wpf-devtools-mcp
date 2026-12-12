@@ -6,7 +6,8 @@ using System.Windows.Controls.Primitives;
 
 namespace WpfDevTools.Inspector;
 
-internal sealed record PropertyQuery(string? PropertyName, bool Recursive = false, string? ResourceKey = null)
+internal sealed record PropertyQuery(string? PropertyName, bool Recursive = false, string? ResourceKey = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cursor = null)
 {
     internal bool ValidResourceKey => ResourceKey is { Length: <= 256 };
 
@@ -16,6 +17,7 @@ internal sealed record PropertyQuery(string? PropertyName, bool Recursive = fals
             return false;
         if (PropertyName != null && (PropertyName.Length is 0 or > 512 || string.IsNullOrWhiteSpace(PropertyName)))
             return false;
+        if (Cursor != null && (method != "viewModel" || !ModelPages.Key(Cursor))) return false;
         if (method == "resources") return elementId != null && !Recursive && ValidResourceKey;
         if (ResourceKey != null) return false;
         if (method == "validation") return PropertyName == null && Recursive == (elementId == null);

@@ -27,6 +27,25 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         active.Dispose();
     }
 
+    internal WinUiMessage ReadValue(WinUiMessage request, Func<bool> connected)
+    {
+        var reply = request with { ModelRead = null };
+        if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
+            !active.Current()) return reply with { Reading = new("StaleElement") };
+        try
+        {
+            return reply with { Reading = active.ReadValue(request.ModelRead!, connected) };
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
+        {
+            return reply with { Reading = new("ReadInterrupted") };
+        }
+        finally
+        {
+            if (ReferenceEquals(selected, active) && !active.Current()) Release();
+        }
+    }
+
     internal WinUiMessage Commands(WinUiMessage request, Func<bool> connected)
     {
         var response = request with { Command = null };
@@ -70,7 +89,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         }
 
         var active = selected;
-        var response = request with { PropertyName = null };
+        var response = request with { PropertyName = null, ModelCursor = null };
         if (active == null || active.Session != request.Session || active.Generation != request.Generation)
             return response with { Error = "StaleElement" };
         if (!active.Current())
@@ -212,8 +231,14 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
                 static (command, argument) => command.CanExecute(argument),
                 static (command, argument) => command.Execute(argument));
 
+        private readonly ModelPages pages = new();
+        private readonly ModelValueReader reader = new();
+
+        internal ModelReading ReadValue(ModelReadRequest request, Func<bool> connected) =>
+            reader.Read(element.DataContext, request, () => connected() && Current());
+
         internal WinUiMessage Data(FrameworkElement root, WinUiMessage request) =>
-            WinUiSources.Read(element, root, request);
+            WinUiSources.Read(element, root, request, pages, reader);
 
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 

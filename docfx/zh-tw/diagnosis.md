@@ -181,13 +181,21 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 ## WPF 欄位的 DataContext 從哪裡來？
 
-用 `get_visual_tree` 選取欄位，再呼叫 `get_viewmodel(targetId, elementId)`。三種 WPF 接入方式都能查詢。從 `chain` 第一筆選定元素往上讀到視窗，`parentKind` 表示這一筆如何連到下一層。工具優先沿邏輯父層查找。模板產生的子項若沒有邏輯父層，則沿視覺樹尋找最近的 FrameworkElement，常見的是 ContentPresenter。WinUI 3 回覆 `Unsupported`。
+用 `get_visual_tree` 選取欄位，再呼叫 `get_viewmodel(targetId, elementId)`。三種 WPF 接入方式都能查詢。從 `chain` 第一筆選定元素往上讀到視窗，`parentKind` 表示這一筆如何連到下一層。工具優先沿邏輯父層查找。模板產生的子項若沒有邏輯父層，則沿視覺樹尋找最近的 FrameworkElement，常見的是 ContentPresenter。WinUI 3 開發 SDK 可用 `sdkName` 選取，回傳視覺路徑上的參考與本機設定，繼承關係未知。
 
 1. 找出 `baseSource` 從 `Inherited` 變成 `Local` 的位置。本機設定可能仍指向同一物件，也可能明確設為 null 而中斷繼承。一起核對 `dataState`、`isExpression`、`isCurrent` 與 `isCoerced`。
 2. 在同一次回覆內比較 `contextIndex`。索引從零開始，指向同一物件首次出現的位置。兩筆資料的 `dataType` 可能相同，索引卻不同。null 沒有索引。資料列回收或收到 `StaleElement` 時，請重新選取元素。
 3. 若 DataContext 本身有綁定，可查看 `sourceKind` 與簡單路徑 `path`，索引鍵會省略。若要確認欄位的 **Text** 綁定是否另有來源，請對同一元素用 `get_bindings` 查 Text。
 
-`properties` 列出所選元素當下 DataContext 的公開 CLR 執行個體屬性，排除索引子。可指定完整且區分大小寫的 `propertyName`，例如 `Submit`，長度 1 至 512 個字元且不得全為空白。工具先篩選再取前 64 筆。用 `propertiesTruncated` 確認是否還有其他宣告。泛型顯示定義名稱，省略型別引數。`publicGetter`、`publicSetter` 與 `commandType` 只描述型別宣告。工具不讀取屬性值、不呼叫 getter、不檢查命令能否執行，也不執行命令。
+`properties` 列出所選元素當下 DataContext 的公開 CLR 執行個體屬性，排除索引子。可指定完整且區分大小寫的 `propertyName`，例如 `Submit`，長度 1 至 512 個字元且不得全為空白。工具先篩選再分頁，每頁最多 64 筆。用 `propertiesTruncated` 確認是否還有其他宣告。泛型顯示定義名稱，省略型別引數。`publicGetter`、`publicSetter` 與 `commandType` 只描述型別宣告。工具不讀取屬性值、不呼叫 getter、不檢查命令能否執行，也不執行命令。
+
+若有 `nextCursor`，沿用相同目標、元素和篩選條件，將它傳入下一次的 `cursor`。每頁的代號僅可續查一次。換列或重查第一頁後，請從頭取得新清單。舊版若顯示截斷但沒有代號，只能以精確名稱查詢。不同頁面不得合併推論物件身分。
+
+### 明確讀取一個模型值
+
+只用於已確認不含敏感資料的開發欄位。WPF 三種接入先選取可見的元素，WinUI 3 開發 SDK 則使用 `sdkName`。呼叫 `get_viewmodel(targetId, elementId, propertyName="Quantity")`。唯一符合且可公開讀取的 Int32、Boolean 屬性可能提供 `readId`。省略欄名不會產生讀值代號。
+
+若確實要執行應用程式碼，使用 `read_viewmodel_property(targetId, elementId, propertyName="Quantity", readId=...)`。代號最多有效 60 秒，限最新查詢使用一次。工具只呼叫該欄 getter，`value` 是它當下回傳的數字或布林值，無法證明實際儲存內容或業務版本。執行可能改變資料或聯絡外部服務。`StaleRead` 表示代號不適用，`GetterFailed` 表示 getter 失敗。遇到 `ReadInterrupted`、逾時或失聯，應用程式碼可能已執行，請勿自動重送。
 
 `ContextUnavailable` 表示無法確認一路到所選視窗的關係。收到 `ViewModelLimit` 時可指定屬性名稱或改查較上層的元素。超過 64 層或回覆過大時，不會回傳殘缺的鏈。
 
@@ -314,7 +322,7 @@ SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位�
 若視窗啟用開發 SDK，可在 `providers` 的 `sdk` 項目查找 `bindings` 與 `viewModel`，再以 `select_winui_field(targetId, sdkName="AmountLabel")` 選取唯一且已載入的 TextBlock。只使用這次取得的代號。
 
 1. 呼叫 `get_bindings(targetId, elementId, propertyName="Text")`。若 `kind` 是 `Binding`，先看模式、簡單路徑、轉換器是否存在及來源種類。`item=SameAsContext` 只代表目前 DataItem 和所選元素的 DataContext 參考相同。錯誤路徑也可能有 DataItem。`transfer` 一律是 `Unknown`。沒有一般運算式時，`kind=Unknown` 也可能是固定文字或編譯式綁定。
-2. 若來源是 DataContext 且路徑為 `Amount`，呼叫 `get_viewmodel(targetId, elementId, propertyName="Amount")`。省略欄位會列出最多 64 個公開實例屬性宣告，不含索引子。只檢查所選元素目前的模型，不執行 getter、轉換器或命令，不回傳值。
+2. 若來源是 DataContext 且路徑為 `Amount`，呼叫 `get_viewmodel(targetId, elementId, propertyName="Amount")`。省略欄位會分頁列出每頁最多 64 個公開實例屬性宣告，不含索引子。只檢查所選元素目前的模型，不執行 getter、轉換器或命令，不回傳值。
 3. `chain` 由所選元素沿視覺樹列到 SDK 根元素。比對同次回覆中的 `contextIndex` 與 `local`。`Unset` 代表該層沒有本機值，`Null` 代表本機空值。即使兩層指向同一物件，下層仍可能指定了 `Value`。這些觀察無法證實邏輯繼承、資料傳遞成功或編譯式綁定的根。變更資料或重新掛載後請重新選取。
 
 若想知道哪一層設定決定了 Visibility，請依序選用欄位的 `visibilitySource`、直接父層的 `parentVisibilitySource` 或上兩層的 `regionVisibilitySource`。每次只回傳該元素當下生效的來源，支援 `Default`、`Style`、`Local`。例如本機設為 Visible 時，即使樣式原本設為 Collapsed，仍只會回報 `Local`，無法據此判斷該樣式是否存在。來源缺失或無法辨識時回報 `SourceUnavailable`，可繼續使用同一欄位代號查詢值。

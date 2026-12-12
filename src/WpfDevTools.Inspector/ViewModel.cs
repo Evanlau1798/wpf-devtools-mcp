@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -6,7 +7,9 @@ using System.Windows.Media;
 namespace WpfDevTools.Inspector;
 
 internal sealed record ViewModelInfo(IReadOnlyList<ContextEntry> Chain,
-    IReadOnlyList<ModelProperty> Properties, bool PropertiesTruncated);
+    IReadOnlyList<ModelProperty> Properties, bool PropertiesTruncated,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextCursor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelReadOffer? Offer = null);
 
 internal sealed record ContextEntry(string Type, string Name, string ParentKind, string BaseSource,
     bool IsExpression, bool IsCurrent, bool IsCoerced, string DataState, string? DataType, int? ContextIndex,
@@ -46,9 +49,12 @@ public sealed partial class WindowInspection
         return new(node, parent, data, source, binding);
     }
 
-    private ViewModelInfo? ReadViewModel(DependencyObject element, string? propertyName, CancellationToken token,
-        out string? error)
+    private readonly ModelPages modelPages = new();
+
+    private ViewModelInfo? ReadViewModel(DependencyObject element, string? id, PropertyQuery query,
+        CancellationToken token, out string? error)
     {
+        ClearModelRead();
         error = "ContextUnavailable";
         var contexts = new List<ContextEntry>();
         var steps = new List<ContextStep>();
@@ -102,10 +108,11 @@ public sealed partial class WindowInspection
             node = parent;
         }
 
-        var properties = ModelProperty.Describe(steps[0].Data, propertyName, token, out bool truncated);
+        var properties = modelPages.Read(element, steps[0].Data, query.PropertyName, query.Cursor, token,
+            out var next, out bool stale);
         if (properties == null)
         {
-            error = "ViewModelLimit";
+            error = stale ? "StaleCursor" : "ViewModelLimit";
             return null;
         }
 
@@ -122,6 +129,46 @@ public sealed partial class WindowInspection
             }
         }
         error = null;
-        return new(contexts, properties, truncated);
+        ModelReadOffer? offer = null;
+        if (id != null && query.PropertyName != null && query.Cursor == null &&
+            element is FrameworkElement field && steps[0].Data is not PasswordBox &&
+            properties.Length == 1 && next == null && !RequiresCustomChildren(id) &&
+            TreeRoot(id) is { } address && ReferenceEquals(ResolveVisual(address, visible: true), field))
+        {
+            offer = valueReader.Prepare(steps[0].Data, query.PropertyName);
+            if (offer != null) readSelection = (id, new DataContextWatch(field));
+        }
+        return new(contexts, properties, next != null, next, offer);
+    }
+
+    private readonly ModelValueReader valueReader = new();
+    private (string Id, DataContextWatch Watch)? readSelection;
+
+    private void ClearModelRead()
+    {
+        readSelection?.Watch.Dispose();
+        readSelection = null;
+    }
+
+    internal ModelReading ReadModelProperty(string id, ModelReadRequest request, Func<bool> peer, CancellationToken token)
+    {
+        window.VerifyAccess();
+        try
+        {
+            if (readSelection is not { } selection || id != selection.Id || RequiresCustomChildren(id) ||
+                TreeRoot(id) is not { } address ||
+                ResolveVisual(address, visible: true) is not FrameworkElement field)
+                return new("StaleRead");
+            var model = field.DataContext;
+            return valueReader.Read(model, request, () =>
+                !token.IsCancellationRequested && peer() && selection.Watch.Matches(field) &&
+                TreeRoot(id) is { } current && ReferenceEquals(ResolveVisual(current, visible: true), field) &&
+                ReferenceEquals(model, field.DataContext) && selection.Watch.Matches(field));
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
+        {
+            return new("ReadInterrupted");
+        }
+        finally { ClearModelRead(); }
     }
 }

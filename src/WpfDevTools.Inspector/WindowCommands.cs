@@ -7,7 +7,7 @@ namespace WpfDevTools.Inspector;
 public sealed partial class WindowInspection
 {
     private readonly ModelCommands modelCommands = new();
-    private CommandWatch? commandWatch;
+    private DataContextWatch? commandWatch;
 
     internal CommandReport InspectCommands(string id, CommandQuery request, Func<bool> peer, CancellationToken token)
     {
@@ -57,9 +57,14 @@ public sealed partial class WindowInspection
 
     internal void EndCommands()
     {
-        if (window.Dispatcher.CheckAccess()) ClearCommandWatch();
+        void Clear()
+        {
+            ClearCommandWatch();
+            ClearModelRead();
+        }
+        if (window.Dispatcher.CheckAccess()) Clear();
         else if (!window.Dispatcher.HasShutdownStarted)
-            _ = window.Dispatcher.InvokeAsync(ClearCommandWatch, DispatcherPriority.Send);
+            _ = window.Dispatcher.InvokeAsync(Clear, DispatcherPriority.Send);
     }
 
     private void ClearCommandWatch()
@@ -69,12 +74,12 @@ public sealed partial class WindowInspection
     }
 
     // A final reference comparison alone would miss a row that changed and came back.
-    private sealed class CommandWatch : IDisposable
+    private sealed class DataContextWatch : IDisposable
     {
         private readonly WeakReference<FrameworkElement> field;
         private bool invalid;
 
-        internal CommandWatch(FrameworkElement source)
+        internal DataContextWatch(FrameworkElement source)
         {
             field = new(source);
             source.DataContextChanged += Changed;

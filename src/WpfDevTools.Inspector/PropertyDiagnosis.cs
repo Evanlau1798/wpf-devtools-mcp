@@ -59,7 +59,7 @@ public sealed partial class WindowInspection
                 result = ReadScope(node, query.PropertyName, token);
             else if (method == "viewModel")
             {
-                var model = ReadViewModel(node, query.PropertyName, token, out var error);
+                var model = ReadViewModel(node, elementId, query, token, out var error);
                 result = new(Error: error, ViewModel: model);
             }
             else

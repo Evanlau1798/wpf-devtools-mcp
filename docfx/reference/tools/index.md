@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 31 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 32 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -25,7 +25,8 @@ This development build exposes 31 tools over STDIO. Start with `connect`. If the
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
 | `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. Specify one element and property without recursion for member path evidence and fallback status. WinUI SDK requires an `sdkName` ID and one property. Use `Text` on TextBlock, `Command` or `CommandParameter` on Button, or `DataContext`. No recursion. `Unknown` can include `x:Bind`. |
-| `get_viewmodel` | `targetId`, `elementId`, optional `propertyName` | WPF DataContext chain and public CLR property declarations. Compare `contextIndex` only within this reply. Use an exact name to filter before the 64-property limit. No property values or command evaluation. WinUI SDK requires an `sdkName` ID. Compare local entries and object identity on the visual path. Inheritance stays unknown. |
+| `get_viewmodel` | `targetId`, `elementId`, optional `propertyName`, `cursor` | WPF DataContext chain and public CLR property declarations. Compare `contextIndex` only within this reply. Use an exact name to filter before paging. Pass `nextCursor` for the next 64 entries. No property values or command evaluation. WinUI SDK requires an `sdkName` ID. Compare local entries and object identity on the visual path. Inheritance stays unknown. |
+| `read_viewmodel_property` | `targetId`, `elementId`, `propertyName`, `readId` | Run one public Int32 or Boolean getter on known non-sensitive development data. Use the one-time offer from an exact query. Can have side effects. Do not retry after disconnection. |
 | `get_commands` | `targetId`, `elementId`, optional `commandName`, `offset`, `pageSize` | Public readable ICommand properties on the selected DataContext without running getters. Up to 16 per page. WPF or WinUI SDK `sdkName`. |
 | `evaluate_commands` | `targetId`, `elementId`, `evaluationId`, `commandNames`, optional `parameter` | Use the latest page once. Runs named getters and CanExecute with possible external effects. Accepts null, Boolean, Int32 or a short string. Never calls Execute. Do not retry on disconnection. |
 | `execute_command` | `targetId`, `elementId`, `executionId`, `commandName`, optional `parameter` | Get the latest single-use ID with an exact unique name in `get_commands`. Checks and executes one command. Can cause irreversible external changes. Verify the outcome independently. Never auto-retry. |

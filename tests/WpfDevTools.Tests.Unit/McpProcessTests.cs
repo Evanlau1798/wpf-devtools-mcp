@@ -30,7 +30,7 @@ public sealed partial class McpProcessTests
                 "get_resource_chain", "get_template_tree", "get_triggers", "get_ui_summary", "get_validation_errors", "get_viewmodel",
                 "get_visual_count",
                 "get_visual_tree", "highlight_element", "ping", "read_binding_number",
-                "read_winui_field", "select_winui_field", "serialize_to_xaml" },
+                "read_viewmodel_property", "read_winui_field", "select_winui_field", "serialize_to_xaml" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
         var missing = await client.Tool("connect", new { }, success: false);

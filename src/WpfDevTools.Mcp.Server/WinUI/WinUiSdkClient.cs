@@ -72,8 +72,13 @@ internal sealed class WinUiSdkClient : IDisposable
     internal Task<WinUiMessage> Geometry(long generation, CancellationToken token) =>
         Exchange("geometry", token, generation: generation);
 
-    internal Task<WinUiMessage> InspectData(string method, long generation, string? property, CancellationToken token) =>
-        Exchange(method, token, generation: generation, property: property);
+    internal Task<WinUiMessage> InspectData(string method, long generation, string? property, CancellationToken token,
+        string? cursor) =>
+        Exchange(method, token, generation: generation, property: property, cursor: cursor);
+
+    internal async Task<ModelReading> ReadModelProperty(long generation, ModelReadRequest request,
+        CancellationToken token) =>
+        (await Exchange("readModelProperty", token, generation: generation, read: request)).Reading!;
 
     internal async Task<CommandReport> Commands(string method, long generation, CommandQuery query,
         CancellationToken token) =>
@@ -81,12 +86,13 @@ internal sealed class WinUiSdkClient : IDisposable
 
     private async Task<WinUiMessage> Exchange(string method, CancellationToken token,
         string? key = null, long? generation = null, string? rootKey = null, string? sdkName = null,
-        int? duration = null, string? property = null, CommandQuery? command = null)
+        int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
+        ModelReadRequest? read = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
-            PropertyName: property, Command: command);
+            PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
             ModelCommands, CommandExecution))
             throw new InvalidDataException();

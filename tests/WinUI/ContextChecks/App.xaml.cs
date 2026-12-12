@@ -59,6 +59,62 @@ internal sealed class Scenario
         window.AppWindow.Show(false);
     }
 
+    private async Task CheckModelValue(Client client)
+    {
+        var row = new ScalarProbe();
+        var label = new TextBlock { Name = "Observation", Text = "Value", DataContext = row };
+        parent.Children.Add(label);
+        try
+        {
+            await Task.Delay(100);
+            var id = await client.Select("sdkName", "Observation");
+            var metadata = await client.Inspect("get_viewmodel", id, "Total");
+            Require(row.Reads == 0 && row.Adjacent == 0, "Unexpected app code in metadata.");
+            var readId = metadata.GetProperty("readId").GetString()!;
+            var observation = await client.Observe(id, "Total", readId);
+            Require(observation.GetProperty("value").GetInt32() == 125, "Incorrect scalar value.");
+            await client.Observe(id, "Total", readId, "StaleRead");
+            Require(row.Reads == 1 && row.Adjacent == 0, "Getter was repeated.");
+            metadata = await client.Inspect("get_viewmodel", id, "Total");
+            row.Change = () => { label.DataContext = new ScalarProbe(); label.DataContext = row; };
+            await client.Observe(id, "Total", metadata.GetProperty("readId").GetString()!, "ReadInterrupted");
+            Require(row.Reads == 2 && row.Adjacent == 0, "Getter read outside the selection.");
+        }
+        finally { parent.Children.Remove(label); }
+    }
+
+    private async Task CheckModelPages(Client client)
+    {
+        var data = new Button();
+        var label = new TextBlock { Name = "WideModel", Text = "Properties", DataContext = data };
+        parent.Children.Add(label);
+        try
+        {
+            await Task.Delay(100);
+            var id = await client.Select("sdkName", "WideModel");
+            var expected = data.GetType().GetProperties(System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public).Where(p => p.GetIndexParameters().Length == 0)
+                .Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            var names = new List<string?>();
+            string? cursor = null;
+            do
+            {
+                var result = await client.Declarations(id, cursor);
+                names.AddRange(result.GetProperty("properties").EnumerateArray().Select(p => p.GetProperty("name").GetString()));
+                Require(names.Count <= expected.Length, "Repeated declarations.");
+                if (!result.GetProperty("propertiesTruncated").GetBoolean()) break;
+                cursor = result.GetProperty("nextCursor").GetString();
+                Require(!string.IsNullOrEmpty(cursor), "Missing continuation.");
+            } while (true);
+            Require(cursor != null && names.SequenceEqual(expected), "Incomplete declarations.");
+            await client.Declarations(id, cursor, "StaleCursor");
+            var first = await client.Declarations(id, null);
+            label.DataContext = new Button();
+            await client.Declarations(id, first.GetProperty("nextCursor").GetString(), "StaleElement");
+        }
+        finally { parent.Children.Remove(label); }
+    }
+
     private async Task CheckLostRequester(Client client)
     {
         var command = new CommandProbe { DuringCheck = client.EndDuringCheck };
@@ -192,6 +248,8 @@ internal sealed class Scenario
                 await CheckOutline(client);
                 await CheckGeometry(client);
                 await CheckSources(client);
+                await CheckModelPages(client);
+                await CheckModelValue(client);
                 await CheckCommands(client);
                 restoreInsideHandler = false;
                 box.DataContext = record;

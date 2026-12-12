@@ -10,9 +10,10 @@ namespace WpfDevTools.WinUI;
 
 internal static class WinUiSources
 {
-    internal static WinUiMessage Read(FrameworkElement element, FrameworkElement root, WinUiMessage request)
+    internal static WinUiMessage Read(FrameworkElement element, FrameworkElement root, WinUiMessage request,
+        ModelPages pages, ModelValueReader reader)
     {
-        var reply = request with { PropertyName = null };
+        var reply = request with { PropertyName = null, ModelCursor = null };
         try
         {
             if (request.Method == "binding")
@@ -29,8 +30,11 @@ internal static class WinUiSources
                 var fact = BindingFact(element, property, request);
                 if (fact.Valid(request)) return reply with { Generation = null, Binding = fact };
             }
-            else if (Snapshot(element, root, request) is { } snapshot && snapshot.Valid(request))
+            else
             {
+                var snapshot = Snapshot(element, root, request, pages, reader, out bool stale);
+                if (stale) return reply with { Error = "StaleCursor" };
+                if (snapshot == null || !snapshot.Valid(request)) return reply with { Error = "DataUnavailable" };
                 var result = reply with { Generation = null, Model = snapshot };
                 if (JsonSerializer.SerializeToUtf8Bytes(result, PipeFrame.Options).Length <= PipeFrame.MaxBytes)
                     return result;
@@ -67,8 +71,10 @@ internal static class WinUiSources
             binding.Mode.ToString(), item, binding.Converter != null, source == "ElementName" ? peer : null, relative);
     }
 
-    private static PublishedModel? Snapshot(FrameworkElement element, FrameworkElement root, WinUiMessage request)
+    private static PublishedModel? Snapshot(FrameworkElement element, FrameworkElement root, WinUiMessage request,
+        ModelPages pages, ModelValueReader reader, out bool stale)
     {
+        stale = false;
         var chain = new List<PublishedContext>();
         var indices = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
         var model = element.DataContext;
@@ -84,8 +90,12 @@ internal static class WinUiSources
             chain.Add(new(row.GetType().Name, row.Name, state,
                 data == null ? null : ModelProperty.ModelType(data.GetType()), data == null ? null : indices[data]));
             if (!ReferenceEquals(node, root)) continue;
-            var properties = ModelProperty.Describe(model, request.PropertyName, CancellationToken.None, out bool truncated);
-            return properties == null ? null : new(request.Generation!.Value, chain.ToArray(), properties, truncated);
+            var properties = pages.Read(element, model, request.PropertyName, request.ModelCursor, CancellationToken.None,
+                out var next, out stale);
+            if (properties == null) return null;
+            var offer = reader.Prepare(model, request.ModelCursor == null && model is not PasswordBox
+                ? request.PropertyName : null);
+            return new(request.Generation!.Value, chain.ToArray(), properties, next != null, next, offer);
         }
         return null;
     }

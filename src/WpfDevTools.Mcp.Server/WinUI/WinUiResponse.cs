@@ -20,22 +20,36 @@ internal static class WinUiResponse
         return text;
     }
 
-    internal static FieldPath Locate(JsonElement tree, string root, string name, string automationId)
+    internal static FieldPath Locate(JsonElement tree, string root, string name, string automationId) =>
+        Scan(tree, root, name, automationId).Match ?? throw new WinUiFault("FieldNotFound");
+
+    internal static int Count(JsonElement tree, string root, FieldPath? selected)
+    {
+        var scan = Scan(tree, root, selected?.Field.Name, selected?.AutomationId);
+        if (scan.Match != selected) throw new WinUiFault("StaleElement");
+        return selected == null ? scan.Total : scan.Branch;
+    }
+
+    private static (FieldPath? Match, int Total, int Branch) Scan(JsonElement tree, string root,
+        string? name, string? automationId)
     {
         if (tree.GetArrayLength() != 1 || Handle(tree[0]) != root)
             throw new WinUiFault("WinUiWindowChanged");
 
         HashSet<string> seen = new(StringComparer.Ordinal);
         FieldPath? match = null;
+        int branch = 0;
         Visit(tree[0], null, null, false);
-        return match ?? throw new WinUiFault("FieldNotFound");
+        return (match, seen.Count, branch);
 
         void Visit(JsonElement item, VisualNode? parent, VisualNode? region, bool recycled)
         {
             var node = new VisualNode(Handle(item), item.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
                 item.GetProperty("type").GetString() ?? "");
             var children = item.GetProperty("children");
-            if (!seen.Add(node.Handle) || seen.Count > 12000 || node.Type.Length == 0 ||
+            int prior = seen.Count;
+            if (prior >= Inspector.VisualTally.Limit) throw new WinUiFault("TreeLimit");
+            if (!seen.Add(node.Handle) || node.Type.Length == 0 ||
                 item.GetProperty("childCount").GetInt32() != children.GetArrayLength())
                 throw new WinUiFault();
 
@@ -50,9 +64,10 @@ internal static class WinUiResponse
                     node.Type != "Microsoft.UI.Xaml.Controls.TextBlock" ||
                     !SupportedContainer(parent.Type) || !SupportedContainer(region.Type))
                     throw new WinUiFault("UnsupportedField");
-                match = new(region, parent, node, automationId);
+                match = new(region, parent, node, automationId!);
             }
             foreach (var child in children.EnumerateArray()) Visit(child, node, parent, recycled);
+            if (node.Name == name) branch = seen.Count - prior;
         }
     }
 

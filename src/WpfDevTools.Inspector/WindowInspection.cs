@@ -14,7 +14,7 @@ public sealed record ButtonSummary(IReadOnlyList<ButtonReference> Elements, bool
 
 /// <summary>One already authorized window on its owning dispatcher. IDs only identify
 /// entries in the most recent summary. Authorization belongs to the caller.</summary>
-public sealed class WindowInspection(Window window)
+public sealed partial class WindowInspection(Window window)
 {
     private const int MaxNodes = 2048;
     private const int MaxDepth = 64;

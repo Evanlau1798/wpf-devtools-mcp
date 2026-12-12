@@ -29,12 +29,14 @@ public sealed partial class McpProcessTests
             var connected = await client.Tool("connect", scope);
             Assert.Equal("wpf-attach", connected.GetProperty("mode").GetString());
             Assert.False(connected.GetProperty("reusedExistingHost").GetBoolean());
-            Assert.Equal(new[] { "namedButtons", "isEnabled", "boundText", "commands" },
+            Assert.Equal(new[] { "namedButtons", "isEnabled", "boundText", "commands", "visualCount" },
                 connected.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()));
             string targetId = connected.GetProperty("targetId").GetString()!;
             var scene = await client.Tool("get_ui_summary", new { targetId });
             var button = Assert.Single(scene.GetProperty("elements").EnumerateArray());
             string elementId = button.GetProperty("elementId").GetString()!;
+            var counts = await client.Tool("get_visual_count", new { targetId, elementId });
+            Assert.True(counts.GetProperty("total").GetInt32() > 1);
             var observed = await client.Tool("get_interaction_readiness", new { targetId, elementId });
             Assert.Equal("Editor", observed.GetProperty("path")[1].GetProperty("name").GetString());
             Assert.False(observed.GetProperty("path")[1].GetProperty("localValue").GetBoolean());

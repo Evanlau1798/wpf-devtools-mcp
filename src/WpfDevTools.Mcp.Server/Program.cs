@@ -29,6 +29,10 @@ var options = new McpServerOptions
             "the list. Does not select or enable a target. A listing does not establish responsiveness.", session.Processes, true),
         Tool("ping", "Check the selected WPF Dispatcher or WinUI DevTools surface. Elapsed time includes transport " +
             "and, on WinUI, CLI startup. Surface availability does not prove UI responsiveness.", session.Ping, true),
+        Tool("get_visual_count", "Count realized visual nodes including the root and template parts. " +
+            "By default rootKind is wpf-window or winui-surface. WinUI excludes ancestors above the DevTools surface. " +
+            "Supply a current elementId to count a subtree. Unrealized data items do not contribute.",
+            session.VisualCount, true),
         Tool("get_ui_summary", "List named buttons (default), boundText for named bound TextBlocks, " +
             "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),

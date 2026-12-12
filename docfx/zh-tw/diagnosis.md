@@ -27,6 +27,14 @@
 3. 呼叫 `get_interaction_readiness(targetId, elementId)`，查看按鈕和祖先的有效值與屬性來源。只有子項被強制轉值的資訊，無法確定原因。命令仍未求值。
 4. 呼叫 `disconnect(targetId)` 結束連線。每條連線最多 30 分鐘。要停止接受新連線，請關閉視窗。整合 SDK 的程式也能由開發者取消監聽。
 
+## 在兩個框架計算已建立的視覺節點
+
+呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新 WPF 摘要或 WinUI 欄位選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
+
+計數包含根節點、模板產生的子項，以及收合後仍留在樹中的節點。虛擬化清單尚未建立視覺節點的資料列不計入。每次查詢都重新計數，回覆不含標籤、資料值或個別節點。
+
+WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevTools Surface，指定欄位時也一樣。走訪上限為 12,000 個節點。遇到 `TreeLimit`、樹不完整或 WinApp 輸出超限，總數仍未知。成功時 `rootIncluded` 為真，`truncated` 為假。
+
 ## 卡片已啟用，操作卻沒有反應
 
 呼叫 `get_ui_summary(targetId, kind="commands")`，可找到直接綁定命令的 WPF ButtonBase 控制項，包括沒有名稱的卡片。依控制項型別與視覺樹位置辨識目標。位置只適用於當次摘要，若仍無法分辨就停止。

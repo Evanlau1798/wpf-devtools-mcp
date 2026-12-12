@@ -76,6 +76,22 @@ internal sealed class WinAppClient : IWinUiProbe, IDisposable
         return WinUiResponse.Locate(doc.RootElement.GetProperty("result"), root, name, automationId);
     }
 
+    internal async Task<int> CountVisuals(FieldPath? path, CancellationToken token)
+    {
+        await ProbeSurface(token);
+        using var doc = await Call("VisualTree.enumerate", ["root=" + root], token);
+        int count = WinUiResponse.Count(doc.RootElement.GetProperty("result"), root, path);
+        if (path != null)
+        {
+            await VerifyKey(path, token);
+            if (await Locate(path.Field.Name, path.AutomationId, token) != path)
+                throw new WinUiFault("StaleElement");
+            await VerifyKey(path, token);
+        }
+        await ProbeSurface(token);
+        return count;
+    }
+
     public async Task VerifyKey(FieldPath path, CancellationToken token)
     {
         using var doc = await Project(path.Field, path.Parent.Handle,

@@ -67,6 +67,8 @@ internal static class InspectionSession
                     {
                         "ping" => new InspectionResponse(id, targetId, Runtime: new TargetRuntime(
                             RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture.ToString())),
+                        "count" => new InspectionResponse(id, targetId,
+                            Visuals: scope.CountVisuals(request.ElementId, action.Token)),
                         "summary" => new InspectionResponse(id, targetId, Summary: scope.Summarize(action.Token)),
                         "fields" => new InspectionResponse(id, targetId,
                             Summary: scope.Summarize(SummaryKind.BoundText, action.Token)),
@@ -119,7 +121,9 @@ internal static class InspectionSession
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
         "summary" or "fields" or "commands" or "ping" => request.ElementId == null,
-        "inspect" or "binding" or "number" => request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
+        "count" when request.ElementId == null => true,
+        "inspect" or "binding" or "number" or "count" =>
+            request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
         _ => false
     };
 }

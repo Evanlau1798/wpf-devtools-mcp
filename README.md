@@ -9,6 +9,8 @@ This repository is a fresh implementation. There is no installable release here 
 
 Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文文件](https://wpf-mcptools.evanlau1798.com/zh-tw/).
 
+Use `get_visual_count(targetId)` for a WPF window or a WinUI DevTools surface. Supply a current `elementId` to measure a subtree. The count includes the root and realized template parts. Virtualized items without a visual do not contribute.
+
 ## Try the WPF source build
 
 Use Windows x64 and .NET 10. Run `dotnet restore --locked-mode` and `dotnet build --no-restore`. Register the absolute path of `src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe` with your MCP host over STDIO.

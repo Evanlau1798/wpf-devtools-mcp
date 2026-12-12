@@ -27,6 +27,14 @@ Match each argument name in `tools/list` exactly, including case. Legacy argumen
 3. Call `get_interaction_readiness(targetId, elementId)`. Inspect the effective state and the property source of each reported ancestor. A coerced child value alone cannot identify the cause. The command remains unevaluated.
 4. Call `disconnect(targetId)` to end the connection. The SDK can still accept a new connection until the window closes or, with SDK integration, the developer cancels the listener. Connections expire after 30 minutes.
 
+## Count realized visuals in either framework
+
+Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest WPF summary or WinUI field selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
+
+The count includes the root, generated template parts and any collapsed descendants still present in the visual tree. Virtualized rows that have no visual contribute nothing. Each call samples the current tree. No labels, data values or individual nodes are returned.
+
+WPF walks the selected tree on the Dispatcher. WinUI validates the whole DevTools surface before returning a count, including for a single field. The limit is 12,000 nodes in the traversed tree. `TreeLimit`, an incomplete tree or a WinApp output limit leaves the total unknown. On success, `rootIncluded` is true and `truncated` is false.
+
 ## An enabled card does nothing
 
 Use `get_ui_summary(targetId, kind="commands")` to find WPF ButtonBase controls with a direct command binding, including unnamed cards. Identify the intended control by its type and visual location. Locations are local to this summary. If several controls match and you cannot distinguish them, stop.

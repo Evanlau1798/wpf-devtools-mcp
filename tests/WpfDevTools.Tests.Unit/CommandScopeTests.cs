@@ -14,7 +14,20 @@ public sealed partial class McpProcessTests
     [InlineData("revoked-in-query")]
     [InlineData("close")]
     [InlineData("cancel")]
-    public async Task ModelCommandsRecheckLiveScopeBetweenApplicationCalls(string scenario)
+    public Task ModelCommandsRecheckLiveScopeBetweenApplicationCalls(string scenario) =>
+        CheckRevocation(scenario, false);
+
+    [WpfTheory]
+    [InlineData("switch-back")]
+    [InlineData("revoked-before")]
+    [InlineData("revoked-in-getter")]
+    [InlineData("revoked-in-query")]
+    [InlineData("close")]
+    [InlineData("cancel")]
+    public Task CommandInvocationRechecksLiveScopeBetweenApplicationCalls(string scenario) =>
+        CheckRevocation(scenario, true);
+
+    private static async Task CheckRevocation(string scenario, bool execute)
     {
         var window = CreateWindow();
         var row = new CommandRow();
@@ -29,7 +42,7 @@ public sealed partial class McpProcessTests
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Assert.True(field.IsLoaded);
             var id = Assert.Single(scope.VisualTree(null, new(Filter: "TextBlock"), default).Page!.Nodes).ElementId!;
-            var listing = scope.InspectCommands(id, new(), () => live, source.Token);
+            var listing = scope.InspectCommands(id, new(execute ? "Save" : null), () => live, source.Token);
             Assert.Null(listing.Error);
             Assert.NotNull(listing.EvaluationId);
             switch (scenario)
@@ -41,9 +54,10 @@ public sealed partial class McpProcessTests
                 case "close": row.OnRead = window.Close; break;
                 case "cancel": row.OnRead = source.Cancel; break;
             }
-            var query = new CommandQuery(EvaluationId: listing.EvaluationId, CommandNames: ["Save", "Submit"]);
+            var query = execute ? new CommandQuery("Save", ExecutionId: listing.ExecutionId)
+                : new CommandQuery(EvaluationId: listing.EvaluationId, CommandNames: ["Save", "Submit"]);
             var reply = scope.InspectCommands(id, query, () => live, source.Token);
-            Assert.Null(reply.Commands);
+            if (!execute) Assert.Null(reply.Commands);
             if (scenario is "switch-back" or "revoked-before")
             {
                 Assert.Equal("StaleElement", reply.Error);
@@ -51,7 +65,8 @@ public sealed partial class McpProcessTests
             }
             else
             {
-                Assert.Equal("EvaluationInterrupted", reply.Error);
+                if (execute) Assert.Equal("CheckInterrupted", Assert.Single(reply.Commands!).State);
+                else Assert.Equal("EvaluationInterrupted", reply.Error);
                 Assert.Equal((1, scenario == "revoked-in-query" ? 1 : 0, 0, 0), row.Counts);
             }
             var before = row.Counts;

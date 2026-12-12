@@ -50,6 +50,12 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         Call("evaluate_commands", new { targetId, elementId, evaluationId,
             commandNames = new[] { "Save" }, parameter = "go" }, code);
 
+    internal Task<JsonElement> SavePage(string elementId) =>
+        Call("get_commands", new { targetId, elementId, commandName = "Save" });
+
+    internal Task<JsonElement> Execute(string elementId, string executionId, string? code = null) =>
+        Call("execute_command", new { targetId, elementId, executionId, commandName = "Save", parameter = "go" }, code);
+
     internal async Task RequireSkipped(string sdkName) =>
         await Call("select_winui_field", new { targetId, sdkName }, "FieldNotFound");
 
@@ -81,10 +87,20 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         throw new EndOfStreamException();
     }
 
+    private bool deliberatelyExited;
+
+    internal void EndDuringCheck()
+    {
+        child.Kill();
+        if (!child.WaitForExit(2000)) throw new TimeoutException("Test server did not exit.");
+        deliberatelyExited = true;
+    }
+
     public async ValueTask DisposeAsync()
     {
         using (child)
         {
+            if (deliberatelyExited) return;
             child.StandardInput.Close();
             try { await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
             catch (TimeoutException)

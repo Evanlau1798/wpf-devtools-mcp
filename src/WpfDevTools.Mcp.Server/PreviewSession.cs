@@ -83,6 +83,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
                 reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null || reply.Highlight != null ||
                 reply.Image != null || reply.Command != null || reply.ModelCommands == false ||
+                reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
             {
                 Reset();
@@ -99,6 +100,8 @@ internal sealed partial class PreviewSession : IDisposable
                 "highlightElement", "elementScreenshot"];
             wpfModelCommands = reply.ModelCommands == true;
             if (wpfModelCommands) capabilities = [.. capabilities, "modelCommands", "evaluateCommands"];
+            wpfExecution = reply.CommandExecution == true;
+            if (wpfExecution) capabilities = [.. capabilities, "executeCommand"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -199,7 +202,8 @@ internal sealed partial class PreviewSession : IDisposable
         if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
-            reply.ModelCommands != null || CommandQuery.Method(method) != (reply.Command != null) ||
+            reply.ModelCommands != null || reply.CommandExecution != null ||
+            CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "screenshot") != (reply.Image != null) ||
             (method == "highlight") != (reply.Highlight != null) ||
             reply.ReusedExistingHost != null || reply.Error != null || selected?.IsCurrent() != true)
@@ -254,6 +258,7 @@ internal sealed partial class PreviewSession : IDisposable
         address = null;
         grant = default;
         wpfModelCommands = false;
+        wpfExecution = false;
         commandPage = null;
     }
 

@@ -27,6 +27,7 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Highlight = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ElementImage? Image = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelCommands = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CommandExecution = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? Command = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
@@ -34,9 +35,9 @@ internal static class InspectionProtocol
 {
     internal const int MaxHighlightMilliseconds = 30_000;
 
-    // A command evaluation is a separate, one-shot operation. It never enables a binding getter read.
+    // Explicit command operations never authorize a binding getter read.
     internal static bool SupportsAttach(string method) =>
-        IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands";
+        IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands" or "executeCommand";
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"

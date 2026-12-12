@@ -216,6 +216,16 @@ For these element IDs, `get_interaction_readiness` also reports the command bind
 3. When you intend to check readiness, call `evaluate_commands(targetId, elementId, evaluationId, commandNames=["Save"])`. Use the latest page's single-use ID before requesting another page. Choose unique names from that page. The optional shared `parameter` defaults to null. It accepts a Boolean, a signed 32-bit integer or a string up to 256 UTF-16 units. Keep sensitive data out of parameters.
 4. **This runs application code on the UI thread and can change data or contact external services.** For each name in order it calls the getter once, then [CanExecute](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.icommand.canexecute?view=net-10.0) once if a command exists. It never calls Execute. `Allowed` and `Denied` apply to that argument at that moment. `Null`, `GetterFailed` and `CanExecuteFailed` distinguish a missing command from failures in either step. Raw exceptions are omitted. After `EvaluationInterrupted`, timeout or disconnection, some code may have run. Inspect the target and never retry automatically. WPF [RoutedCommand](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.routedcommand.canexecute?view=windowsdesktop-10.0) starts routing at the selected element, independent of keyboard focus. A button with an explicit CommandTarget may use a different route.
 
+### Run one confirmed command
+
+Use this only for an intended business action. Check for `executeCommand` in `connect`. On the selection above, call `get_commands(targetId, elementId, commandName="Save")`. Only an exact, unique declaration offers an `executionId`. Use either ID on the page once. A new query replaces the page. No earlier readiness check is required.
+
+Call `execute_command(targetId, elementId, executionId, commandName="Save", parameter=12)`. The same parameter limits apply. The tool reads the getter once, checks the current instance and argument and calls [Execute](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.icommand.execute?view=net-10.0) once if allowed. WPF routing starts at the selected element. A [CommandBinding](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/Input/Command/CommandBinding.cs) may recheck CanExecute while handling the event. This action does not simulate a button click.
+
+- `effect=NotStarted` means the tool did not call Execute. The command may be null, denied or fail a check. A selection change during the check can yield `CheckInterrupted`. The getter and checks may still change data.
+- `Returned` means the method returned. Verify actual navigation, data or notifications separately. Even a synchronous exception (`ExecuteThrew`) can follow a partial change.
+- For `effect=Unknown`, `ExecutionInterrupted`, a timeout or a lost connection, inspect the app directly. Started code may keep running. Never retry automatically.
+
 ## Check the same field after a source change
 
 For WPF, call `get_ui_summary(targetId, kind="boundText")`, then `get_binding(targetId, elementId)` on a named bound TextBlock. This replaces earlier button IDs. Reacquire IDs after a change of row. All three modes can return up to 256 characters of the current target text. Use a trusted development app with appropriate data.

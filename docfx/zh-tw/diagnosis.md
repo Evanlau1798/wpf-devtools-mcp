@@ -216,6 +216,16 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 3. 只有明確需要判斷可執行性時，才呼叫 `evaluate_commands(targetId, elementId, evaluationId, commandNames=["Save"])`。使用最後一頁的單次代號，讀下一頁會使舊代號失效。指定清單內的唯一名稱。共用的 `parameter` 預設為 null，支援布林值、32 位元有號整數、最長 256 個 UTF-16 單位的字串。請勿傳入敏感資料。
 4. **這會在 UI 執行緒執行應用程式碼，可能改變資料或呼叫外部服務。** 每個名稱依序呼叫一次 getter，取得命令才呼叫一次 [CanExecute](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.icommand.canexecute?view=net-10.0)。不呼叫 Execute。`Allowed` 與 `Denied` 只代表當次參數下的結果。`Null`、`GetterFailed`、`CanExecuteFailed` 分別表示命令為空、getter 失敗或求值失敗。失敗不會回傳原始例外。遇到 `EvaluationInterrupted`、逾時或失聯，部分程式碼可能已執行。先檢查目標，不要自動重送。 WPF [RoutedCommand](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.routedcommand.canexecute?view=windowsdesktop-10.0) 以所選元素為路由起點，不使用目前鍵盤焦點。這次查詢無法重現按鈕另設的 CommandTarget。
 
+### 執行一個已確認的命令
+
+只在確實要觸發業務操作時使用。確認 `connect` 有 `executeCommand`，在上述選定元素呼叫 `get_commands(targetId, elementId, commandName="Save")`。只有精確符合唯一宣告時才提供 `executionId`。一頁的求值與執行代號只能擇一使用一次，不必先求值。重查命令會使舊頁失效。
+
+呼叫 `execute_command(targetId, elementId, executionId, commandName="Save", parameter=12)`。參數型別限制與求值相同。工具讀一次 getter，用同一實例及參數檢查，獲允許後才呼叫一次 [Execute](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.icommand.execute?view=net-10.0)。WPF 路由起點為所選元素。[CommandBinding](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/Input/Command/CommandBinding.cs) 在處理事件時可能自行再檢查 CanExecute。這項操作不模擬按鈕點擊。
+
+- `effect=NotStarted` 只表示未呼叫 Execute。可能原因包括命令為空、拒絕、檢查失敗，以及檢查時選取失效的 `CheckInterrupted`。getter 和檢查仍可能改變資料。
+- `Returned` 表示呼叫已返回。請另查實際導覽、資料或通知，以確認業務結果。即使同步呼叫拋出例外（`ExecuteThrew`），也可能已改變資料。
+- `effect=Unknown`、`ExecutionInterrupted`、逾時或失聯時，請直接檢查應用程式。已開始的程式碼可能繼續執行。請勿自動重試。
+
 ## 修正後回到原本的欄位
 
 WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有綁定的 TextBlock 執行 `get_binding(targetId, elementId)`。先前的按鈕代號會失效。切換資料列後請重新定位。三種接入方式都可能回傳最多 256 個字元的目標文字，請使用受信任且資料適合提供給 Agent 的開發程式。

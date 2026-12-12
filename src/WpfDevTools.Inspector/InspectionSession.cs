@@ -43,7 +43,8 @@ internal static class InspectionSession
             scope = new WindowInspection(window);
             pending = ReceiveAsync();
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
-            await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse, ModelCommands: true))
+            await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
+                ModelCommands: true, CommandExecution: true))
                 .ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
@@ -69,7 +70,7 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
-                        "listCommands" or "evaluateCommands" => new InspectionResponse(id, targetId,
+                        "listCommands" or "evaluateCommands" or "executeCommand" => new InspectionResponse(id, targetId,
                             Command: scope.InspectCommands(request.ElementId!, request.Command!, isCurrentPeer, action.Token)),
                         "screenshot" => new InspectionResponse(id, targetId,
                             Image: scope.Capture(request.ElementId!, action.Token)),
@@ -138,7 +139,7 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
-        "listCommands" or "evaluateCommands" => request.Tree == null && request.Property == null &&
+        "listCommands" or "evaluateCommands" or "executeCommand" => request.Tree == null && request.Property == null &&
             request.HighlightMilliseconds == null && CommandQuery.Id(request.ElementId) &&
             request.Command?.Valid(request.Method) == true,
         _ when request.Command != null => false,

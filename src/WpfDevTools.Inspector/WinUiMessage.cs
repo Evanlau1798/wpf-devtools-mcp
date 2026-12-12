@@ -24,6 +24,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedBinding? Binding = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedModel? Model = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelCommands = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CommandExecution = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandQuery? Command = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommandReport? CommandResult = null)
 {
@@ -41,13 +42,15 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         (name[0] == '_' || char.IsLetter(name[0])) && name.All(c => char.IsLetterOrDigit(c) || c == '_');
 
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
-        bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false)
+        bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
+        bool executionAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
         if (LayoutGeometry != null || Geometry != null || DataInspection != null || Binding != null || Model != null)
             return false;
-        if (ModelCommands != null || CommandResult != null) return false;
+        if (ModelCommands != null || CommandExecution != null || CommandResult != null) return false;
+        if (Method == "executeCommand" && !executionAvailable) return false;
         if (CommandQuery.Method(Method))
             return elementsAvailable && commandsAvailable && Generation > 0 && Duration == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
@@ -96,6 +99,8 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (SdkName != null || NamedElements != null && (Method != "connect" || NamedElements != true)) return false;
         if (LayoutGeometry != null && (Method != "connect" || LayoutGeometry != true || NamedElements != true)) return false;
         if (DataInspection != null && (Method != "connect" || DataInspection != true || NamedElements != true)) return false;
+        if (CommandExecution != null && (Method != "connect" || CommandExecution != true || ModelCommands != true))
+            return false;
         if (PropertyName != null || Command != null ||
             ModelCommands != null && (Method != "connect" || ModelCommands != true || NamedElements != true)) return false;
         if (CommandQuery.Method(Method))

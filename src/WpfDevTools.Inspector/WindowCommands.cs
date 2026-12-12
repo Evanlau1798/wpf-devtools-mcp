@@ -12,7 +12,8 @@ public sealed partial class WindowInspection
     internal CommandReport InspectCommands(string id, CommandQuery request, Func<bool> peer, CancellationToken token)
     {
         window.VerifyAccess();
-        bool listing = request.EvaluationId == null;
+        bool execute = request.ExecutionId != null;
+        bool listing = !execute && request.EvaluationId == null;
         if (listing) ClearCommandWatch();
         try
         {
@@ -22,13 +23,19 @@ public sealed partial class WindowInspection
             var model = field.DataContext;
             if (listing) commandWatch = new(field);
             var watch = commandWatch;
-            if (watch == null) return new("StaleEvaluation");
+            if (watch == null) return new(execute ? "StaleExecution" : "StaleEvaluation");
             bool Current() => !token.IsCancellationRequested && peer() && watch.Matches(field) &&
                 TreeRoot(id) is { } current && ReferenceEquals(ResolveVisual(current, visible: true), field) &&
                 ReferenceEquals(field.DataContext, model) && watch.Matches(field);
             var result = modelCommands.Inspect(id, model, request, Current,
-                (command, argument) => QueryCommand(field, command, argument));
-            if (result.Error != null) return result;
+                (command, argument) => QueryCommand(field, command, argument),
+                (command, argument) =>
+                {
+                    if (command is RoutedCommand routed) routed.Execute(argument, field);
+                    else command.Execute(argument);
+                });
+            // Execute can itself navigate or change DataContext. Preserve the observed call outcome.
+            if (result.Error != null || execute) return result;
             if (!Current()) return new(listing ? "StaleElement" : "EvaluationInterrupted");
             if (result.EvaluationId == null) ClearCommandWatch();
             return result;
@@ -36,7 +43,7 @@ public sealed partial class WindowInspection
         catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
         {
             ClearCommandWatch();
-            return new(listing ? "CommandsUnavailable" : "EvaluationInterrupted");
+            return new(listing ? "CommandsUnavailable" : execute ? "ExecutionInterrupted" : "EvaluationInterrupted");
         }
         finally
         {

@@ -16,8 +16,25 @@ public sealed partial class McpProcessTests
     [InlineData("wrong-generation")]
     [InlineData("wrong-scope")]
     [InlineData("success")]
-    public async Task ModelCommandsCheckTheSdkScopeAndReportAnUncertainEvaluation(string scenario)
+    public Task ModelCommandsCheckTheSdkScopeAndReportAnUncertainEvaluation(string scenario) =>
+        CheckCommandExchange(scenario, false);
+
+    [WpfTheory]
+    [InlineData("evaluate-only")]
+    [InlineData("reply-lost")]
+    [InlineData("extra-field")]
+    [InlineData("wrong-type")]
+    [InlineData("different-name")]
+    [InlineData("wrong-generation")]
+    [InlineData("wrong-state")]
+    [InlineData("success")]
+    public Task CommandInvocationRequiresCapabilityAndAnIntactReply(string scenario) =>
+        CheckCommandExchange(scenario, true);
+
+    private static async Task CheckCommandExchange(string scenario, bool execute)
     {
+        string method = execute ? "executeCommand" : "evaluateCommands";
+        bool available = execute && scenario != "evaluate-only";
         var window = CreateWindow();
         try
         {
@@ -36,6 +53,12 @@ public sealed partial class McpProcessTests
                     await InspectionProtocol.WriteAsync(pipe, new
                     {
                         version = 1, id = 1, registration, session, method = "connect", namedElements = true
+                    }, timeout.Token);
+                else if (available)
+                    await InspectionProtocol.WriteAsync(pipe, new
+                    {
+                        version = 1, id = 1, registration, session, method = "connect", namedElements = true,
+                        modelCommands = true, commandExecution = true
                     }, timeout.Token);
                 else
                     await InspectionProtocol.WriteAsync(pipe, new
@@ -56,28 +79,39 @@ public sealed partial class McpProcessTests
                 Assert.Equal(4, query.GetProperty("generation").GetInt32());
                 Assert.Equal("listCommands", query.GetProperty("method").GetString());
                 var evaluationId = Guid.NewGuid().ToString("N");
+                var executionId = Guid.NewGuid().ToString("N");
                 var row = new { name = scenario == "wrong-scope" ? "Secret" : "Save", declaringType = "Model",
                     propertyType = "ICommand", state = "NotEvaluated" };
                 await InspectionProtocol.WriteAsync(pipe, new
                 {
                     version = 1, id = 3, registration, session, method = "listCommands", generation = 4,
-                    commandResult = new { commands = new[] { row }, evaluationId }
+                    commandResult = available ? (object)new { commands = new[] { row }, evaluationId, executionId }
+                        : new { commands = new[] { row }, evaluationId }
                 }, timeout.Token);
                 if (scenario == "wrong-scope") return;
                 var next = await Next();
-                Assert.Equal("evaluateCommands", next.GetProperty("method").GetString());
-                Assert.Equal(evaluationId, next.GetProperty("command").GetProperty("evaluationId").GetString());
+                if (scenario == "evaluate-only")
+                {
+                    Assert.Equal("ping", next.GetProperty("method").GetString());
+                    await InspectionProtocol.WriteAsync(pipe, next, timeout.Token);
+                    return;
+                }
+                Assert.Equal(method, next.GetProperty("method").GetString());
+                var command = next.GetProperty("command");
+                if (!execute) Assert.False(command.TryGetProperty("executionId", out _));
+                Assert.Equal(execute ? executionId : evaluationId,
+                    command.GetProperty(execute ? "executionId" : "evaluationId").GetString());
                 if (scenario == "reply-lost") { pipe.Disconnect(); return; }
                 var reply = new Dictionary<string, object>
                 {
                     ["name"] = scenario == "different-name" ? "Secret" : "Save",
                     ["declaringType"] = scenario == "wrong-type" ? "Secret" : "Model",
-                    ["propertyType"] = "ICommand", ["state"] = "Allowed"
+                    ["propertyType"] = "ICommand", ["state"] = execute && scenario != "wrong-state" ? "Returned" : "Allowed"
                 };
                 if (scenario == "extra-field") reply["value"] = "Secret";
                 await InspectionProtocol.WriteAsync(pipe, new
                 {
-                    version = 1, id = 4, registration, session, method = "evaluateCommands",
+                    version = 1, id = 4, registration, session, method,
                     generation = scenario == "wrong-generation" ? 5 : 4,
                     commandResult = new { commands = new[] { reply } }
                 }, timeout.Token);
@@ -94,6 +128,29 @@ public sealed partial class McpProcessTests
             {
                 Assert.Equal("Unsupported", page.GetProperty("code").GetString());
                 await client.Tool("ping", new { targetId });
+            }
+            else if (execute)
+            {
+                var executionId = available ? page.GetProperty("executionId").GetString() : Guid.NewGuid().ToString("N");
+                var request = new { targetId, elementId, executionId, commandName = "Save" };
+                var report = await client.Tool("execute_command", request, scenario == "success");
+                Assert.DoesNotContain("Secret", report.GetRawText());
+                if (scenario == "evaluate-only")
+                {
+                    Assert.Equal("Unsupported", report.GetProperty("code").GetString());
+                    await client.Tool("ping", new { targetId });
+                }
+                else
+                {
+                    Assert.Equal("Unknown", report.GetProperty("effect").GetString());
+                    if (scenario == "success") Assert.Equal("Returned", report.GetProperty("status").GetString());
+                    else
+                    {
+                        Assert.Equal("ExecutionInterrupted", report.GetProperty("code").GetString());
+                        var retry = await client.Tool("execute_command", request, false);
+                        Assert.Equal("StaleTarget", retry.GetProperty("code").GetString());
+                    }
+                }
             }
             else if (scenario != "wrong-scope")
             {

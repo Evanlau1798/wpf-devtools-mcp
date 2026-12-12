@@ -22,7 +22,8 @@ public sealed partial class McpProcessTests
         await using var client = new Client();
         await client.Initialize();
         var listing = await client.Invoke("tools/list", new { });
-        Assert.Equal(new[] { "connect", "disconnect", "element_screenshot", "evaluate_commands", "get_applied_styles", "get_binding",
+        Assert.Equal(new[] { "connect", "disconnect", "element_screenshot", "evaluate_commands", "execute_command",
+                "get_applied_styles", "get_binding",
                 "get_bindings", "get_clipping_info", "get_commands",
                 "get_dp_metadata",
                 "get_dp_value_source", "get_interaction_readiness", "get_layout_info", "get_logical_tree", "get_namescope", "get_processes",
@@ -357,6 +358,25 @@ public sealed partial class McpProcessTests
             var structured = result.GetProperty("structuredContent");
             Assert.Equal(success, structured.GetProperty("success").GetBoolean());
             return structured;
+        }
+
+        public async Task<JsonElement[]> Duplicate(string name, object arguments)
+        {
+            var pending = new HashSet<int> { ++id, ++id };
+            foreach (var key in pending)
+                await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+                    { jsonrpc = "2.0", id = key, method = "tools/call", @params = new { name, arguments } }));
+            var replies = new List<JsonElement>();
+            while (pending.Count > 0 && await process.StandardOutput.ReadLineAsync(limit.Token) is { } line)
+            {
+                using var json = JsonDocument.Parse(line);
+                var root = json.RootElement;
+                if (!root.TryGetProperty("id", out var key)) continue;
+                Assert.True(pending.Remove(key.GetInt32()));
+                replies.Add(root.GetProperty("result").GetProperty("structuredContent").Clone());
+            }
+            Assert.Empty(pending);
+            return replies.ToArray();
         }
 
         public async Task<JsonElement> Invoke(string method, object parameters)

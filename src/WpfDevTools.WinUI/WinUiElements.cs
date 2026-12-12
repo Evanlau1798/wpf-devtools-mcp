@@ -27,7 +27,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         active.Dispose();
     }
 
-    internal WinUiMessage Commands(WinUiMessage request, CancellationToken token)
+    internal WinUiMessage Commands(WinUiMessage request, Func<bool> connected)
     {
         var response = request with { Command = null };
         var active = selected;
@@ -36,13 +36,13 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             return response with { CommandResult = new("StaleElement") };
         try
         {
-            var result = active.InspectCommands(request.Command!, token);
+            var result = active.InspectCommands(request.Command!, connected);
             return response with { CommandResult = result };
         }
         catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
         {
             return response with { CommandResult = new(request.Method == "listCommands" ?
-                "CommandsUnavailable" : "EvaluationInterrupted") };
+                "CommandsUnavailable" : request.Method == "executeCommand" ? "ExecutionInterrupted" : "EvaluationInterrupted") };
         }
         finally
         {
@@ -207,9 +207,10 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
 
         private readonly ModelCommands commands = new();
 
-        internal CommandReport InspectCommands(CommandQuery query, CancellationToken token) =>
-            commands.Inspect(name, element.DataContext, query, () => !token.IsCancellationRequested && Current(),
-                static (command, argument) => command.CanExecute(argument));
+        internal CommandReport InspectCommands(CommandQuery query, Func<bool> connected) =>
+            commands.Inspect(name, element.DataContext, query, () => connected() && Current(),
+                static (command, argument) => command.CanExecute(argument),
+                static (command, argument) => command.Execute(argument));
 
         internal WinUiMessage Data(FrameworkElement root, WinUiMessage request) =>
             WinUiSources.Read(element, root, request);

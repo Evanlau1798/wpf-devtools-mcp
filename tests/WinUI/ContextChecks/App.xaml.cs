@@ -59,6 +59,28 @@ internal sealed class Scenario
         window.AppWindow.Show(false);
     }
 
+    private async Task CheckLostRequester(Client client)
+    {
+        var command = new CommandProbe { DuringCheck = client.EndDuringCheck };
+        var label = new TextBlock { Name = "Interrupted", Text = "Probe", DataContext = command };
+        parent.Children.Add(label);
+        try
+        {
+            await Task.Delay(100);
+            var id = await client.Select("sdkName", "Interrupted");
+            var page = await client.SavePage(id);
+            try
+            {
+                await client.Execute(id, page.GetProperty("executionId").GetString()!);
+                throw new InvalidOperationException("Expected the server to exit during the check.");
+            }
+            catch (EndOfStreamException) { }
+            Require(command.Reads == 1 && command.Queries == 1 && command.Calls == 0,
+                $"Expected no Execute after the client exited, observed {command.Calls}.");
+        }
+        finally { parent.Children.Remove(label); }
+    }
+
     private async Task CheckCommands(Client client)
     {
         var row = new CommandProbe();
@@ -82,6 +104,16 @@ internal sealed class Scenario
             label.DataContext = row;
             await client.Evaluate(elementId, key, "StaleElement");
             Require(row.Reads == 1 && row.Queries == 1 && row.Calls == 0, "Repeated or stale evaluation.");
+            elementId = await client.Select("sdkName", "NoButton");
+            page = await client.SavePage(elementId);
+            var execution = page.GetProperty("executionId").GetString()!;
+            await client.Execute(elementId, page.GetProperty("evaluationId").GetString()!, "StaleExecution");
+            var attempt = await client.Execute(elementId, execution);
+            Require(attempt.GetProperty("status").GetString() == "Returned" &&
+                attempt.GetProperty("effect").GetString() == "Unknown", "Command outcome.");
+            await client.Execute(elementId, execution, "StaleExecution");
+            await client.Evaluate(elementId, page.GetProperty("evaluationId").GetString()!, "StaleEvaluation");
+            Require(row.Reads == 2 && row.Queries == 2 && row.Calls == 1, "Expected one command call.");
         }
         finally { parent.Children.Remove(label); }
     }
@@ -171,6 +203,7 @@ internal sealed class Scenario
                 await client.Read("get_validation_errors", local);
                 box.ClearValue(FrameworkElement.DataContextProperty);
                 await client.Read("get_validation_errors", local, stale: true);
+                await CheckLostRequester(client);
             }
             finally
             {

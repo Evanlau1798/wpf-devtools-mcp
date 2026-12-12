@@ -15,6 +15,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool LayoutGeometry { get; private set; }
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
+    internal bool CommandExecution { get; private set; }
     private long sequence;
     internal WindowEndpoint Window => endpoint.Window;
 
@@ -35,6 +36,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.LayoutGeometry = hello.LayoutGeometry == true;
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
+            client.CommandExecution = hello.CommandExecution == true;
             return client;
         }
         catch
@@ -86,7 +88,7 @@ internal sealed class WinUiSdkClient : IDisposable
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
             PropertyName: property, Command: command);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
-            ModelCommands))
+            ModelCommands, CommandExecution))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

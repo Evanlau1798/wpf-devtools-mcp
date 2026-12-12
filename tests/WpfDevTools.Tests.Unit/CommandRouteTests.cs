@@ -63,6 +63,15 @@ public sealed partial class McpProcessTests
                 });
                 Assert.Equal("Allowed", result.GetProperty("commands")[0].GetProperty("state").GetString());
                 Assert.Equal((1, 0, 0), (selected, other, executed));
+                var exact = await client.Tool("get_commands", new { targetId, elementId, commandName = "Save" });
+                var run = await client.Tool("execute_command", new
+                {
+                    targetId, elementId, executionId = exact.GetProperty("executionId").GetString(),
+                    commandName = "Save", parameter = 12
+                });
+                Assert.Equal("Returned", run.GetProperty("status").GetString());
+                // The binding itself rechecks CanExecute as it handles the Executed event.
+                Assert.Equal((3, 0, 1), (selected, other, executed));
             });
         }
         finally { companion.Close(); }

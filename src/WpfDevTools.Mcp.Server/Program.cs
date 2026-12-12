@@ -85,12 +85,18 @@ var options = new McpServerOptions
             session.ValidationErrors, true),
         Tool("get_commands", "List public ICommand properties of the selected DataContext, including unbound commands. " +
             "Use WPF tree IDs or WinUI sdkName. Optional exact commandName, offset and pageSize (1-16). " +
-            "No getters or CanExecute. Only the latest page's evaluationId can be used once.",
+            "No getters or CanExecute. Only an exact unique name can offer executionId. " +
+            "Use either evaluationId or executionId from the latest page once.",
             session.GetCommands, true),
         Tool("evaluate_commands", "Run application getters and CanExecute for explicit commandNames from one " +
             "get_commands page using its evaluationId once. Optional shared parameter is null, Boolean, Int32 or " +
             "a string up to 256 characters. Application code can have external side effects. Never auto-retry. " +
             "This tool does not call Execute.", session.EvaluateCommands, false, appCode: true),
+        Tool("execute_command", "Run one explicitly requested DataContext command. Get executionId from " +
+            "get_commands with the exact commandName. Runs the getter, CanExecute and, if allowed, Execute. " +
+            "Optional parameter is null, Boolean, Int32 or a string up to 256 characters. May cause irreversible " +
+            "external effects. Returned means Execute returned. Verify the application result. Never retry.",
+            session.ExecuteCommand, false, appCode: true),
         Tool("get_viewmodel", "Follow the WPF DataContext chain from a selected element to the window. " +
             "WinUI sdkName shows context identity and local settings along the visual path, not proof of inheritance. " +
             "Read public CLR property declarations on its current context. Optional propertyName is an exact filter. " +

@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 30 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 31 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -28,6 +28,7 @@ This development build exposes 30 tools over STDIO. Start with `connect`. If the
 | `get_viewmodel` | `targetId`, `elementId`, optional `propertyName` | WPF DataContext chain and public CLR property declarations. Compare `contextIndex` only within this reply. Use an exact name to filter before the 64-property limit. No property values or command evaluation. WinUI SDK requires an `sdkName` ID. Compare local entries and object identity on the visual path. Inheritance stays unknown. |
 | `get_commands` | `targetId`, `elementId`, optional `commandName`, `offset`, `pageSize` | Public readable ICommand properties on the selected DataContext without running getters. Up to 16 per page. WPF or WinUI SDK `sdkName`. |
 | `evaluate_commands` | `targetId`, `elementId`, `evaluationId`, `commandNames`, optional `parameter` | Use the latest page once. Runs named getters and CanExecute with possible external effects. Accepts null, Boolean, Int32 or a short string. Never calls Execute. Do not retry on disconnection. |
+| `execute_command` | `targetId`, `elementId`, `executionId`, `commandName`, optional `parameter` | Get the latest single-use ID with an exact unique name in `get_commands`. Checks and executes one command. Can cause irreversible external changes. Verify the outcome independently. Never auto-retry. |
 | `get_validation_errors` | `targetId`, optional `elementId` | Published WPF `errors` on the realized window or just one element. Check `bindingIssues` separately for path, transfer and pending update states. Omits messages. Background validation may still be running. WinUI `customValidation` covers registered TextBoxes. Check `state`. For a single field, use the ID selected by `validationKey`. |
 | `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. WinUI 3 supports the current value and source for Width and Visibility. On a Button, Style and Template report only the source. Button also supports local Height and Width reported as Animation. |
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |

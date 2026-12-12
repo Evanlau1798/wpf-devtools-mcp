@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Win32.SafeHandles;
 using WpfDevTools.Inspector;
 
 namespace WpfDevTools.WinUI;
@@ -101,9 +102,11 @@ public static class WinUiInspectionHost
                 if (request.Version != WinUiMessage.Current || request.Id != id || request.Registration != endpoint.Registration ||
                     request.Session != session || (id == 1) != (request.Method == "connect") ||
                     !request.ValidRequest(validation != null, visualStates != null, elementsAvailable: true,
-                        geometryAvailable: true, dataAvailable: true, commandsAvailable: true) || !ValidPeer()) return;
+                        geometryAvailable: true, dataAvailable: true, commandsAvailable: true, executionAvailable: true) ||
+                    !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
-                var reply = await Dispatch(queue, current, validation, visualStates, elements, request with { Session = session }, bound.Token)
+                var reply = await Dispatch(queue, current, validation, visualStates, elements, request with { Session = session },
+                        ClientConnected, bound.Token)
                     .ConfigureAwait(false);
                 if (reply == null || !reply.ValidResponse(request) || !ValidPeer()) return;
                 await reply.Write(pipe, bound.Token).ConfigureAwait(false);
@@ -116,11 +119,20 @@ public static class WinUiInspectionHost
         }
 
         bool ValidPeer() => endpoint.Window.IsCurrent() && PeerProcess.FromId(requester.Id) == requester;
+
+        // The server can cancel a request and close its pipe without exiting. IsConnected only
+        // reflects previous I/O. Probe the asynchronous pipe without consuming any input.
+        bool ClientConnected() => PeekNamedPipe(pipe.SafePipeHandle, 0, 0, 0, 0, 0);
     }
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekNamedPipe(SafePipeHandle pipe, nint buffer, uint length, nint read,
+        nint available, nint left);
 
     private static async Task<WinUiMessage?> Dispatch(DispatcherQueue queue, Func<bool> current,
         WinUiValidation? validation, WinUiVisualStates? visualStates, WinUiElements elements,
-        WinUiMessage request, CancellationToken token)
+        WinUiMessage request, Func<bool> clientConnected, CancellationToken token)
     {
         var completion = new TaskCompletionSource<WinUiMessage?>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!queue.TryEnqueue(() =>
@@ -135,8 +147,9 @@ public static class WinUiInspectionHost
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
-                        DataInspection = true, ModelCommands = true },
-                    "listCommands" or "evaluateCommands" => elements.Commands(request, token),
+                        DataInspection = true, ModelCommands = true, CommandExecution = true },
+                    "listCommands" or "evaluateCommands" or "executeCommand" =>
+                        elements.Commands(request, () => !token.IsCancellationRequested && clientConnected()),
                     "selectElement" or "highlight" or "clearElement" or "geometry" or "binding" or "viewModel" =>
                         elements.Inspect(request),
                     "selectRoot" or "states" or "clearRoot" => visualStates!.Inspect(request),

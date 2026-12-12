@@ -49,6 +49,11 @@ internal sealed partial class PreviewSession
             {
                 "StaleElement" => Failure(error, "Select a fresh tree node after a layout or data change."),
                 "UnsupportedProperty" => UnsupportedProperty(),
+                "AmbiguousProperty" => Failure(error, "Use an exact full owner and property name from qualifiedProperty."),
+                "PropertyRegistryBusy" or "PropertyRegistryChanged" =>
+                    Failure(error, "Property registration is in progress. Retry the same query."),
+                "PropertyRegistryLimit" => Failure(error, "The WPF registration table exceeds the inspection limit."),
+                "PropertyRegistryUnavailable" => Failure(error, "The WPF registration table could not be verified."),
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
                 "PropertyUnavailable" => Failure(error, "The property could not be inspected in this state."),
                 _ => throw new InvalidDataException()
@@ -57,7 +62,8 @@ internal sealed partial class PreviewSession
         if (result.Error != null) throw new InvalidDataException();
         if (method == "bindings" && result is { Scan: { } scan, Source: null, Metadata: null })
         {
-            if (scan.Visited is < 1 or > 2048 || scan.CheckedProperties < 0 || scan.SkippedBranches < 0 ||
+            if (scan.Coverage is not ("wpf-registered" or "wpf-catalog") ||
+                scan.Visited is < 1 or > 2048 || scan.CheckedProperties is < 1 or > 1_048_576 || scan.SkippedBranches < 0 ||
                 scan.UnresolvedExpressions < 0 || scan.UnresolvedExpressions > scan.CheckedProperties ||
                 scan.Bindings.Count > 64 || scan.Bindings.Any(b => b is not { Parts.Count: > 0 } ||
                     b.Parts.Any(p => p == null)) || scan.Bindings.Sum(b => b.Parts.Count) > 64)
@@ -65,7 +71,8 @@ internal sealed partial class PreviewSession
             return Result(new
             {
                 success = true, targetId, elementId, query.Recursive, query.PropertyName,
-                coverage = "wpf-catalog", scan.Visited, scan.CheckedProperties, scan.SkippedBranches,
+                scan.Coverage, coverageReason = scan.Coverage == "wpf-catalog" ? "PropertyRegistryUnavailable" : null,
+                scan.Visited, scan.CheckedProperties, scan.SkippedBranches,
                 scan.UnresolvedExpressions, scan.Bindings, sourceEvaluated = false
             });
         }
@@ -82,5 +89,5 @@ internal sealed partial class PreviewSession
     }, TimeSpan.FromSeconds(8), cancellationToken);
 
     private static CallToolResult UnsupportedProperty() => Failure("UnsupportedProperty",
-        "Use an applicable WPF catalog property with exact casing, such as TextBox.Text or Grid.Row.");
+        "Use an applicable registered WPF property with exact casing, such as TextBox.Text or Grid.Row.");
 }

@@ -24,9 +24,15 @@
 
 請同時核對 `isError` 與 `structuredContent.success`。把應用程式回傳的內容視為不受信任的資料，再獨立核對實際結果。
 
-## WPF 屬性清單
+## WPF 相依屬性查詢
 
-請依大小寫輸入屬性名，或加上擁有者，例如 `TextBox.Text`。末三列列出附加屬性。自訂與其他未列出的相依屬性尚未涵蓋。
+以正確大小寫輸入 `Width`、`FrameworkElement.Width` 或包含命名空間的完整名稱，最長 512 個字元。`get_bindings` 的 `qualifiedProperty` 可以直接當作下一次查詢的 `propertyName`。請使用原先選取的元素，子節點則要先取得該節點的代號。
+
+在已驗證的 .NET 10 WPF 登錄表結構上，`wpf-registered` 涵蓋已登錄的框架及自訂相依屬性。每個元素只檢查同一屬性一次，保留不同屬性的同名綁定。不讀取應用程式的靜態欄位來觸發登錄。尚未使用的附加屬性請加上擁有者名稱，並確認具有相符的公開 Get 和 Set 方法。只憑登錄資料無法判定時，`attached` 為 null。
+
+### 相容清單
+
+如果 WPF 登錄表結構無法辨識，掃描會回報 `coverage="wpf-catalog"` 與 `coverageReason="PropertyRegistryUnavailable"`，僅查下列屬性。末三列列出附加屬性。
 
 | 擁有者 | 屬性名稱 |
 |---|---|

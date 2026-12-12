@@ -52,13 +52,19 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 2. 若要檢查整份表單，使用 `get_bindings(targetId, elementId, recursive=true)`。省略元素代號會從視窗開始。每個 `location` 是從本次根節點開始、由零起算的視覺子節點索引路徑，空字串代表根。操作前用目前的樹重新確認實例。取得新摘要後，舊樹代號失效。
 3. 逐項查看各屬性的 `parts`。第一筆是最外層運算式，`parentIndex` 指向同陣列的父項。PriorityBinding 某個子項失敗時，另一個 `activeChild` 仍可能正常。分開判讀 `hasValidationError` 與 `status`。查詢只反映當下，無法還原先前錯誤。`PathError` 也可能由中間物件為 null 引起。
 4. 呼叫 `get_dp_value_source(targetId, elementId, propertyName="Width")` 查目前生效的基礎來源。分別檢查 `isAnimated`、`isExpression`、`isCoerced`、`isCurrent`。例如本機寬度可能覆蓋樣式觸發條件，待應用程式清除本機值後，再查一次確認哪一層生效。
-5. 用相同參數呼叫 `get_dp_metadata`，核對實際衍生型別的預設值與旗標。旗標為 null 代表取不到。即使 `registeredOwner` 不同，查詢仍使用清單列出的 owner。
+5. 用相同參數呼叫 `get_dp_metadata`，核對實際衍生型別的預設值與旗標。旗標為 null 代表取不到。`owner` 可以是 `AddOwner` 加入的別名，`registeredOwner` 是最初的登錄型別。
 
 綁定模式與更新時機依宣告呈現，`Default` 交由 WPF 決定。`sourceKind` 可辨認現存的指定來源、ElementName 或 RelativeSource。`ImplicitOrUnknown` 包含顯式指定 null。只顯示簡單成員路徑。這三項查詢不回傳輸入文字、物件值、轉換參數或驗證訊息。可取回布林、數字及支援的列舉值。請查看 `valueState` 或 `defaultState`，區分 `Value`、`Null`、`NonFinite` 和 `Withheld`。
 
 判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。若無法辨認儲存格式、同一層有多個候選，或遇到資源運算式，該屬性可能無法解析。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
 
-`coverage="wpf-catalog"` 僅涵蓋已建立視覺節點的[清單內屬性](reference/tools/index.md)。結果為空時請核對 `checkedProperties` 與 `skippedBranches`。查詢跳過 PasswordBox 整個分支。單次上限為 2,048 節點（含略過的分支根）、根以下 64 層、合計 64 個運算式及 128 KiB 內部訊息。遇到 `BindingLimit` 請縮小子樹或指定單一屬性，遇到 `StaleElement` 請重新定位。
+在 .NET 10 上，`coverage="wpf-registered"` 會檢查已建立視覺節點上已登錄的屬性。遇到 `AmbiguousProperty`，省略篩選條件重新查詢綁定，選用回覆的 `qualifiedProperty`，例如 `Example.Meter.Rate`。若完整名稱仍有歧義，工具會拒絕選取。`UnsupportedProperty` 表示目前無法確認該名稱或其適用性。`Withheld` 也可能表示讀取數值會載入延遲資源。
+
+若 `coverage="wpf-catalog"`，僅涵蓋[相容清單](reference/tools/index.md)。
+
+兩種掃描都會在指定屬性但沒有任何可確認適用的節點時回覆 `UnsupportedProperty`。若已檢查適用的節點，結果仍為空，請核對 `checkedProperties`、`unresolvedExpressions` 與 `skippedBranches`。掃描跳過 PasswordBox 分支與無法綁定的唯讀屬性。單次最多 2,048 節點（含略過的分支根）、根以下 64 層、1,048,576 次屬性檢查、合計 64 個運算式及 128 KiB 內部訊息。遇到 `BindingLimit` 請縮小子樹或指定單一屬性，遇到 `StaleElement` 請重新定位。
+
+`PropertyRegistryBusy` 或 `PropertyRegistryChanged` 表示登錄期間無法取得一致的結果，稍後可直接重試。若登錄表超過 16,384 筆，會回覆 `PropertyRegistryLimit`。
 
 ## 卡片已啟用，操作卻沒有反應
 

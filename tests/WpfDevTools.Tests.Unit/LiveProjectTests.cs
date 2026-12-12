@@ -9,7 +9,7 @@ public sealed partial class McpProcessTests
     [Fact]
     public async Task OrdinaryProjectIsScopedToTheSelectingHostAndSurvivesReconnection()
     {
-        await using var client = new Client();
+        await using var client = new Client(timeoutSeconds: 75);
         await client.Initialize();
         var testDir = new DirectoryInfo(AppContext.BaseDirectory);
         var project = Path.Join(testDir.Parent!.Parent!.Parent!.Parent!.FullName, "WpfDevTools.Tests.TestApp");

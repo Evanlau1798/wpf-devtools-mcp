@@ -304,11 +304,12 @@ public sealed partial class McpProcessTests
     {
         private readonly Process process;
         private readonly Task<string> errors;
-        private readonly CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
+        private readonly CancellationTokenSource limit;
         private int id;
 
-        public Client()
+        public Client(int timeoutSeconds = 30)
         {
+            limit = new(TimeSpan.FromSeconds(timeoutSeconds));
             const string name = "WpfDevTools.Mcp.Server";
             var testDir = new DirectoryInfo(AppContext.BaseDirectory);
             var root = testDir.Parent!.Parent!.Parent!.Parent!.Parent!;

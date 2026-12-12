@@ -6,10 +6,10 @@ using System.Windows.Media;
 namespace WpfDevTools.Inspector;
 
 internal sealed record BindingScan(int Visited, int CheckedProperties, int SkippedBranches,
-    int UnresolvedExpressions, IReadOnlyList<BoundProperty> Bindings);
+    int UnresolvedExpressions, IReadOnlyList<BoundProperty> Bindings, string Coverage);
 
 internal sealed record BoundProperty(string Location, string Type, string? Name, string Owner,
-    string PropertyName, IReadOnlyList<BindingPart> Parts);
+    string PropertyName, string QualifiedProperty, IReadOnlyList<BindingPart> Parts);
 
 // Preorder, with zero-based links within one DP. Keep the wire depth constant even
 // for composite expressions. Only priority children have an active-child marker.
@@ -28,8 +28,9 @@ public sealed partial class WindowInspection
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node) return Stale();
 
-            var properties = WpfProperty.Select(query.PropertyName);
-            if (properties.Length == 0) return new("UnsupportedProperty");
+            if (PropertyIndex.Open(query.PropertyName, token, out var properties) is { } failure)
+                return new(failure);
+            if (properties.Empty) return new("UnsupportedProperty");
             PropertyResult result;
             if (method == "bindings")
             {
@@ -37,7 +38,7 @@ public sealed partial class WindowInspection
             }
             else
             {
-                var property = properties.SingleOrDefault(p => p.Applies(node));
+                if (properties.Resolve(node, out var property) is { } error) return new(error);
                 if (property == null) return new("UnsupportedProperty");
                 result = method == "metadata" ? new(Metadata: property.Describe(node)) :
                     new(Source: property.Observe(node));
@@ -47,6 +48,7 @@ public sealed partial class WindowInspection
             if (result.Error == "StaleElement" || !ReferenceEquals(node, ResolveVisual(root)) ||
                 elementId != null && (TreeRoot(elementId) is not { } current ||
                     !ReferenceEquals(node, ResolveVisual(current)))) return Stale();
+            if (properties.Verify(token) is { } changed) return new(changed);
             return result;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -67,15 +69,16 @@ public sealed partial class WindowInspection
         }
     }
 
-    private static PropertyResult ScanBindings(DependencyObject root, VisualAddress anchor, WpfProperty[] properties,
+    private static PropertyResult ScanBindings(DependencyObject root, VisualAddress anchor, PropertyIndex properties,
         bool recursive, CancellationToken token)
     {
         var found = new List<BoundProperty>();
         var visited = new List<(VisualAddress Address, int Count)>();
         var expressions = new List<(DependencyObject Node, DependencyProperty Id, BindingExpressionBase Expression)>();
         int skipped = 0, checks = 0, unresolved = 0, remaining = MaxElements;
-        if (!Visit(root, anchor, "", 0)) return new("BindingLimit");
-        if (checks == 0 && !recursive) return new("UnsupportedProperty");
+        string? failure = null;
+        if (!Visit(root, anchor, "", 0)) return new(failure ?? "BindingLimit");
+        if (checks == 0) return new("UnsupportedProperty");
 
         foreach (var (address, count) in visited)
         {
@@ -86,7 +89,27 @@ public sealed partial class WindowInspection
         foreach (var (item, id, expression) in expressions)
             if (!StoredBinding.TryRead(item, id, out var current) || !ReferenceEquals(expression, current))
                 return new("StaleElement");
-        return new(Scan: new(visited.Count, checks, skipped, unresolved, found));
+        return new(Scan: new(visited.Count, checks, skipped, unresolved, found, properties.Coverage));
+
+        bool Probe(DependencyObject item, VisualAddress address, string location, DependencyProperty id,
+            Type? owner, PropertyIndex.Group? group)
+        {
+            if (++checks > 1_048_576) return false;
+            if (id.ReadOnly) return true;
+            if ((checks & 255) == 0) token.ThrowIfCancellationRequested();
+            if (!StoredBinding.TryRead(item, id, out var expression)) unresolved++;
+            if (expression == null) return true;
+
+            var parts = new List<BindingPart>();
+            if (!Append(expression, parts, null, null, ref remaining)) return false;
+            owner ??= group!.DisplayOwner(item);
+            var qualified = owner.FullName + "." + id.Name;
+            if (address.Name?.Length > 128 || item.GetType().Name.Length > 128 ||
+                owner.FullName == null || qualified.Length > 512) return false;
+            found.Add(new(location, item.GetType().Name, address.Name, owner.Name, id.Name, qualified, parts));
+            expressions.Add((item, id, expression));
+            return true;
+        }
 
         bool Visit(DependencyObject item, VisualAddress address, string location, int depth)
         {
@@ -99,18 +122,16 @@ public sealed partial class WindowInspection
             }
             int count = recursive ? VisualTreeHelper.GetChildrenCount(item) : 0;
             visited.Add((address, count));
-            foreach (var property in properties)
+            if (properties.Filtered)
             {
-                if (!property.Applies(item)) continue;
-                checks++;
-                if (!StoredBinding.TryRead(item, property.Id, out var expression)) unresolved++;
-                if (expression == null) continue;
-
-                var parts = new List<BindingPart>();
-                if (!Append(expression, parts, null, null, ref remaining)) return false;
-                if (address.Name?.Length > 128 || item.GetType().Name.Length > 128) return false;
-                found.Add(new(location, item.GetType().Name, address.Name, property.Owner.Name, property.Id.Name, parts));
-                expressions.Add((item, property.Id, expression));
+                failure = properties.Resolve(item, out var property);
+                if (failure != null || property != null &&
+                    !Probe(item, address, location, property.Id, property.Owner, null)) return false;
+            }
+            else
+            {
+                foreach (var group in properties.ForScan(item))
+                    if (!Probe(item, address, location, group.Id, null, group)) return false;
             }
             for (int i = 0; i < count; i++)
             {

@@ -11,7 +11,7 @@ internal sealed record PropertyQuery(string? PropertyName, bool Recursive = fals
     {
         if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
             return false;
-        if (PropertyName != null && (PropertyName.Length is 0 or > 128 || string.IsNullOrWhiteSpace(PropertyName)))
+        if (PropertyName != null && (PropertyName.Length is 0 or > 512 || string.IsNullOrWhiteSpace(PropertyName)))
             return false;
         return method == "bindings" ||
             method is "source" or "metadata" && !Recursive && PropertyName != null && elementId != null;
@@ -25,15 +25,14 @@ internal sealed record PropertySource(string Owner, string PropertyName, string 
     bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value);
 
 internal sealed record PropertyDefinition(string Owner, string RegisteredOwner, string PropertyName,
-    string TargetType, string PropertyType, bool Attached, bool ReadOnly, string DefaultState, JsonElement? DefaultValue,
+    string TargetType, string PropertyType, bool? Attached, bool ReadOnly, string DefaultState, JsonElement? DefaultValue,
     bool? Inherits, bool? AffectsMeasure, bool? AffectsArrange, bool? AffectsRender, bool? BindsTwoWayByDefault,
     string? DefaultUpdateSourceTrigger, bool? IsNotDataBindable);
 
-// Resolve framework DPs by the public owner and target type. Walking arbitrary CLR
-// properties or loading a type supplied by the client can run application code.
-internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool Attached = false)
+// The fixed catalog is only needed if WindowsBase has an unfamiliar layout.
+internal static class PropertyCatalog
 {
-    private static readonly WpfProperty[] Known =
+    internal static readonly WpfProperty[] Known =
     [
         new(typeof(UIElement), UIElement.IsEnabledProperty),
         new(typeof(UIElement), UIElement.VisibilityProperty),
@@ -87,19 +86,17 @@ internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool Attac
         new(typeof(Panel), Panel.ZIndexProperty, true),
         new(typeof(Validation), Validation.HasErrorProperty, true)
     ];
+}
 
-    internal static WpfProperty[] Select(string? name) => name == null ? Known :
-        Known.Where(p => name == p.Id.Name || name == p.Owner.Name + "." + p.Id.Name).ToArray();
-
-    internal bool Applies(DependencyObject node) => Attached ? node is UIElement : Owner.IsInstanceOfType(node);
-
+internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool? Attached = false)
+{
     internal PropertySource Observe(DependencyObject node)
     {
         var source = DependencyPropertyHelper.GetValueSource(node, Id);
         var type = Nullable.GetUnderlyingType(Id.PropertyType) ?? Id.PropertyType;
         // Never read object-typed values, input text, item collections or brush resources.
         var value = type == typeof(bool) || type == typeof(int) || type == typeof(double) || type.IsEnum
-            ? Scalar(node.GetValue(Id)) : ("Withheld", (JsonElement?)null);
+            ? Scalar(StoredValue.Get(node, Id)) : ("Withheld", (JsonElement?)null);
         return new(Owner.Name, Id.Name, source.BaseValueSource.ToString(), source.IsExpression,
             source.IsAnimated, source.IsCoerced, source.IsCurrent, value.Item1, value.Item2);
     }

@@ -29,7 +29,8 @@ internal static class Program
             ShowActivated = false,
             Width = 280, Height = 170, Left = -10000, Top = -10000
         };
-        var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(25) };
+        // Last-resort cleanup must outlive the reconnect test's client deadline.
+        var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
         timeout.Tick += (_, _) => window.Close();
         timeout.Start();
         app.Run(window);

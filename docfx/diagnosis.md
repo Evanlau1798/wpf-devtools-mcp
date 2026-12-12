@@ -27,9 +27,20 @@ Match each argument name in `tools/list` exactly, including case. Legacy argumen
 3. Call `get_interaction_readiness(targetId, elementId)`. Inspect the effective state and the property source of each reported ancestor. A coerced child value alone cannot identify the cause. The command remains unevaluated.
 4. Call `disconnect(targetId)` to end the connection. The SDK can still accept a new connection until the window closes or, with SDK integration, the developer cancels the listener. Connections expire after 30 minutes.
 
+## Locate a repeated control
+
+1. Call `get_visual_tree(targetId, pageSize=32)`. WPF starts at the window and WinUI starts at the connected DevTools surface. The root has `index=0` and `depth=0`. The default is 48 nodes per page, up to 64.
+2. Use `parentIndex` to follow each candidate to its container. When `nextCursor` has a value, call `get_visual_tree(targetId, cursor=nextCursor)` with no other arguments. The cursor is single-use. Combine only pages with the same `snapshotId`. Start again on `TreeChanged` or `StaleCursor`.
+3. To narrow the result, start a new query with an optional `elementId`, maximum `depth`, exact short type `filter` such as `Button`, or `compact=true` to omit names and child counts. Use the type shown by this tool. WinUI DevTools can label a template part more specifically than the app's managed projection. Filtering preserves preorder indices. A parent can be on another page or outside the filter. Keep the full result if you need to follow the path.
+4. Use a non-null tree ID with `get_visual_count` or as a new tree root. For a visible WPF button you can also check `get_interaction_readiness`. Use a command summary for command metadata, a bound-text summary for WPF text, or `select_winui_field` for a static WinUI field.
+
+A new tree replaces tree IDs and cursors. A new WPF summary or WinUI field selection also clears them. Password controls and their descendants have no names or IDs in this projection. No text values are returned. A null ID is only a structural entry. Recognized WinUI recycling branches also have null IDs. WinUI tree IDs describe visuals only. The same visual can display a different record without changing its handle. Never use a tree ID, name or position as evidence of a data record.
+
+`visited` counts nodes within the requested depth before filtering. `matched` counts results across all pages. `scanned` includes the whole surface on WinUI. `elapsedMs` covers the current request. `truncated` is true if there is another page or `depthLimited` is true. A depth cutoff requires a new query for more levels. Omitting depth allows all levels within the 12,000-node traversal and transport limits. A limit failure supplies no partial tree.
+
 ## Count realized visuals in either framework
 
-Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest WPF summary or WinUI field selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
+Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinUI field selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
 
 The count includes the root, generated template parts and any collapsed descendants still present in the visual tree. Virtualized rows that have no visual contribute nothing. Each call samples the current tree. No labels, data values or individual nodes are returned.
 

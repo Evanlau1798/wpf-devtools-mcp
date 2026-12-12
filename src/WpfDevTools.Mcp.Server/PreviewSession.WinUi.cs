@@ -51,7 +51,7 @@ internal sealed partial class PreviewSession
         winApp = await WinAppClient.Connect(picked.File, picked.Entry, token);
         address = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId = address, mode = "winui-headless",
-            capabilities = new[] { "namedText", "visibility", "visibilitySource", "textBinding", "visualCount" } });
+            capabilities = new[] { "namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree" } });
     }
 
     public Task<CallToolResult> SelectWinUi(string targetId, string name, string automationId,
@@ -60,6 +60,7 @@ internal sealed partial class PreviewSession
         if (winApp == null || targetId != address) return Stale();
         fieldId = null;
         fieldPath = null;
+        winApp.ClearTree();
         if (string.IsNullOrWhiteSpace(name) || name.Length > 128 ||
             string.IsNullOrWhiteSpace(automationId) || automationId.Length > 128)
             return Failure("InvalidField", "Supply an exact x:Name and AutomationId from the trusted project.");

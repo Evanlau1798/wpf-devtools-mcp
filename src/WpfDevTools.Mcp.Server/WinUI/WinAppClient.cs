@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace WpfDevTools.Mcp.Server.WinUI;
 
-internal sealed class WinAppClient : IWinUiProbe, IDisposable
+internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
 {
     private const string Digest = "2F39DE49B8AE37017D1C7B168883834F7A7EB607FACC8C1DE62AB114454892E7";
     private readonly string leaseFile;

@@ -21,60 +21,10 @@ internal static class WinUiResponse
     }
 
     internal static FieldPath Locate(JsonElement tree, string root, string name, string automationId) =>
-        Scan(tree, root, name, automationId).Match ?? throw new WinUiFault("FieldNotFound");
+        WinUiTree.Read(tree, root).Locate(name, automationId);
 
-    internal static int Count(JsonElement tree, string root, FieldPath? selected)
-    {
-        var scan = Scan(tree, root, selected?.Field.Name, selected?.AutomationId);
-        if (scan.Match != selected) throw new WinUiFault("StaleElement");
-        return selected == null ? scan.Total : scan.Branch;
-    }
-
-    private static (FieldPath? Match, int Total, int Branch) Scan(JsonElement tree, string root,
-        string? name, string? automationId)
-    {
-        if (tree.GetArrayLength() != 1 || Handle(tree[0]) != root)
-            throw new WinUiFault("WinUiWindowChanged");
-
-        HashSet<string> seen = new(StringComparer.Ordinal);
-        FieldPath? match = null;
-        int branch = 0;
-        Visit(tree[0], null, null, false);
-        return (match, seen.Count, branch);
-
-        void Visit(JsonElement item, VisualNode? parent, VisualNode? region, bool recycled)
-        {
-            var node = new VisualNode(Handle(item), item.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
-                item.GetProperty("type").GetString() ?? "");
-            var children = item.GetProperty("children");
-            int prior = seen.Count;
-            if (prior >= Inspector.VisualTally.Limit) throw new WinUiFault("TreeLimit");
-            if (!seen.Add(node.Handle) || node.Type.Length == 0 ||
-                item.GetProperty("childCount").GetInt32() != children.GetArrayLength())
-                throw new WinUiFault();
-
-            // A recycled presenter can keep its handle when the underlying record changes.
-            recycled |= node.Type.Split('.').Last() is "ItemsRepeater" or "ItemsPresenter" or
-                "ItemsStackPanel" or "VirtualizingStackPanel" or "ItemsWrapGrid" or "GridViewItem" or
-                "ListViewItem" or "TreeViewItem" or "SelectorBarItem" or "ComboBoxItem";
-            if (node.Name == name)
-            {
-                if (match != null) throw new WinUiFault("AmbiguousField");
-                if (recycled || parent == null || region == null ||
-                    node.Type != "Microsoft.UI.Xaml.Controls.TextBlock" ||
-                    !SupportedContainer(parent.Type) || !SupportedContainer(region.Type))
-                    throw new WinUiFault("UnsupportedField");
-                match = new(region, parent, node, automationId!);
-            }
-            foreach (var child in children.EnumerateArray()) Visit(child, node, parent, recycled);
-            if (node.Name == name) branch = seen.Count - prior;
-        }
-    }
-
-    private static bool SupportedContainer(string type) => type is
-        "Microsoft.UI.Xaml.Controls.Grid" or "Microsoft.UI.Xaml.Controls.StackPanel" or
-        "Microsoft.UI.Xaml.Controls.Border" or "Microsoft.UI.Xaml.Controls.RelativePanel" or
-        "CommunityToolkit.WinUI.Controls.SwitchPresenter";
+    internal static int Count(JsonElement tree, string root, FieldPath? selected) =>
+        WinUiTree.Read(tree, root).Select(selected).Size;
 
     // A successful command may still be incomplete, or have performed zero property reads.
     internal static string Project(JsonElement result, VisualNode node, string? parent, string? automationId,

@@ -27,9 +27,20 @@
 3. 呼叫 `get_interaction_readiness(targetId, elementId)`，查看按鈕和祖先的有效值與屬性來源。只有子項被強制轉值的資訊，無法確定原因。命令仍未求值。
 4. 呼叫 `disconnect(targetId)` 結束連線。每條連線最多 30 分鐘。要停止接受新連線，請關閉視窗。整合 SDK 的程式也能由開發者取消監聽。
 
+## 定位同名控制項
+
+1. 呼叫 `get_visual_tree(targetId, pageSize=32)`。WPF 從視窗開始，WinUI 從已連線的 DevTools Surface 開始。根節點的 `index` 與 `depth` 都是 0。每頁預設 48 個節點，最多 64 個。
+2. 用 `parentIndex` 追溯各候選所在容器。若有 `nextCursor`，只帶 `targetId` 與 `cursor=nextCursor` 繼續呼叫。每個游標只可使用一次。只合併 `snapshotId` 相同的頁面。遇到 `TreeChanged` 或 `StaleCursor` 請重新查詢。
+3. 如需縮小範圍，另開查詢並指定 `elementId`、深度上限 `depth` 或型別短名 `filter`，例如 `Button`。型別須完全符合。設定 `compact=true` 會省略名稱與子節點數。篩選請用工具顯示的型別。WinUI DevTools 顯示的模板子項型別可能比應用端的 .NET 型別更具體。篩選保留前序走訪的索引，父節點可能位於其他頁或不在篩選結果內。需要追溯路徑時請保留完整結果。
+4. 非空的樹節點代號可交給 `get_visual_count` 或當作新樹的根。可見的 WPF 按鈕也能查 `get_interaction_readiness`。命令資訊仍須使用命令摘要。查文字時請使用 WPF 綁定文字摘要或以 `select_winui_field` 選取靜態 WinUI 欄位。
+
+另開樹查詢會取代樹代號和游標。重新取得 WPF 摘要或重新選定 WinUI 欄位也會清除它們。密碼控制項和下層節點不提供名稱及代號。樹查詢不回傳文字值。代號為空的節點只提供結構，包含 WinUI 已辨識的回收分支。WinUI 樹代號只識別視覺物件。同一物件可以換綁資料而保留 handle，請勿用樹代號、名稱或位置推斷資料列身分。
+
+`visited` 是指定深度內篩選前的節點數，`matched` 是所有頁面符合條件的數量。WinUI 的 `scanned` 包含整個 Surface。`elapsedMs` 是這次查詢的時間。若還能翻頁或 `depthLimited` 為真，`truncated` 就會為真。若受深度限制，須另開查詢調整深度。省略深度可走訪 12,000 個節點及傳輸限制內的所有層級。超限失敗時不會回傳部分樹。
+
 ## 在兩個框架計算已建立的視覺節點
 
-呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新 WPF 摘要或 WinUI 欄位選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
+呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinUI 欄位選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
 
 計數包含根節點、模板產生的子項，以及收合後仍留在樹中的節點。虛擬化清單尚未建立視覺節點的資料列不計入。每次查詢都重新計數，回覆不含標籤、資料值或個別節點。
 

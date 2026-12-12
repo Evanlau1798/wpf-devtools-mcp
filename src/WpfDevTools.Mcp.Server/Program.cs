@@ -29,6 +29,10 @@ var options = new McpServerOptions
             "the list. Does not select or enable a target. A listing does not establish responsiveness.", session.Processes, true),
         Tool("ping", "Check the selected WPF Dispatcher or WinUI DevTools surface. Elapsed time includes transport " +
             "and, on WinUI, CLI startup. Surface availability does not prove UI responsiveness.", session.Ping, true),
+        Tool("get_visual_tree", "List realized visuals in preorder for the connected window, WinUI surface or a current elementId. " +
+            "Use depth (root 0), filter (exact short type), compact or pageSize (1-64). For the next page send only targetId and cursor. " +
+            "A fresh tree replaces earlier tree IDs. Null IDs are structural only. No text values are included.",
+            session.VisualTree, true),
         Tool("get_visual_count", "Count realized visual nodes including the root and template parts. " +
             "By default rootKind is wpf-window or winui-surface. WinUI excludes ancestors above the DevTools surface. " +
             "Supply a current elementId to count a subtree. Unrealized data items do not contribute.",
@@ -41,7 +45,7 @@ var options = new McpServerOptions
             "PathError alone cannot distinguish a missing member from a null parent.", session.Binding, true),
         Tool("read_binding_number", "Runs one app getter. Use only for an explicitly requested source comparison " +
             "when get_binding reports sourceReadAvailable. One attempt per element ID.", session.ReadNumber, false),
-        Tool("get_interaction_readiness", "Inspect IsEnabled. IDs from commands also report binding state and command presence. No command evaluation.",
+        Tool("get_interaction_readiness", "Inspect IsEnabled on a WPF summary button or visible button from get_visual_tree. IDs from commands also report binding state and command presence. No command evaluation.",
             session.Inspect, true),
         Tool("select_winui_field", "Select a static WinUI TextBlock by unique x:Name and explicit AutomationId. " +
             "Use the trusted source. Replaces the last selection. No text is returned.", session.SelectWinUi, true),

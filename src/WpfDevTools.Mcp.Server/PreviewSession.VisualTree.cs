@@ -1,0 +1,69 @@
+using System.Diagnostics;
+using System.IO;
+using ModelContextProtocol.Protocol;
+using WpfDevTools.Inspector;
+
+namespace WpfDevTools.Mcp.Server;
+
+internal sealed partial class PreviewSession
+{
+    public Task<CallToolResult> VisualTree(string targetId, CancellationToken cancellationToken,
+        string? elementId = null, int? depth = null, string? filter = null, bool? compact = null,
+        int? pageSize = null, string? cursor = null) => ExecuteAsync(async token =>
+    {
+        if (targetId != address) return Stale();
+        var query = new TreeQuery(depth, filter, compact, pageSize, cursor);
+        if (!query.Valid(elementId))
+            return Failure("InvalidTreeQuery", "Use a current elementId, non-negative depth, short type filter " +
+                "and pageSize 1-64. Send only targetId and cursor for a continuation.");
+        var started = Stopwatch.GetTimestamp();
+        if (winApp != null)
+            return await WithWinUiErrors(async limit =>
+            {
+                var field = elementId != null && elementId == fieldId ? fieldPath : null;
+                return Present("winui", await winApp.VisualTree(query, elementId, field, limit));
+            }, token);
+        if (pipe == null || selected?.IsCurrent() != true)
+        {
+            Reset();
+            return Stale();
+        }
+        var reply = await Exchange("tree", elementId, token, query);
+        if (reply is not { Tree: { } result, Observation: null, Summary: null, Binding: null,
+            Number: null, Runtime: null, Visuals: null }) throw new InvalidDataException();
+        return Present("wpf", result);
+
+        CallToolResult Present(string framework, TreeResult result)
+        {
+            if (result.Page is not { } page)
+            {
+                if (result.Error == "StaleTarget")
+                {
+                    Reset();
+                    return Stale();
+                }
+                return result.Error switch
+                {
+                    "StaleElement" => Failure(result.Error, "Identify the intended element again before reading its subtree."),
+                    "TreeChanged" or "StaleCursor" => Failure(result.Error, "Start a fresh tree. Do not join these pages."),
+                    "TreeLimit" => Failure(result.Error, "The selection exceeds the tree limit. Narrow the request."),
+                    "TreeUnavailable" => Failure(result.Error, "The tree could not be inspected. No nodes were returned."),
+                    _ => throw new InvalidDataException()
+                };
+            }
+            if (result.Error != null || page.Nodes.Count > 64 || page.Nodes.Count > page.Matched ||
+                page.Visited is <= 0 or > VisualTally.Limit || page.Scanned < page.Visited ||
+                page.Matched > page.Visited || page.Nodes.Any(row => row == null ||
+                    row.Index < 0 || row.Index >= page.Visited || row.Type.Length is 0 or > 128 ||
+                    row.Name?.Length > 128 || row.ElementId != null && !Guid.TryParseExact(row.ElementId, "N", out _)))
+                throw new InvalidDataException();
+            return Result(new
+            {
+                success = true, targetId, framework, page.SnapshotId, page.RootKind, page.Scanned,
+                page.Visited, page.Matched, page.DepthLimited, page.Nodes, page.NextCursor,
+                truncated = page.DepthLimited || page.NextCursor != null,
+                elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds
+            });
+        }
+    }, TimeSpan.FromSeconds(20), cancellationToken);
+}

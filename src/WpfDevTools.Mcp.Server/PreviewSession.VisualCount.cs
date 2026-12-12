@@ -15,8 +15,11 @@ internal sealed partial class PreviewSession
         if (winApp != null)
             return await WithWinUiErrors(async limit =>
             {
-                if (elementId != null && (fieldPath == null || fieldId != elementId))
-                    return WinUiError("StaleElement");
+                if (elementId != null && elementId != fieldId)
+                {
+                    var total = await winApp.CountTreeSelection(elementId, limit);
+                    return total == null ? WinUiError("StaleElement") : Measured("winui", total.Value);
+                }
                 var count = await winApp.CountVisuals(elementId == null ? null : fieldPath, limit);
                 return Measured("winui", count);
             }, token);

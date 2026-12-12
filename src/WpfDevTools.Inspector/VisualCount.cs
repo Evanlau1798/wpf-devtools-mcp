@@ -23,7 +23,11 @@ public sealed partial class WindowInspection
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            if (elementId != null) selections.Remove(elementId);
+            if (elementId != null)
+            {
+                selections.Remove(elementId);
+                tree.Forget(elementId);
+            }
             throw;
         }
         catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
@@ -33,10 +37,11 @@ public sealed partial class WindowInspection
             return new(null, "TreeUnavailable");
         }
 
-        FrameworkElement? Root()
+        DependencyObject? Root()
         {
             if (elementId == null)
                 return Available(window) && PresentationSource.FromVisual(window)?.RootVisual == window ? window : null;
+            if (tree.Find(elementId) is { } anchor) return ResolveVisual(anchor);
             if (!selections.TryGetValue(elementId, out var selection) || Resolve(selection) is not { } node)
                 return null;
             if (selection.Binding is { } binding && (binding.MetadataOnly || !binding.IsCurrent(node)))
@@ -46,7 +51,11 @@ public sealed partial class WindowInspection
 
         VisualTally Stale()
         {
-            if (elementId != null) selections.Remove(elementId);
+            if (elementId != null)
+            {
+                selections.Remove(elementId);
+                tree.Forget(elementId);
+            }
             return new(null, elementId == null ? "StaleTarget" : "StaleElement");
         }
     }

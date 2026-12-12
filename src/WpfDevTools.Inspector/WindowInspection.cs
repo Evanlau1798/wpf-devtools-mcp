@@ -28,6 +28,7 @@ public sealed partial class WindowInspection(Window window)
     {
         window.VerifyAccess();
         selections.Clear();
+        tree.Clear();
         cancellation.ThrowIfCancellationRequested();
         if (!Available(window) || PresentationSource.FromVisual(window)?.RootVisual != window)
             return new([], true);
@@ -98,6 +99,7 @@ public sealed partial class WindowInspection(Window window)
         try
         {
             cancellation.ThrowIfCancellationRequested();
+            if (tree.Find(elementId) is { } anchor) return InspectVisualButton(elementId, anchor, cancellation);
             if (selections.TryGetValue(elementId, out var selected) && Resolve(selected) is ButtonBase button)
             {
                 cancellation.ThrowIfCancellationRequested();

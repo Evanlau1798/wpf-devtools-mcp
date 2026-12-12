@@ -21,7 +21,7 @@ internal static class InspectionSession
         {
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
-            if (hello is not { Method: "connect", Id: 1, ElementId: null } || hello.TargetId != Guid.Empty)
+            if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null } || hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
                 return;
@@ -67,6 +67,8 @@ internal static class InspectionSession
                     {
                         "ping" => new InspectionResponse(id, targetId, Runtime: new TargetRuntime(
                             RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture.ToString())),
+                        "tree" => new InspectionResponse(id, targetId,
+                            Tree: scope.VisualTree(request.ElementId, request.Tree!, action.Token)),
                         "count" => new InspectionResponse(id, targetId,
                             Visuals: scope.CountVisuals(request.ElementId, action.Token)),
                         "summary" => new InspectionResponse(id, targetId, Summary: scope.Summarize(action.Token)),
@@ -120,6 +122,8 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "tree" => request.Tree?.Valid(request.ElementId) == true,
+        _ when request.Tree != null => false,
         "summary" or "fields" or "commands" or "ping" => request.ElementId == null,
         "count" when request.ElementId == null => true,
         "inspect" or "binding" or "number" or "count" =>

@@ -21,7 +21,8 @@ internal static class InspectionSession
         {
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
-            if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null } || hello.TargetId != Guid.Empty)
+            if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null } ||
+                hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
                 return;
@@ -67,6 +68,8 @@ internal static class InspectionSession
                     {
                         "ping" => new InspectionResponse(id, targetId, Runtime: new TargetRuntime(
                             RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture.ToString())),
+                        var method when InspectionProtocol.IsPropertyRead(method) => new InspectionResponse(id, targetId,
+                            Property: scope.Diagnose(method, request.ElementId, request.Property!, action.Token)),
                         "tree" => new InspectionResponse(id, targetId,
                             Tree: scope.VisualTree(request.ElementId, request.Tree!, action.Token)),
                         "count" => new InspectionResponse(id, targetId,
@@ -122,6 +125,9 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        var method when InspectionProtocol.IsPropertyRead(method) =>
+            request.Tree == null && request.Property?.Valid(method, request.ElementId) == true,
+        _ when request.Property != null => false,
         "tree" => request.Tree?.Valid(request.ElementId) == true,
         _ when request.Tree != null => false,
         "summary" or "fields" or "commands" or "ping" => request.ElementId == null,

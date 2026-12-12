@@ -46,6 +46,18 @@ The count includes the root, generated template parts and any collapsed descenda
 
 WPF walks the selected tree on the Dispatcher. WinUI validates the whole DevTools surface before returning a count, including for a single field. The limit is 12,000 nodes in the traversed tree. `TreeLimit`, an incomplete tree or a WinApp output limit leaves the total unknown. On success, `rootIncluded` is true and `truncated` is false.
 
+## Find a WPF binding or an unexpected property value
+
+1. Choose the control in `get_visual_tree`. All three WPF connection modes support these reads. Start with `get_bindings(targetId, elementId, propertyName="Text")`. Check the returned owner to distinguish TextBox, TextBlock and ComboBox.
+2. For a form, call `get_bindings(targetId, elementId, recursive=true)`. Without an ID the root is the window. Each `location` is a zero-based visual path from this root, with an empty string at the root. Use a fresh tree to resolve the path before acting. A new summary invalidates tree IDs.
+3. Look at each property's `parts` in order. The first entry describes the outer expression. `parentIndex` links a child to its parent in that same array. A failed priority child can coexist with a working `activeChild`. Check `hasValidationError` separately from `status`. A snapshot cannot reconstruct past errors. `PathError` has several possible causes, including a null intermediate object.
+4. Call `get_dp_value_source(targetId, elementId, propertyName="Width")` for the winning base source. Check `isAnimated`, `isExpression`, `isCoerced` and `isCurrent` independently. For example, a local width can mask a style trigger. After the app clears the local value, query the same control again to verify which source wins.
+5. Call `get_dp_metadata` with the same arguments to check the default and flags for the actual derived control. A null metadata flag means it was unavailable. Use the public catalog owner in a query even when `registeredOwner` differs.
+
+Binding modes and update triggers describe the declaration. `Default` leaves the choice to WPF. `sourceKind` reports an explicit live source, element name or relative source when identifiable. `ImplicitOrUnknown` includes an explicit null source. Only simple member paths are shown. These queries omit input text, object values, converter parameters and validation messages. Value reads cover booleans, numbers and supported enums. Check `valueState` or `defaultState` for `Value`, `Null`, `NonFinite` or `Withheld`.
+
+`coverage="wpf-catalog"` covers [listed properties](reference/tools/index.md) on realized visuals. Check `checkedProperties` and `skippedBranches` before interpreting an empty array. PasswordBox branches are skipped. Each scan allows 2,048 nodes including skipped branch roots, 64 levels below the root, 64 expression parts in total and a 128 KiB private message. On `BindingLimit`, select a smaller subtree or a single property. On `StaleElement`, reacquire the intended instance.
+
 ## An enabled card does nothing
 
 Use `get_ui_summary(targetId, kind="commands")` to find WPF ButtonBase controls with a direct command binding, including unnamed cards. Identify the intended control by its type and visual location. Locations are local to this summary. If several controls match and you cannot distinguish them, stop.

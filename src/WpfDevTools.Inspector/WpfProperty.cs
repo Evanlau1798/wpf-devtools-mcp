@@ -1,0 +1,134 @@
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+
+namespace WpfDevTools.Inspector;
+
+internal sealed record PropertyQuery(string? PropertyName, bool Recursive = false)
+{
+    internal bool Valid(string method, string? elementId)
+    {
+        if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
+            return false;
+        if (PropertyName != null && (PropertyName.Length is 0 or > 128 || string.IsNullOrWhiteSpace(PropertyName)))
+            return false;
+        return method == "bindings" ||
+            method is "source" or "metadata" && !Recursive && PropertyName != null && elementId != null;
+    }
+}
+
+internal sealed record PropertyResult(string? Error = null, BindingScan? Scan = null,
+    PropertySource? Source = null, PropertyDefinition? Metadata = null);
+
+internal sealed record PropertySource(string Owner, string PropertyName, string BaseSource,
+    bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value);
+
+internal sealed record PropertyDefinition(string Owner, string RegisteredOwner, string PropertyName,
+    string TargetType, string PropertyType, bool Attached, bool ReadOnly, string DefaultState, JsonElement? DefaultValue,
+    bool? Inherits, bool? AffectsMeasure, bool? AffectsArrange, bool? AffectsRender, bool? BindsTwoWayByDefault,
+    string? DefaultUpdateSourceTrigger, bool? IsNotDataBindable);
+
+// Resolve framework DPs by the public owner and target type. Walking arbitrary CLR
+// properties or loading a type supplied by the client can run application code.
+internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool Attached = false)
+{
+    private static readonly WpfProperty[] Known =
+    [
+        new(typeof(UIElement), UIElement.IsEnabledProperty),
+        new(typeof(UIElement), UIElement.VisibilityProperty),
+        new(typeof(UIElement), UIElement.IsVisibleProperty),
+        new(typeof(UIElement), UIElement.OpacityProperty),
+        new(typeof(UIElement), UIElement.IsHitTestVisibleProperty),
+        new(typeof(UIElement), UIElement.FocusableProperty),
+        new(typeof(FrameworkElement), FrameworkElement.DataContextProperty),
+        new(typeof(FrameworkElement), FrameworkElement.WidthProperty),
+        new(typeof(FrameworkElement), FrameworkElement.HeightProperty),
+        new(typeof(FrameworkElement), FrameworkElement.ActualWidthProperty),
+        new(typeof(FrameworkElement), FrameworkElement.ActualHeightProperty),
+        new(typeof(FrameworkElement), FrameworkElement.MinWidthProperty),
+        new(typeof(FrameworkElement), FrameworkElement.MaxWidthProperty),
+        new(typeof(FrameworkElement), FrameworkElement.MinHeightProperty),
+        new(typeof(FrameworkElement), FrameworkElement.MaxHeightProperty),
+        new(typeof(FrameworkElement), FrameworkElement.HorizontalAlignmentProperty),
+        new(typeof(FrameworkElement), FrameworkElement.VerticalAlignmentProperty),
+        new(typeof(FrameworkElement), FrameworkElement.FlowDirectionProperty),
+        new(typeof(FrameworkElement), FrameworkElement.MarginProperty),
+        new(typeof(FrameworkElement), FrameworkElement.StyleProperty),
+        new(typeof(FrameworkElement), FrameworkElement.TagProperty),
+        new(typeof(FrameworkElement), FrameworkElement.ToolTipProperty),
+        new(typeof(Control), Control.TemplateProperty),
+        new(typeof(Control), Control.ForegroundProperty),
+        new(typeof(Control), Control.BackgroundProperty),
+        new(typeof(Control), Control.FontSizeProperty),
+        new(typeof(TextBlock), TextBlock.ForegroundProperty),
+        new(typeof(TextBlock), TextBlock.BackgroundProperty),
+        new(typeof(TextBlock), TextBlock.FontSizeProperty),
+        new(typeof(TextBlock), TextBlock.TextProperty),
+        new(typeof(TextBox), TextBox.TextProperty),
+        new(typeof(TextBoxBase), TextBoxBase.IsReadOnlyProperty),
+        new(typeof(ContentControl), ContentControl.ContentProperty),
+        new(typeof(ContentPresenter), ContentPresenter.ContentProperty),
+        new(typeof(ButtonBase), ButtonBase.CommandProperty),
+        new(typeof(ButtonBase), ButtonBase.CommandParameterProperty),
+        new(typeof(ToggleButton), ToggleButton.IsCheckedProperty),
+        new(typeof(ItemsControl), ItemsControl.ItemsSourceProperty),
+        new(typeof(Selector), Selector.SelectedItemProperty),
+        new(typeof(Selector), Selector.SelectedValueProperty),
+        new(typeof(Selector), Selector.SelectedIndexProperty),
+        new(typeof(ComboBox), ComboBox.TextProperty),
+        new(typeof(RangeBase), RangeBase.ValueProperty),
+        new(typeof(RangeBase), RangeBase.MinimumProperty),
+        new(typeof(RangeBase), RangeBase.MaximumProperty),
+        new(typeof(Grid), Grid.RowProperty, true),
+        new(typeof(Grid), Grid.ColumnProperty, true),
+        new(typeof(Grid), Grid.RowSpanProperty, true),
+        new(typeof(Grid), Grid.ColumnSpanProperty, true),
+        new(typeof(Panel), Panel.ZIndexProperty, true),
+        new(typeof(Validation), Validation.HasErrorProperty, true)
+    ];
+
+    internal static WpfProperty[] Select(string? name) => name == null ? Known :
+        Known.Where(p => name == p.Id.Name || name == p.Owner.Name + "." + p.Id.Name).ToArray();
+
+    internal bool Applies(DependencyObject node) => Attached ? node is UIElement : Owner.IsInstanceOfType(node);
+
+    internal PropertySource Observe(DependencyObject node)
+    {
+        var source = DependencyPropertyHelper.GetValueSource(node, Id);
+        var type = Nullable.GetUnderlyingType(Id.PropertyType) ?? Id.PropertyType;
+        // Never read object-typed values, input text, item collections or brush resources.
+        var value = type == typeof(bool) || type == typeof(int) || type == typeof(double) || type.IsEnum
+            ? Scalar(node.GetValue(Id)) : ("Withheld", (JsonElement?)null);
+        return new(Owner.Name, Id.Name, source.BaseValueSource.ToString(), source.IsExpression,
+            source.IsAnimated, source.IsCoerced, source.IsCurrent, value.Item1, value.Item2);
+    }
+
+    internal PropertyDefinition Describe(DependencyObject node)
+    {
+        var type = node.GetType();
+        var metadata = Id.GetMetadata(type);
+        var fm = metadata as FrameworkPropertyMetadata;
+        var (state, value) = Scalar(metadata.DefaultValue);
+        var propertyType = Nullable.GetUnderlyingType(Id.PropertyType) is { } underlying
+            ? underlying.Name + "?" : Id.PropertyType.Name;
+        return new(Owner.Name, Id.OwnerType.Name, Id.Name, type.Name, propertyType, Attached,
+            Id.ReadOnly, state, value, fm?.Inherits, fm?.AffectsMeasure, fm?.AffectsArrange,
+            fm?.AffectsRender, fm?.BindsTwoWayByDefault, fm?.DefaultUpdateSourceTrigger.ToString(),
+            fm?.IsNotDataBindable);
+    }
+
+    private static (string, JsonElement?) Scalar(object? value) => value switch
+    {
+        null => ("Null", null),
+        bool b => ("Value", JsonSerializer.SerializeToElement(b)),
+        int i => ("Value", JsonSerializer.SerializeToElement(i)),
+        double d when double.IsFinite(d) => ("Value", JsonSerializer.SerializeToElement(d)),
+        double d => ("NonFinite", JsonSerializer.SerializeToElement(double.IsNaN(d) ? "NaN" :
+            d > 0 ? "PositiveInfinity" : "NegativeInfinity")),
+        Visibility or HorizontalAlignment or VerticalAlignment or FlowDirection =>
+            ("Value", JsonSerializer.SerializeToElement(((Enum)value).ToString())),
+        "" => ("Value", JsonSerializer.SerializeToElement("")),
+        _ => ("Withheld", null)
+    };
+}

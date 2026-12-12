@@ -40,6 +40,14 @@ var options = new McpServerOptions
         Tool("get_ui_summary", "List named buttons (default), boundText for named bound TextBlocks, " +
             "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),
+        Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
+            "Filter by propertyName such as TextBox.Text. Covers a framework property catalog. No input values or history.",
+            session.Bindings, true),
+        Tool("get_dp_value_source", "Read the winning WPF source and independent expression, animation and coercion flags " +
+            "on one element. Use propertyName such as Visibility or Grid.Row. Only selected scalar values are returned.",
+            session.ValueSource, true),
+        Tool("get_dp_metadata", "Read WPF dependency property metadata for the actual selected type. " +
+            "Use propertyName such as Width or FrameworkElement.Width.", session.Metadata, true),
         Tool("get_binding", "Read the current simple Text binding and target value for one boundText ID. " +
             "UnresolvedSource describes the binding once without identifying a row. Get a fresh summary to retry. " +
             "PathError alone cannot distinguish a missing member from a null parent.", session.Binding, true),

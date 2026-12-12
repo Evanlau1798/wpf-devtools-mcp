@@ -46,6 +46,18 @@
 
 WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevTools Surface，指定欄位時也一樣。走訪上限為 12,000 個節點。遇到 `TreeLimit`、樹不完整或 WinApp 輸出超限，總數仍未知。成功時 `rootIncluded` 為真，`truncated` 為假。
 
+## 查明 WPF 綁定與屬性值來源
+
+1. 從 `get_visual_tree` 選取控制項。三種 WPF 接入方式都可用 `get_bindings(targetId, elementId, propertyName="Text")`。依回覆的 owner 區分 TextBox、TextBlock 與 ComboBox。
+2. 若要檢查整份表單，使用 `get_bindings(targetId, elementId, recursive=true)`。省略元素代號會從視窗開始。每個 `location` 是從本次根節點開始、由零起算的視覺子節點索引路徑，空字串代表根。操作前用目前的樹重新確認實例。取得新摘要後，舊樹代號失效。
+3. 逐項查看各屬性的 `parts`。第一筆是最外層運算式，`parentIndex` 指向同陣列的父項。PriorityBinding 某個子項失敗時，另一個 `activeChild` 仍可能正常。分開判讀 `hasValidationError` 與 `status`。查詢只反映當下，無法還原先前錯誤。`PathError` 也可能由中間物件為 null 引起。
+4. 呼叫 `get_dp_value_source(targetId, elementId, propertyName="Width")` 查目前生效的基礎來源。分別檢查 `isAnimated`、`isExpression`、`isCoerced`、`isCurrent`。例如本機寬度可能覆蓋樣式觸發條件，待應用程式清除本機值後，再查一次確認哪一層生效。
+5. 用相同參數呼叫 `get_dp_metadata`，核對實際衍生型別的預設值與旗標。旗標為 null 代表取不到。即使 `registeredOwner` 不同，查詢仍使用清單列出的 owner。
+
+綁定模式與更新時機依宣告呈現，`Default` 交由 WPF 決定。`sourceKind` 可辨認現存的指定來源、ElementName 或 RelativeSource。`ImplicitOrUnknown` 包含顯式指定 null。只顯示簡單成員路徑。這三項查詢不回傳輸入文字、物件值、轉換參數或驗證訊息。可取回布林、數字及支援的列舉值。請查看 `valueState` 或 `defaultState`，區分 `Value`、`Null`、`NonFinite` 和 `Withheld`。
+
+`coverage="wpf-catalog"` 僅涵蓋已建立視覺節點的[清單內屬性](reference/tools/index.md)。結果為空時請核對 `checkedProperties` 與 `skippedBranches`。查詢跳過 PasswordBox 整個分支。單次上限為 2,048 節點（含略過的分支根）、根以下 64 層、合計 64 個運算式及 128 KiB 內部訊息。遇到 `BindingLimit` 請縮小子樹或指定單一屬性，遇到 `StaleElement` 請重新定位。
+
 ## 卡片已啟用，操作卻沒有反應
 
 呼叫 `get_ui_summary(targetId, kind="commands")`，可找到直接綁定命令的 WPF ButtonBase 控制項，包括沒有名稱的卡片。依控制項型別與視覺樹位置辨識目標。位置只適用於當次摘要，若仍無法分辨就停止。

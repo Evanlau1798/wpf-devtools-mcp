@@ -96,7 +96,7 @@ internal sealed class BindingSelection
             ? result : new("StaleElement");
     }
 
-    private static bool SimplePath(string? path) =>
+    internal static bool SimplePath(string? path) =>
         path is { Length: > 0 and <= 128 } &&
         path.Split('.').All(part => part.Length > 0 && !char.IsDigit(part[0]) &&
             part.All(c => char.IsLetterOrDigit(c) || c == '_'));

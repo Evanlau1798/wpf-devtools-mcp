@@ -1,0 +1,85 @@
+using System.IO;
+using ModelContextProtocol.Protocol;
+using WpfDevTools.Inspector;
+
+namespace WpfDevTools.Mcp.Server;
+
+internal sealed partial class PreviewSession
+{
+    public Task<CallToolResult> Bindings(string targetId, CancellationToken cancellationToken,
+        string? elementId = null, string? propertyName = null, bool recursive = false) =>
+        Property(targetId, "bindings", elementId, new(propertyName, recursive), cancellationToken);
+
+    public Task<CallToolResult> ValueSource(string targetId, string elementId, string propertyName,
+        CancellationToken cancellationToken) =>
+        Property(targetId, "source", elementId, new(propertyName), cancellationToken);
+
+    public Task<CallToolResult> Metadata(string targetId, string elementId, string propertyName,
+        CancellationToken cancellationToken) =>
+        Property(targetId, "metadata", elementId, new(propertyName), cancellationToken);
+
+    private Task<CallToolResult> Property(string targetId, string method, string? elementId, PropertyQuery query,
+        CancellationToken cancellationToken) => ExecuteAsync(async token =>
+    {
+        if (targetId != address) return Stale();
+        if (winApp != null)
+            return Failure("Unsupported", "This property query requires WPF. Use read_winui_field on supported WinUI fields.");
+        if (pipe == null || selected?.IsCurrent() != true)
+        {
+            Reset();
+            return Stale();
+        }
+        if (!query.Valid(method, elementId))
+            return elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _))
+                ? Failure("InvalidElement", "Select a current WPF tree element.")
+                : UnsupportedProperty();
+
+        var reply = await Exchange(method, elementId, token, property: query);
+        if (reply is not { Property: { } result, Observation: null, Summary: null, Binding: null,
+            Number: null, Runtime: null }) throw new InvalidDataException();
+
+        if (result is { Error: { } error, Scan: null, Source: null, Metadata: null })
+        {
+            if (error == "StaleTarget")
+            {
+                Reset();
+                return Stale();
+            }
+            return error switch
+            {
+                "StaleElement" => Failure(error, "Select a fresh tree node after a layout or data change."),
+                "UnsupportedProperty" => UnsupportedProperty(),
+                "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
+                "PropertyUnavailable" => Failure(error, "The property could not be inspected in this state."),
+                _ => throw new InvalidDataException()
+            };
+        }
+        if (result.Error != null) throw new InvalidDataException();
+        if (method == "bindings" && result is { Scan: { } scan, Source: null, Metadata: null })
+        {
+            if (scan.Visited is < 1 or > 2048 || scan.CheckedProperties < 0 || scan.SkippedBranches < 0 ||
+                scan.Bindings.Count > 64 || scan.Bindings.Any(b => b is not { Parts.Count: > 0 } ||
+                    b.Parts.Any(p => p == null)) || scan.Bindings.Sum(b => b.Parts.Count) > 64)
+                throw new InvalidDataException();
+            return Result(new
+            {
+                success = true, targetId, elementId, query.Recursive, query.PropertyName,
+                coverage = "wpf-catalog", scan.Visited, scan.CheckedProperties, scan.SkippedBranches,
+                scan.Bindings, sourceEvaluated = false
+            });
+        }
+        if (method == "source" && result is { Source: { } source, Scan: null, Metadata: null })
+            return Result(new
+            {
+                success = true, targetId, elementId, source.Owner, source.PropertyName, source.BaseSource,
+                source.IsExpression, source.IsAnimated, source.IsCoerced, source.IsCurrent, source.ValueState,
+                source.Value, sourceEvaluated = false
+            });
+        if (method == "metadata" && result is { Metadata: { } metadata, Scan: null, Source: null })
+            return Result(new { success = true, targetId, elementId, metadata });
+        throw new InvalidDataException();
+    }, TimeSpan.FromSeconds(8), cancellationToken);
+
+    private static CallToolResult UnsupportedProperty() => Failure("UnsupportedProperty",
+        "Use an applicable WPF catalog property with exact casing, such as TextBox.Text or Grid.Row.");
+}

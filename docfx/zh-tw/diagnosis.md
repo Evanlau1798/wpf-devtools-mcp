@@ -56,6 +56,8 @@ WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有�
 3. 計數器可見時，呼叫 `read_winui_field(targetId, elementId, field="text")`，未操作前應顯示 `Count: 0`。若欄位消失，逐次指定 `regionVisibility`（上兩層）、`parentVisibility`（直接父層）或 `visibility`（欄位本身）。父層收合時，欄位自己的 Visibility 仍可能是 Visible。各次查詢代表不同時間點。
 4. 切換框架前先呼叫 `disconnect(targetId)`。重開 App 後重新連線與選取。缺少 WinApp、結果無效、逾時或視窗失效時，先排除該原因。WPF 可以獨立使用。
 
+若想知道哪一層設定決定了 Visibility，請依序選用欄位的 `visibilitySource`、直接父層的 `parentVisibilitySource` 或上兩層的 `regionVisibilitySource`。每次只回傳該元素當下生效的來源，支援 `Default`、`Style`、`Local`。例如本機設為 Visible 時，即使樣式原本設為 Collapsed，仍只會回報 `Local`，無法據此判斷該樣式是否存在。來源缺失或無法辨識時回報 `SourceUnavailable`，可繼續使用同一欄位代號查詢值。
+
 Server 透過官方實驗性操作 Surface.list 與 VisualTree.enumerate 在本機尋找唯一的欄位路徑。每次 VisualTree.query 都在記憶體內處理一個已選元素的完整屬性集合。讀文字時另行核對兩層容器、資料識別、可見性及無障礙元素的畫面位置。回覆只含指定欄位與對應識別碼。Server 不保存樹或屬性集合，主機可能保存指定欄位的回覆。單看 Visible 無法證明欄位沒有被其他內容遮住。
 
 ### 篩選後欄位消失

@@ -51,7 +51,7 @@ internal sealed partial class PreviewSession
         winApp = await WinAppClient.Connect(picked.File, picked.Entry, token);
         address = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId = address, mode = "winui-headless",
-            capabilities = new[] { "namedText", "visibility" } });
+            capabilities = new[] { "namedText", "visibility", "visibilitySource" } });
     }
 
     public Task<CallToolResult> SelectWinUi(string targetId, string name, string automationId,
@@ -94,7 +94,7 @@ internal sealed partial class PreviewSession
                 fieldPath = null;
                 fieldId = null;
             }
-            else if (e.Message is not ("InvalidField" or "FieldNotVisible" or "FieldTooLong"))
+            else if (e.Message is not ("InvalidField" or "FieldNotVisible" or "FieldTooLong" or "SourceUnavailable"))
                 Reset();
             return WinUiError(e.Message);
         }
@@ -112,7 +112,8 @@ internal sealed partial class PreviewSession
         "AmbiguousField" => "Use a unique x:Name. No candidate was selected.",
         "UnsupportedField" => "Use a static TextBlock under two supported containers.",
         "FieldNotVisible" => "Check regionVisibility, parentVisibility and visibility. Verify the record ID.",
-        "InvalidField" => "Specify regionVisibility, parentVisibility, visibility or text.",
+        "InvalidField" => "Use text, regionVisibility, parentVisibility or visibility. Append Source to a visibility field for its origin.",
+        "SourceUnavailable" => "The effective source could not be identified. Read the visibility value separately.",
         "FieldTooLong" => "The text exceeded the preview limit. No partial result is available.",
         "WinAppMissing" or "WinAppVersion" => "Check the local official WinApp CLI 0.8.0 x64 installation.",
         _ => "Check the Debug window and WinApp installation. Reconnect before reading again."

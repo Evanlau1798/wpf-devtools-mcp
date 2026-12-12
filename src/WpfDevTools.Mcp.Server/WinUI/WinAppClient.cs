@@ -75,18 +75,20 @@ internal sealed class WinAppClient : IWinUiProbe, IDisposable
         using var doc = await Project(path.Field, path.Parent.Handle,
             """fields:=["AutomationProperties.AutomationId"]""", token);
         WinUiResponse.Project(doc.RootElement.GetProperty("result"), path.Field, path.Parent.Handle,
-            path.AutomationId, includeText: false, keyOnly: true);
+            path.AutomationId, WinUiProjection.Key);
     }
 
-    public async Task<string> Query(VisualNode node, string? parent, string? key, CancellationToken token, bool includeText = false)
+    public async Task<string> Query(VisualNode node, string? parent, string? key, CancellationToken token,
+        WinUiProjection projection = WinUiProjection.Visibility)
     {
         // Only numeric handles from the validated tree are sent. Never pass UI names,
         // text, AutomationIds or caller-provided methods to the command line.
         const string visibility = """fields:=["Visibility"]""";
         const string identity = """fields:=["Visibility","AutomationProperties.AutomationId"]""";
         const string text = """fields:=["Visibility","AutomationProperties.AutomationId","Text"]""";
-        using var doc = await Project(node, parent, key == null ? visibility : includeText ? text : identity, token);
-        return WinUiResponse.Project(doc.RootElement.GetProperty("result"), node, parent, key, includeText);
+        var fields = key == null ? visibility : projection == WinUiProjection.Text ? text : identity;
+        using var doc = await Project(node, parent, fields, token);
+        return WinUiResponse.Project(doc.RootElement.GetProperty("result"), node, parent, key, projection);
     }
 
     private Task<JsonDocument> Project(VisualNode node, string? parent, string fields, CancellationToken token) =>

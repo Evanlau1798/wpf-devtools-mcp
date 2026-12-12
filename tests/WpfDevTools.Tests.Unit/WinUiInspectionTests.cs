@@ -29,12 +29,18 @@ public sealed class WinUiInspectionTests
         public Task<FieldPath> Locate(string name, string automationId, CancellationToken token) =>
             Task.FromResult(Current);
         public Task<bool> IsOnScreen(string automationId, CancellationToken token) => Task.FromResult(Visible);
-        public Task<string> Query(VisualNode node, string? parent, string? key, CancellationToken token, bool includeText = false)
+        public Task<string> Query(VisualNode node, string? parent, string? key, CancellationToken token,
+            WinUiProjection projection = WinUiProjection.Visibility)
         {
             if (node == Original.Field) FieldKeys.Add(key);
-            Queries.Add(node.Name + (includeText ? ".Text" : ".Visibility"));
+            Queries.Add(node.Name + "." + projection);
             if (Queries.Count == ReplaceAfter) Replace();
-            return Task.FromResult(includeText ? "125" : node.Name == Collapsed ? "Collapsed" : "Visible");
+            return Task.FromResult(projection switch
+            {
+                WinUiProjection.Text => "125",
+                WinUiProjection.VisibilitySource => "Style",
+                _ => node.Name == Collapsed ? "Collapsed" : "Visible"
+            });
         }
         public void Replace() => Current = Original with { Field = Original.Field with { Handle = "9000000000" } };
     }
@@ -114,6 +120,33 @@ public sealed class WinUiInspectionTests
         var app = new App();
         await Read(app, field);
         Assert.True(app.KeyChecks >= 2);
+    }
+
+    [Theory]
+    [InlineData("regionVisibilitySource", "Region")]
+    [InlineData("parentVisibilitySource", "Panel")]
+    [InlineData("visibilitySource", "Amount")]
+    public async Task ReportsOnlyTheSourceForOneSelectedLayerAndRejectsReplacement(string field, string layer)
+    {
+        var app = new App { Visible = false, Collapsed = layer };
+        Assert.Equal("Style", await Read(app, field));
+        Assert.Equal([layer + ".VisibilitySource"], app.Queries);
+        Assert.Equal(2, app.KeyChecks);
+        var replaced = new App { ReplaceAfter = 1 };
+        var failure = await Assert.ThrowsAsync<WinUiFault>(() => Read(replaced, field));
+        Assert.Equal("StaleElement", failure.Message);
+        var rebound = new App { ActualId = "EntryB" };
+        Assert.Equal("StaleElement", (await Assert.ThrowsAsync<WinUiFault>(() => Read(rebound, field))).Message);
+        Assert.Empty(rebound.Queries);
+    }
+
+    [Fact]
+    public async Task DoesNotAcceptArbitrarySourceNames()
+    {
+        var app = new App();
+        foreach (var field in new[] { "textSource", "VisibilitySource", "visibilitySourceSource" })
+            Assert.Equal("InvalidField", (await Assert.ThrowsAsync<WinUiFault>(() => Read(app, field))).Message);
+        Assert.Empty(app.Queries);
     }
 
     private static Task<string> Read(App app, string field = "text") =>

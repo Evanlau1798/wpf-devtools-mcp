@@ -5,7 +5,7 @@ A Windows desktop debugger for agents and developers. The first question we are 
 This repository is a fresh implementation. There is no installable release here yet. Earlier beta installers and environment variables do not apply to this tree.
 
 - **WPF** — the source build can inspect named buttons in a debug window. It reports effective `IsEnabled` and ancestor values without evaluating commands. Request `kind="boundText"` in the summary to inspect a named TextBlock with `get_binding`. This can return target text, so use appropriate development data.
-- **WinUI 3** — the same server supports a fixed TextBlock and two containers in an unpackaged debug app launched with Microsoft WinApp 0.8.0.
+- **WinUI 3** — the same server supports a fixed TextBlock and two containers in an unpackaged debug app launched with Microsoft WinApp 0.8.0. For each layer, it can report the current Visibility value or its effective source (Default, Style or Local).
 
 Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文文件](https://wpf-mcptools.evanlau1798.com/zh-tw/).
 

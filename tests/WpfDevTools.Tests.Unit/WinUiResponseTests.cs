@@ -73,5 +73,40 @@ public sealed class WinUiResponseTests
     }
 
     private static string Read(string json) => WinUiResponse.Project(
-        JsonSerializer.Deserialize<JsonElement>(json), Field, Parent.Handle, "EntryA");
+        JsonSerializer.Deserialize<JsonElement>(json), Field, Parent.Handle, "EntryA", WinUiProjection.Text);
+
+    [Theory]
+    [InlineData("Default")]
+    [InlineData("Style")]
+    [InlineData("Local")]
+    public void ReadsTheEffectiveSourceWithoutReturningTheValueOrAuthoredData(string source)
+    {
+        var sample = VisibilitySample(source);
+        Assert.Equal(source, WinUiResponse.Project(sample, Field, Parent.Handle, null, WinUiProjection.VisibilitySource));
+        Assert.Equal("Visible", WinUiResponse.Project(sample, Field, Parent.Handle, null, WinUiProjection.Visibility));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("SyntheticSecret")]
+    public void NeverGuessesOrEchoesMissingOrUnknownSource(string? source)
+    {
+        var sample = VisibilitySample(source);
+        var fault = Assert.Throws<WinUiFault>(() => WinUiResponse.Project(
+            sample, Field, Parent.Handle, null, WinUiProjection.VisibilitySource));
+        Assert.Equal("SourceUnavailable", fault.Message);
+        Assert.DoesNotContain("SyntheticSecret", fault.ToString());
+        Assert.Equal("Visible", WinUiResponse.Project(sample, Field, Parent.Handle, null, WinUiProjection.Visibility));
+    }
+
+    private static JsonElement VisibilitySample(string? source)
+    {
+        var obj = System.Text.Json.Nodes.JsonNode.Parse(Sample)!;
+        var fields = obj["matches"]![0]!["fields"]!.AsArray();
+        fields.RemoveAt(2);
+        fields.RemoveAt(1);
+        if (source != null) fields[0]!["valueSource"] = source;
+        return JsonSerializer.SerializeToElement(obj);
+    }
 }

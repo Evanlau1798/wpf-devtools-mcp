@@ -62,8 +62,10 @@ internal static class WinUiResponse
         "CommunityToolkit.WinUI.Controls.SwitchPresenter";
 
     // A successful command may still be incomplete, or have performed zero property reads.
-    internal static string Project(JsonElement result, VisualNode node, string? parent, string? automationId, bool includeText = true, bool keyOnly = false)
+    internal static string Project(JsonElement result, VisualNode node, string? parent, string? automationId,
+        WinUiProjection projection)
     {
+        bool includeText = projection == WinUiProjection.Text;
         var scope = result.GetProperty("scope");
         var matches = result.GetProperty("matches");
         if (!result.GetProperty("ok").GetBoolean() || result.GetProperty("status").GetString() != "read" ||
@@ -85,7 +87,7 @@ internal static class WinUiResponse
             throw new WinUiFault("StaleElement");
 
         var fields = row.GetProperty("fields");
-        if (keyOnly)
+        if (projection == WinUiProjection.Key)
         {
             if (automationId == null || fields.GetArrayLength() != 1 ||
                 !row.GetProperty("uniqueName").GetBoolean() ||
@@ -96,6 +98,14 @@ internal static class WinUiResponse
         if (fields.GetArrayLength() != (automationId == null ? 1 : includeText ? 3 : 2)) throw new WinUiFault();
         var visibility = Value("Visibility", "Microsoft.UI.Xaml.Visibility");
         if (visibility is not ("Visible" or "Collapsed")) throw new WinUiFault();
+        if (projection == WinUiProjection.VisibilitySource)
+        {
+            // Only the winning source for this one projected property was observed.
+            if (automationId != null || !fields[0].TryGetProperty("valueSource", out var source) ||
+                source.ValueKind != JsonValueKind.String || source.GetString() is not ("Local" or "Style" or "Default"))
+                throw new WinUiFault("SourceUnavailable");
+            return source.GetString()!;
+        }
         if (automationId == null) return visibility;
         if (!row.GetProperty("uniqueName").GetBoolean() || (includeText && visibility != "Visible") ||
             Value("AutomationProperties.AutomationId", "Windows.Foundation.String") != automationId)

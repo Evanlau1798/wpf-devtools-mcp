@@ -37,7 +37,8 @@ var options = new McpServerOptions
             session.Inspect, true),
         Tool("select_winui_field", "Select a static WinUI TextBlock by unique x:Name and explicit AutomationId. " +
             "Use the trusted source. Replaces the last selection. No text is returned.", session.SelectWinUi, true),
-        Tool("read_winui_field", "Read one field: regionVisibility (grandparent), parentVisibility, visibility or text. " +
+        Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
+            "Use regionVisibilitySource, parentVisibilitySource or visibilitySource for the winning source only (Default, Style or Local). " +
             "WinApp processes a full property set locally per selected node. Only the requested field is returned.",
             session.ReadWinUi, true),
         Tool("disconnect", "End the current session for targetId and forget all element IDs.", session.Disconnect, false)

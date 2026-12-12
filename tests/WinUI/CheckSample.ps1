@@ -75,10 +75,11 @@ try {
     $select = @{ targetId = $target; name = 'CounterText'; automationId = 'CounterDisplay' }
     $element = (Invoke-SampleTool 'select_winui_field' $select).elementId
     $request = @{ targetId = $target; elementId = $element; field = 'text' }
-    foreach ($field in 'regionVisibility', 'parentVisibility', 'visibility', 'text') {
+    foreach ($field in 'regionVisibility', 'parentVisibility', 'visibility', 'text',
+        'regionVisibilitySource', 'parentVisibilitySource', 'visibilitySource') {
         $request.field = $field
         $result = Invoke-SampleTool 'read_winui_field' $request
-        $expected = if ($field -eq 'text') { 'Count: 0' } else { 'Visible' }
+        $expected = if ($field -eq 'text') { 'Count: 0' } elseif ($field.EndsWith('Source')) { 'Default' } else { 'Visible' }
         if (!$element -or $result.elementId -cne $element -or $result.targetId -cne $target -or
             $result.field -cne $field -or $result.value -cne $expected -or
             @($result.psobject.Properties).Count -ne 5) { throw "Incorrect projection for $field." }

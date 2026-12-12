@@ -93,6 +93,22 @@ Call `get_resource_chain(targetId, elementId, resourceKey)` with one exact, case
 
 This query requires .NET 10 WPF. It checks up to 64 elements, 128 styles, 128 dictionary visits and 16,384 entries. A larger path returns `ResourceLimit` without a partial result. An unverifiable window path or unsupported storage can return `ResourcesUnavailable`. WinUI 3 returns `Unsupported`.
 
+## Why can a control have a size and still be missing?
+
+Select a node in `get_visual_tree` and call `get_layout_info` with the same `targetId` and `elementId`. Check the `layoutInfo` capability first. Sizes use device-independent pixels (DIPs). The requested `desired` size can include margins. The framework reports `actual` and `render` sizes. The query never forces a layout pass.
+
+### WPF
+
+1. Check `pathValid` first. When false, sizes and positions are null. A `collapsedDistance` of 0 means the element itself is collapsed, 1 means its visual parent, and so on. If null, wait for the app to finish layout. The `isMeasureValid` and `isArrangeValid` flags refer to the selected element only.
+2. Use `toWindow` with WPF matrix conventions to convert a local point to window DIPs. The axis-aligned `windowBounds` encloses the transformed render box. After rotation, `screenOriginPixels` can differ from its top left. This point is the element's origin in screen pixels. Read `dpiScaleX` and `dpiScaleY` separately.
+3. Call `get_clipping_info`. Follow `distance` up the visual path to identify each clip. Compare `clientBounds`, each clip's enclosing bounds and the final `intersectionBounds`. The `area` uses square DIPs. An empty intersection has null bounds. The calculation approximates curves with polygons and intersects filled regions. It describes the part of the render box inside the clips. Check `isVisible` separately. Siblings, opacity, masks and actual painted pixels can still affect what you see.
+
+Queries support up to 128 levels and 32 clips. Each flattened path is limited to 128 figures and 2,048 line endpoints. Supported clips include rectangles, ellipses, PathGeometry and StreamGeometry. Effects and unsupported paths return `LayoutUnavailable`. Oversized queries return `LayoutLimit`. For `LayoutCollapsed`, locate the collapsed visual. For `LayoutPending`, wait for layout.
+
+### WinUI 3
+
+Use a WinApp tree ID or a selected static TextBlock. The `rootOrigin` and `parentOrigin` are relative to the root and parent respectively. Missing measurements are null. Collapsed controls can retain previous sizes and `layoutValidity` is `Unknown`. These fields cannot reconstruct rotated or scaled bounds or verify clipping. Registering an SDK visual state root alone does not provide these measurements.
+
 ## Count realized visuals in either framework
 
 Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinApp TextBlock selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.

@@ -47,6 +47,8 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method == "clipping" && HasWinUi)
+            return Failure("Unsupported", "WinApp layout metrics do not identify clip geometry or occlusion.");
         if (method == "resources" && HasWinUi)
             return Failure("Unsupported", "WinUI property values cannot verify resource keys and dictionaries.");
         if (method == "triggers" && HasWinUi)
@@ -85,6 +87,8 @@ internal sealed partial class PreviewSession
         if (reply is not { Property: { } result, Observation: null, Summary: null, Binding: null,
             Number: null, Runtime: null }) throw new InvalidDataException();
 
+        if (result.Layout != null || result.Clipping != null)
+            return LayoutReport(targetId, elementId, method, result);
         if (result.Resources is { } resources)
         {
             if (method != "resources" || result is not { Error: null, Triggers: null, Styles: null, Template: null,
@@ -211,6 +215,10 @@ internal sealed partial class PreviewSession
                 "PropertyRegistryUnavailable" => Failure(error, "The WPF registration table could not be verified."),
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
                 "ValidationLimit" => Failure(error, "Inspect one element or reduce the error set. No partial data was returned."),
+                "LayoutPending" => Failure(error, "Wait for the app to finish layout, then read again."),
+                "LayoutCollapsed" => Failure(error, "Check collapsedDistance in get_layout_info for the collapsed visual."),
+                "LayoutUnavailable" => Failure(error, "Select a realized 2D WPF element with a supported visual path."),
+                "LayoutLimit" => Failure(error, "The selected visual path or clip geometry exceeds the inspection limit."),
                 "StyleUnavailable" => Failure(error, "Select a WPF FrameworkElement with verified style storage."),
                 "ResourceLimit" => Failure(error, "The resource chain exceeds the inspection limit."),
                 "ResourcesUnavailable" => Failure(error, "Select a WPF element with a verifiable resource path."),
@@ -279,10 +287,21 @@ internal sealed partial class PreviewSession
     private Task<CallToolResult> WinUiProperty(string targetId, string method, string? elementId,
         PropertyQuery query, CancellationToken token)
     {
-        if (method != "source")
+        if (method is not ("source" or "layout"))
             return Task.FromResult(Failure("Unsupported", "Use get_dp_value_source for supported WinUI fields."));
         if (elementId == null || elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _))
             return Task.FromResult(Failure("InvalidElement", "Select a current WinUI tree element or named field."));
+        if (method == "layout")
+            return WithWinUiErrors(async limit =>
+            {
+                var facts = await winApp!.Layout(elementId, elementId == fieldId ? fieldPath : null, limit);
+                return Result(new
+                {
+                    success = true, targetId, elementId, framework = "winui", source = "winapp", unit = "dip",
+                    facts.Actual, facts.Desired, facts.Render, facts.RootOrigin, facts.ParentOrigin,
+                    layoutValidity = "Unknown"
+                });
+            }, token);
         var property = query.PropertyName switch
         {
             "Width" or "FrameworkElement.Width" => "Width",

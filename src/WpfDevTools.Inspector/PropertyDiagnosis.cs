@@ -30,10 +30,11 @@ public sealed partial class WindowInspection
         try
         {
             token.ThrowIfCancellationRequested();
-            if (method is "scope" or "xaml" or "styles" or "template" or "triggers" or "resources" &&
+            if (method is "scope" or "xaml" or "styles" or "template" or "triggers" or "resources" or "layout" or "clipping" &&
                 elementId != null && RequiresCustomChildren(elementId))
                 return new(method switch
                 {
+                    "layout" or "clipping" => "LayoutUnavailable",
                     "scope" => "ScopeUnavailable", "xaml" => "XamlUnavailable", "resources" => "ResourcesUnavailable",
                     "styles" => "StyleUnavailable", "triggers" => "TriggersUnavailable", _ => "TemplateUnavailable"
                 });
@@ -42,7 +43,9 @@ public sealed partial class WindowInspection
 
             PropertyResult result;
             PropertyIndex? properties = null;
-            if (method == "resources" && query.PropertyName == null)
+            if (method is "layout" or "clipping")
+                result = ReadLayout(node, method == "clipping", token);
+            else if (method == "resources" && query.PropertyName == null)
                 result = ReadResources(node, query.ResourceKey!, null, token);
             else if (method == "triggers")
                 result = ReadTriggers(node, token);

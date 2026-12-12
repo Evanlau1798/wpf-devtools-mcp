@@ -22,8 +22,9 @@ public sealed partial class McpProcessTests
         await using var client = new Client();
         await client.Initialize();
         var listing = await client.Invoke("tools/list", new { });
-        Assert.Equal(new[] { "connect", "disconnect", "get_applied_styles", "get_binding", "get_bindings", "get_dp_metadata",
-                "get_dp_value_source", "get_interaction_readiness", "get_logical_tree", "get_namescope", "get_processes",
+        Assert.Equal(new[] { "connect", "disconnect", "get_applied_styles", "get_binding", "get_bindings", "get_clipping_info",
+                "get_dp_metadata",
+                "get_dp_value_source", "get_interaction_readiness", "get_layout_info", "get_logical_tree", "get_namescope", "get_processes",
                 "get_resource_chain", "get_template_tree", "get_triggers", "get_ui_summary", "get_validation_errors", "get_viewmodel",
                 "get_visual_count",
                 "get_visual_tree", "ping", "read_binding_number",

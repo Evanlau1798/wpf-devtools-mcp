@@ -75,7 +75,7 @@ internal sealed partial class PreviewSession
 
         address = Guid.NewGuid().ToString("N");
         string[] official = winApp == null ? [] :
-            ["namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree", "dpValueSource"];
+            ["namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree", "dpValueSource", "layoutInfo"];
         var sdk = new List<string>();
         if (winSdk != null)
         {

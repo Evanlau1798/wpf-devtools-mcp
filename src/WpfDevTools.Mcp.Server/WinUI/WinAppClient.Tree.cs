@@ -22,19 +22,19 @@ internal sealed partial class WinAppClient
         return result;
     }
 
-    internal async Task<WinUiValue> ValueSource(string id, FieldPath? field, string property, CancellationToken token)
-    {
-        var prior = field == null ? tree.Find(id) : null;
-        if (field == null && prior == null) throw new WinUiFault("StaleElement");
-        try
+    internal Task<WinUiLayout> Layout(string id, FieldPath? field, CancellationToken token) =>
+        InspectVisual(id, field, async current =>
         {
-            var before = await ReadStructure(token);
-            var current = prior == null ? before.Select(field) : before.Resolve(prior);
-            if (current == null) throw new WinUiFault("StaleElement");
+            string handle = current.Node.Handle;
+            using var doc = await Call("Layout.get", ["root=" + handle, "handle=" + handle], token);
+            return WinUiLayout.Read(doc.RootElement.GetProperty("result"), handle);
+        }, token);
+
+    internal Task<WinUiValue> ValueSource(string id, FieldPath? field, string property, CancellationToken token) =>
+        InspectVisual(id, field, async current =>
+        {
             if (property is "Height" or "Style" or "Template" && current.Node.Type != "Microsoft.UI.Xaml.Controls.Button")
                 throw new WinUiFault("UnsupportedProperty");
-            if (field != null) await VerifyKey(field, token);
-
             // The CLI receives a fixed projection and the validated handle, never client strings.
             var fields = property switch
             {
@@ -47,7 +47,22 @@ internal sealed partial class WinAppClient
             };
             var parent = current.Parent?.Node.Handle;
             using var doc = await Project(current.Node, parent, fields, token);
-            var value = WinUiResponse.Property(doc.RootElement.GetProperty("result"), current.Node, parent, property);
+            return WinUiResponse.Property(doc.RootElement.GetProperty("result"), current.Node, parent, property);
+        }, token);
+
+    private async Task<T> InspectVisual<T>(string id, FieldPath? field, Func<WinVisual, Task<T>> inspect,
+        CancellationToken token)
+    {
+        var prior = field == null ? tree.Find(id) : null;
+        if (field == null && prior == null) throw new WinUiFault("StaleElement");
+        try
+        {
+            var before = await ReadStructure(token);
+            var current = prior == null ? before.Select(field) : before.Resolve(prior);
+            if (current == null) throw new WinUiFault("StaleElement");
+            if (field != null) await VerifyKey(field, token);
+
+            var value = await inspect(current);
             var after = await ReadStructure(token);
             if (after.Resolve(current) is not { } confirmed || field != null && after.Select(field) != confirmed)
                 throw new WinUiFault("StaleElement");

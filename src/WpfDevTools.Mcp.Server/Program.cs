@@ -56,6 +56,11 @@ var options = new McpServerOptions
         Tool("get_template_tree", "Inspect the realized WPF ControlTemplate for the selected control. Check state, " +
             "namesVerified and skippedBranches. Includes only parts belonging to this owner. Never applies a template.",
             session.TemplateTree, true),
+        Tool("get_layout_info", "Read the selected visual's reported DIP sizes and coordinates without forcing layout. " +
+            "Check WPF validity before using window bounds. WinApp reports origins only. Neither proves visibility.",
+            session.LayoutInfo, true),
+        Tool("get_clipping_info", "Intersect the WPF render box with realized visual clips and the client area. " +
+            "Bounds are approximate window DIPs. Occlusion and painted pixels remain unknown.", session.ClippingInfo, true),
         Tool("get_triggers", "Check WPF style, theme, ControlTemplate and element triggers. Inspect each setter " +
             "effect separately. For WinUI, select an SDK rootKey to read visual state groups and current indices.",
             session.Triggers, true),

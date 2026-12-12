@@ -93,6 +93,22 @@
 
 限 .NET 10 WPF。最多走訪 64 個元素、128 個樣式、128 次字典和 16,384 個項目。超限回 `ResourceLimit` 且不回傳部分結果。無法驗證視窗路徑或儲存方式時可能回 `ResourcesUnavailable`。WinUI 3 回 `Unsupported`。
 
+## 控制項有尺寸，為什麼看不見
+
+從 `get_visual_tree` 選取元素，使用同一組 `targetId` 和 `elementId` 呼叫 `get_layout_info`。先核對 `layoutInfo` 能力。尺寸以 DIP 表示。`desired` 是排版要求，可能包含邊距。`actual` 與 `render` 是框架回報的尺寸。查詢不會強制排版。
+
+### WPF
+
+1. 先查 `pathValid`。若為假，尺寸和位置留空。`collapsedDistance` 為 0 表示本身收合，1 是視覺父層，依此類推。若為空，等程式排版完成後再查。`isMeasureValid` 和 `isArrangeValid` 只描述所選元素。
+2. `toWindow` 依 WPF 矩陣慣例把元素內的點轉為視窗 DIP。`windowBounds` 是轉換後呈現框的外接矩形。`screenOriginPixels` 是元素原點的螢幕座標，旋轉後可能不在外接矩形左上角。分別讀取兩軸的 `dpiScaleX` 和 `dpiScaleY`。
+3. 呼叫 `get_clipping_info`。沿視覺父層依 `distance` 找裁切者，對照 `clientBounds`、各層幾何的外接矩形及最後的 `intersectionBounds`。`area` 以平方 DIP 計算。交集為空時矩形留空。工具以多邊形近似曲線，分別計算各層填滿的區域。交集只代表呈現框通過裁切的範圍。另查 `isVisible`。同層遮擋、透明度、遮罩和實際繪出的像素均無法由交集判定。
+
+查詢上限為 128 層、32 個裁切區，每個展平後的路徑最多 128 個圖形與 2,048 個線段端點。支援矩形、橢圓、PathGeometry 和 StreamGeometry。特效或不支援的路徑會回報 `LayoutUnavailable`，超限回報 `LayoutLimit`。遇到 `LayoutCollapsed` 先查收合位置。`LayoutPending` 代表仍待排版。
+
+### WinUI 3
+
+使用 WinApp 的視覺樹代號或已選取的靜態 TextBlock。`rootOrigin` 和 `parentOrigin` 分別是相對根與父層的原點。缺少欄位時傳回空值。框架可能保留收合前的尺寸，`layoutValidity` 為 `Unknown`。這些欄位不足以重建旋轉或縮放後的外框，也無法驗證裁切。只登錄 SDK 視覺狀態根無法提供這些讀值。
+
 ## 在兩個框架計算已建立的視覺節點
 
 呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。

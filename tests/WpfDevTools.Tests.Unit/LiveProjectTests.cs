@@ -31,7 +31,8 @@ public sealed partial class McpProcessTests
             Assert.False(connected.GetProperty("reusedExistingHost").GetBoolean());
             Assert.Equal(new[] { "namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                     "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree",
-                    "nameScope", "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain" },
+                    "nameScope", "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain",
+                    "layoutInfo", "clippingInfo" },
                 connected.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()));
             string targetId = connected.GetProperty("targetId").GetString()!;
             var scene = await client.Tool("get_ui_summary", new { targetId });

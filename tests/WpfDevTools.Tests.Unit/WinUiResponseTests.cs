@@ -100,6 +100,83 @@ public sealed class WinUiResponseTests
         Assert.Equal("Visible", WinUiResponse.Project(sample, Field, Parent.Handle, null, WinUiProjection.Visibility));
     }
 
+    [Theory]
+    [InlineData("125")]
+    [InlineData("219")]
+    public void ProjectReadsTargetTextInTheObservedWinAppBindingShape(string text)
+    {
+        var sample = BoundText(text);
+        Assert.Equal(text, Read(sample));
+    }
+
+    [Theory]
+    [InlineData("unknown", "Binding", "Windows.Foundation.String")]
+    [InlineData("known", "Local", "Windows.Foundation.String")]
+    [InlineData("known", "Binding", "Microsoft.UI.Xaml.Data.Binding")]
+    [InlineData(null, "Binding", "Windows.Foundation.String")]
+    [InlineData("known", null, "Windows.Foundation.String")]
+    public void RejectsIncompleteOrConflictingBindingData(string? state, string? source, string type)
+    {
+        var sample = BoundText("SyntheticSecret", state, source, type);
+        var error = Assert.Throws<WinUiFault>(() => Read(sample));
+        Assert.DoesNotContain("SyntheticSecret", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("absent")]
+    [InlineData("null")]
+    [InlineData("number")]
+    public void ConfirmedBindingStillNeedsAnActualStringValue(string shape)
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(BoundText("125"))!;
+        var text = json["matches"]![0]!["fields"]![2]!.AsObject();
+        text.Remove("value");
+        if (shape == "number") text["value"] = 125;
+        if (shape == "null") text["value"] = null;
+        Assert.Throws<WinUiFault>(() => Read(json.ToJsonString()));
+    }
+
+    [Fact]
+    public void BindingMarkersCannotBypassTextOrIdentityChecks()
+    {
+        var value = BoundText("125");
+        Assert.Throws<WinUiFault>(() => Read(value.Replace("Visible", "Collapsed")));
+        Assert.Throws<WinUiFault>(() => Read(value.Replace("EntryA", "EntryB")));
+        Assert.Equal("FieldTooLong", Assert.Throws<WinUiFault>(() => Read(BoundText(new string('a', 513)))).Message);
+        var identity = System.Text.Json.Nodes.JsonNode.Parse(value)!;
+        var id = identity["matches"]![0]!["fields"]![1]!;
+        id["valueState"] = "binding";
+        id["bindingState"] = "known";
+        id["valueSource"] = "Binding";
+        Assert.Throws<WinUiFault>(() => Read(identity.ToJsonString()));
+    }
+
+    private static string BoundText(string value, string? state = "known", string? source = "Binding",
+        string type = "Windows.Foundation.String")
+    {
+        var obj = System.Text.Json.Nodes.JsonNode.Parse(Sample)!;
+        var text = obj["matches"]![0]!["fields"]![2]!;
+        text["value"] = value;
+        text["valueType"] = type;
+        text["valueState"] = "binding";
+        if (state != null) text["bindingState"] = state;
+        if (source != null) text["valueSource"] = source;
+        return obj.ToJsonString();
+    }
+
+    [Fact]
+    public void OnlyExplicitBindingEvidenceDistinguishesTextFromAnUnknownSource()
+    {
+        static string Marker(string json) => WinUiResponse.Project(JsonSerializer.Deserialize<JsonElement>(json),
+            Field, Parent.Handle, "EntryA", WinUiProjection.TextBinding);
+        Assert.Equal("Binding", Marker(BoundText("SyntheticSecret")));
+        Assert.Equal("Unknown", Marker(Sample));
+        Assert.Equal("Unknown", Marker(BoundText("125", "unknown", "Local")
+            .Replace("\"valueState\":\"binding\"", "\"valueState\":\"value\"")));
+        Assert.Throws<WinUiFault>(() => Marker(BoundText("125", "unknown", "Binding")));
+        Assert.Throws<WinUiFault>(() => Marker(BoundText("125").Replace("Visible", "Collapsed")));
+    }
+
     private static JsonElement VisibilitySample(string? source)
     {
         var obj = System.Text.Json.Nodes.JsonNode.Parse(Sample)!;

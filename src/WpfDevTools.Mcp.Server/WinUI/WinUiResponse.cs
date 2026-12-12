@@ -65,7 +65,8 @@ internal static class WinUiResponse
     internal static string Project(JsonElement result, VisualNode node, string? parent, string? automationId,
         WinUiProjection projection)
     {
-        bool includeText = projection == WinUiProjection.Text;
+        bool includeText = projection is WinUiProjection.Text or WinUiProjection.TextBinding;
+        if (includeText && automationId == null) throw new WinUiFault();
         var scope = result.GetProperty("scope");
         var matches = result.GetProperty("matches");
         if (!result.GetProperty("ok").GetBoolean() || result.GetProperty("status").GetString() != "read" ||
@@ -112,9 +113,25 @@ internal static class WinUiResponse
             throw new WinUiFault("StaleElement");
 
         if (!includeText) return visibility;
-        var text = Value("Text", "Windows.Foundation.String");
-        if (text.Length > 512) throw new WinUiFault("FieldTooLong");
-        return text;
+        foreach (var field in fields.EnumerateArray())
+        {
+            if (field.GetProperty("name").GetString() != "Text") continue;
+            if (field.GetProperty("valueType").GetString() != "Windows.Foundation.String" ||
+                !field.TryGetProperty("value", out var raw) || raw.ValueKind != JsonValueKind.String)
+                throw new WinUiFault();
+
+            string? state = field.GetProperty("valueState").GetString();
+            bool bound = state == "binding" &&
+                field.TryGetProperty("valueSource", out var origin) && origin.ValueEquals("Binding") &&
+                field.TryGetProperty("bindingState", out var binding) && binding.ValueEquals("known");
+            if (state != "value" && !bound) throw new WinUiFault();
+            string text = raw.GetString()!;
+            if (text.Length > 512) throw new WinUiFault("FieldTooLong");
+            // A compiled x:Bind and a literal can share the same Local projection.
+            if (projection == WinUiProjection.TextBinding) return bound ? "Binding" : "Unknown";
+            return text;
+        }
+        throw new WinUiFault();
 
         string Value(string name, string type)
         {

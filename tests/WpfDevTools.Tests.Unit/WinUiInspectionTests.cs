@@ -38,6 +38,7 @@ public sealed class WinUiInspectionTests
             return Task.FromResult(projection switch
             {
                 WinUiProjection.Text => "125",
+                WinUiProjection.TextBinding => "Binding",
                 WinUiProjection.VisibilitySource => "Style",
                 _ => node.Name == Collapsed ? "Collapsed" : "Visible"
             });
@@ -147,6 +148,19 @@ public sealed class WinUiInspectionTests
         foreach (var field in new[] { "textSource", "VisibilitySource", "visibilitySourceSource" })
             Assert.Equal("InvalidField", (await Assert.ThrowsAsync<WinUiFault>(() => Read(app, field))).Message);
         Assert.Empty(app.Queries);
+    }
+
+    [Fact]
+    public async Task TextBindingUsesTheSameVisibilityAndReplacementChecksAsText()
+    {
+        var app = new App();
+        Assert.Equal("Binding", await Read(app, "textBinding"));
+        Assert.Equal(["Region.Visibility", "Panel.Visibility", "Amount.Visibility", "Amount.TextBinding"], app.Queries);
+        var hidden = new App { Collapsed = "Panel" };
+        Assert.Equal("FieldNotVisible", (await Assert.ThrowsAsync<WinUiFault>(() => Read(hidden, "textBinding"))).Message);
+        Assert.DoesNotContain("Amount.TextBinding", hidden.Queries);
+        var stale = new App { ReplaceAfter = 4 };
+        Assert.Equal("StaleElement", (await Assert.ThrowsAsync<WinUiFault>(() => Read(stale, "textBinding"))).Message);
     }
 
     private static Task<string> Read(App app, string field = "text") =>

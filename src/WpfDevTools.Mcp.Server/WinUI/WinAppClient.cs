@@ -92,7 +92,8 @@ internal sealed class WinAppClient : IWinUiProbe, IDisposable
         const string visibility = """fields:=["Visibility"]""";
         const string identity = """fields:=["Visibility","AutomationProperties.AutomationId"]""";
         const string text = """fields:=["Visibility","AutomationProperties.AutomationId","Text"]""";
-        var fields = key == null ? visibility : projection == WinUiProjection.Text ? text : identity;
+        var fields = key == null ? visibility :
+            projection is WinUiProjection.Text or WinUiProjection.TextBinding ? text : identity;
         using var doc = await Project(node, parent, fields, token);
         return WinUiResponse.Project(doc.RootElement.GetProperty("result"), node, parent, key, projection);
     }

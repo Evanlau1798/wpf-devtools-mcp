@@ -42,6 +42,7 @@ var options = new McpServerOptions
         Tool("select_winui_field", "Select a static WinUI TextBlock by unique x:Name and explicit AutomationId. " +
             "Use the trusted source. Replaces the last selection. No text is returned.", session.SelectWinUi, true),
         Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
+            "For a visible field, textBinding returns Binding or Unknown without the text. Unknown includes compiled x:Bind. " +
             "Use regionVisibilitySource, parentVisibilitySource or visibilitySource for the winning source only (Default, Style or Local). " +
             "WinApp processes a full property set locally per selected node. Only the requested field is returned.",
             session.ReadWinUi, true),

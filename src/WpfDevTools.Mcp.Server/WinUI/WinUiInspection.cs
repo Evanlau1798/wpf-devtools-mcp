@@ -1,6 +1,6 @@
 namespace WpfDevTools.Mcp.Server.WinUI;
 
-internal enum WinUiProjection { Visibility, VisibilitySource, Text, Key }
+internal enum WinUiProjection { Visibility, VisibilitySource, Text, TextBinding, Key }
 
 internal interface IWinUiProbe
 {
@@ -15,7 +15,7 @@ internal static class WinUiInspection
 {
     internal static async Task<string> Read(IWinUiProbe app, FieldPath path, string field, CancellationToken token)
     {
-        if (field != "text")
+        if (field is not ("text" or "textBinding"))
         {
             var (node, parent) = field switch
             {
@@ -41,7 +41,8 @@ internal static class WinUiInspection
         await CheckLayer(path.Parent, path.Region.Handle);
         await CheckLayer(path.Field, path.Parent.Handle);
         await RequireVisible();
-        var text = await app.Query(path.Field, path.Parent.Handle, path.AutomationId, token, WinUiProjection.Text);
+        var requested = field == "text" ? WinUiProjection.Text : WinUiProjection.TextBinding;
+        var text = await app.Query(path.Field, path.Parent.Handle, path.AutomationId, token, requested);
         await VerifyPath();
         await RequireVisible();
         return text;

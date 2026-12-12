@@ -15,7 +15,7 @@ This development build exposes 24 tools over STDIO. Start with `connect`. If the
 | `serialize_to_xaml` | `targetId`, optional `elementId` | Reconstruct WPF logical content and selected static layout. Check each node's `omissions`. No original source, text or dynamic values. |
 | `get_applied_styles` | `targetId`, `elementId` | Active WPF styles, theme, BasedOn layers and setter property names. |
 | `get_template_tree` | `targetId`, `elementId` | Realized parts, names and parents for a WPF Control. Check `state`, `namesVerified` and `skippedBranches`. |
-| `get_triggers` | `targetId`, `elementId` | WPF trigger conditions, stored evidence and per-setter effects. Unknown conditions may still match. |
+| `get_triggers` | `targetId`, `elementId` | WPF trigger conditions, stored evidence and per-setter effects. Unknown conditions may still match. For a WinUI SDK root, inspect visual state groups and current indices. |
 | `get_resource_chain` | `targetId`, `elementId`, `resourceKey`, optional `propertyName` | WPF dictionary order and optional local dynamic reference. The first key match may differ from the current value source. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
@@ -27,7 +27,7 @@ This development build exposes 24 tools over STDIO. Start with `connect`. If the
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |
 | `get_binding` | `targetId`, `elementId` | Simple WPF TextBlock binding and, when available, target text. An unresolved source permits a single metadata read. |
 | `read_binding_number` | `targetId`, `elementId` | Runs a marked WPF application getter once per eligible ID. Use only if explicitly requested and `sourceReadAvailable` is true. Unavailable after late attachment. |
-| `select_winui_field` | `targetId` plus either `name` and `automationId` together or `validationKey` alone | Select a unique static WinApp TextBlock or an SDK TextBox by registration key. Replaces the last field and clears tree IDs. |
+| `select_winui_field` | `targetId` plus `name` and `automationId` together, or just `validationKey` or `rootKey` | Select a unique static WinApp TextBlock, SDK validation TextBox or SDK visual state root. Replaces the last field and clears tree IDs. |
 | `read_winui_field` | `targetId`, `elementId`, `field` | Reads one of `text`, `textBinding` (Binding or Unknown), `visibility`, `parentVisibility`, `regionVisibility` or the matching visibility field with `Source` appended. |
 | `disconnect` | `targetId` | Ends this session and invalidates its IDs. The debug host may remain available for reconnection. |
 

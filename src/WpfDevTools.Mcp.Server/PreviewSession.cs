@@ -234,6 +234,7 @@ internal sealed partial class PreviewSession : IDisposable
         winSdk?.Dispose();
         winSdk = null;
         validationSelection = null;
+        stateRoot = null;
         fieldId = null;
         fieldPath = null;
         pipe?.Dispose();

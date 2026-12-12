@@ -50,7 +50,9 @@ internal sealed partial class PreviewSession
         if (method == "resources" && HasWinUi)
             return Failure("Unsupported", "WinUI property values cannot verify resource keys and dictionaries.");
         if (method == "triggers" && HasWinUi)
-            return Failure("Unsupported", "WinUI property sources cannot identify the current visual state.");
+            return winSdk?.VisualStates == true
+                ? await WithWinUiErrors(limit => ReadStateGroups(targetId, elementId, limit), token, fromSdk: true)
+                : RequiresStates();
         if (method is "styles" or "template" && HasWinUi)
             return Failure("Unsupported", "WinUI cannot verify the full style chain or template ownership here.");
         if (method == "xaml" && HasWinUi)

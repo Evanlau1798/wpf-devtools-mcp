@@ -15,7 +15,7 @@
 | `serialize_to_xaml` | `targetId`，可選 `elementId` | 重建 WPF 邏輯內容與部分靜態版面。檢查各節點的 `omissions`。不含原始碼、文字及動態值。 |
 | `get_applied_styles` | `targetId`、`elementId` | 查 WPF 元素已套用的樣式、主題、BasedOn 層次及 setter 屬性名稱。 |
 | `get_template_tree` | `targetId`、`elementId` | 查 WPF Control 已實現的模板子項、名稱與父層。請核對 `state`、`namesVerified` 和 `skippedBranches`。 |
-| `get_triggers` | `targetId`、`elementId` | WPF 觸發器條件、現有求值證據及各 setter 的生效情形。`Unknown` 不代表不符合。 |
+| `get_triggers` | `targetId`、`elementId` | WPF 觸發器條件、現有求值證據及各 setter 的生效情形。`Unknown` 不代表不符合。 WinUI SDK 登錄根可查視覺狀態群組及目前索引。 |
 | `get_resource_chain` | `targetId`、`elementId`、`resourceKey`，選填 `propertyName` | 查 WPF 現有字典順序與本機動態引用。第一個含鍵的字典不保證仍在供值。 |
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
@@ -27,7 +27,7 @@
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |
 | `get_binding` | `targetId`、`elementId` | WPF TextBlock 的簡單綁定及可取得的目標文字。若無法確認來源，該代號僅能查詢一次綁定描述。 |
 | `read_binding_number` | `targetId`、`elementId` | 每個符合條件的代號可執行一次已標記的 WPF getter。僅在明確要求且 `sourceReadAvailable` 為真時使用。事後接入不提供。 |
-| `select_winui_field` | `targetId`，另傳 `name` 與 `automationId` 或單獨傳 `validationKey` | WinApp 定位名稱唯一的靜態 TextBlock，SDK 依登錄鍵定位驗證用 TextBox。切換會清除舊欄位和樹代號。 |
+| `select_winui_field` | `targetId`，另傳 `name` 與 `automationId`，或單獨傳 `validationKey` 或 `rootKey` | WinApp 定位名稱唯一的靜態 TextBlock，SDK 定位登錄的驗證 TextBox 或視覺狀態根。切換會清除舊欄位和樹代號。 |
 | `read_winui_field` | `targetId`、`elementId`、`field` | 單欄讀取 `text`、`textBinding`（Binding 或 Unknown）、`visibility`、`parentVisibility`、`regionVisibility`。三種顯隱欄位可在名稱末尾加 `Source` 查生效來源。 |
 | `disconnect` | `targetId` | 結束連線並使代號失效。偵錯主機仍可能接受重新連線。 |
 

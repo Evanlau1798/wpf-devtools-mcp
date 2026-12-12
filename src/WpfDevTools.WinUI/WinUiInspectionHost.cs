@@ -11,8 +11,12 @@ namespace WpfDevTools.WinUI;
 public static class WinUiInspectionHost
 {
     /// <summary>Call on the window's UI thread. Cancel to stop accepting requests.</summary>
+    public static Task ListenAsync(Window window, string serverExecutable, CancellationToken stop,
+        WinUiValidation? validation = null) => ListenAsync(window, serverExecutable, stop, validation, null);
+
+    /// <summary>Serve registered visual state roots and optional form validation in the same window.</summary>
     public static async Task ListenAsync(Window window, string serverExecutable, CancellationToken stop,
-        WinUiValidation? validation = null)
+        WinUiValidation? validation, WinUiVisualStates? visualStates)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentException.ThrowIfNullOrWhiteSpace(serverExecutable);
@@ -25,12 +29,13 @@ public static class WinUiInspectionHost
 
         var endpoint = new WinUiSdkEndpoint(new(owner, WinRT.Interop.WindowNative.GetWindowHandle(window)), Guid.NewGuid());
         if (!endpoint.Window.IsCurrent()) throw new InvalidOperationException("The window has closed.");
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop, validation?.Lifetime(window) ?? default);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop, validation?.Lifetime(window) ?? default,
+            visualStates?.Lifetime(window) ?? default);
         window.Closed += Closed;
         root.Unloaded += Unloaded;
         try
         {
-            await Listen(endpoint, Path.GetFullPath(serverExecutable), queue, Current, validation, lifetime.Token);
+            await Listen(endpoint, Path.GetFullPath(serverExecutable), queue, Current, validation, visualStates, lifetime.Token);
         }
         finally
         {
@@ -46,7 +51,7 @@ public static class WinUiInspectionHost
     }
 
     private static async Task Listen(WinUiSdkEndpoint endpoint, string serverExecutable, DispatcherQueue queue,
-        Func<bool> current, WinUiValidation? validation, CancellationToken stop)
+        Func<bool> current, WinUiValidation? validation, WinUiVisualStates? visualStates, CancellationToken stop)
     {
         using var pipe = new NamedPipeServerStream(endpoint.PipeName, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly |
@@ -59,7 +64,7 @@ public static class WinUiInspectionHost
                 if (WindowEndpoint.GetNamedPipeClientProcessId(pipe.SafePipeHandle, out int pid) &&
                     PeerProcess.FromId(pid) is { } requester &&
                     StringComparer.OrdinalIgnoreCase.Equals(requester.Executable, serverExecutable))
-                    await Serve(pipe, endpoint, requester, queue, current, validation, stop).ConfigureAwait(false);
+                    await Serve(pipe, endpoint, requester, queue, current, validation, visualStates, stop).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception e) when (e is IOException or JsonException or InvalidDataException or OperationCanceledException)
@@ -71,30 +76,34 @@ public static class WinUiInspectionHost
     }
 
     private static async Task Serve(NamedPipeServerStream pipe, WinUiSdkEndpoint endpoint, PeerProcess requester,
-        DispatcherQueue queue, Func<bool> current, WinUiValidation? validation, CancellationToken stop)
+        DispatcherQueue queue, Func<bool> current, WinUiValidation? validation, WinUiVisualStates? visualStates, CancellationToken stop)
     {
         Guid session = Guid.Empty;
-        for (long id = 1; ; id++)
+        try
         {
-            using var bound = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            if (id == 1) bound.CancelAfter(TimeSpan.FromSeconds(5));
-            var request = await WinUiMessage.Read(pipe, bound.Token).ConfigureAwait(false);
-            bound.CancelAfter(TimeSpan.FromSeconds(4));
-            if (request.Version != WinUiMessage.Current || request.Id != id || request.Registration != endpoint.Registration ||
-                request.Session != session || (id == 1) != (request.Method == "connect") ||
-                !request.ValidRequest(validation != null) || !ValidPeer()) return;
-            if (id == 1) session = Guid.NewGuid();
-            var reply = await Dispatch(queue, current, validation, request with { Session = session }, bound.Token)
-                .ConfigureAwait(false);
-            if (reply == null || !reply.ValidResponse(request) || !ValidPeer()) return;
-            await reply.Write(pipe, bound.Token).ConfigureAwait(false);
+            for (long id = 1; ; id++)
+            {
+                using var bound = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                if (id == 1) bound.CancelAfter(TimeSpan.FromSeconds(5));
+                var request = await WinUiMessage.Read(pipe, bound.Token).ConfigureAwait(false);
+                bound.CancelAfter(TimeSpan.FromSeconds(4));
+                if (request.Version != WinUiMessage.Current || request.Id != id || request.Registration != endpoint.Registration ||
+                    request.Session != session || (id == 1) != (request.Method == "connect") ||
+                    !request.ValidRequest(validation != null, visualStates != null) || !ValidPeer()) return;
+                if (id == 1) session = Guid.NewGuid();
+                var reply = await Dispatch(queue, current, validation, visualStates, request with { Session = session }, bound.Token)
+                    .ConfigureAwait(false);
+                if (reply == null || !reply.ValidResponse(request) || !ValidPeer()) return;
+                await reply.Write(pipe, bound.Token).ConfigureAwait(false);
+            }
         }
+        finally { visualStates?.Release(session); }
 
         bool ValidPeer() => endpoint.Window.IsCurrent() && PeerProcess.FromId(requester.Id) == requester;
     }
 
     private static async Task<WinUiMessage?> Dispatch(DispatcherQueue queue, Func<bool> current,
-        WinUiValidation? validation, WinUiMessage request, CancellationToken token)
+        WinUiValidation? validation, WinUiVisualStates? visualStates, WinUiMessage request, CancellationToken token)
     {
         var completion = new TaskCompletionSource<WinUiMessage?>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!queue.TryEnqueue(() =>
@@ -105,7 +114,9 @@ public static class WinUiInspectionHost
                 if (!current()) { completion.TrySetResult(null); return; }
                 var reply = request.Method switch
                 {
-                    "connect" => request with { CustomValidation = validation == null ? null : true },
+                    "connect" => request with { CustomValidation = validation == null ? null : true,
+                        VisualStates = visualStates == null ? null : true },
+                    "selectRoot" or "states" or "clearRoot" => visualStates!.Inspect(request),
                     "ping" => request,
                     _ => validation!.Inspect(request)
                 };

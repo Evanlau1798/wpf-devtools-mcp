@@ -9,7 +9,10 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ValidationKey = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Generation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Error = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedValidation? Validation = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedValidation? Validation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? VisualStates = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RootKey = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PublishedStates? StateGroups = null)
 {
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
@@ -21,11 +24,17 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     internal static bool ValidKey(string? key) => key is { Length: > 0 and <= 64 } &&
         char.IsAsciiLetter(key[0]) && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
-    internal bool ValidRequest(bool available)
+    internal bool ValidRequest(bool available, bool statesAvailable = false)
     {
-        if (CustomValidation != null || Error != null || Validation != null) return false;
+        if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
+            StateGroups != null) return false;
+        if (Method is "selectRoot" or "states")
+            return statesAvailable && ValidationKey == null && ValidKey(RootKey) &&
+                (Method == "selectRoot" ? Generation == null : Generation > 0);
+        if (RootKey != null) return false;
         return Method switch
         {
+            "clearRoot" => statesAvailable && ValidationKey == null && Generation == null,
             "connect" or "ping" => ValidationKey == null && Generation == null,
             "selectField" => available && ValidKey(ValidationKey) && Generation == null,
             "validation" => available && (ValidationKey == null ? Generation == null :
@@ -39,6 +48,17 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
+        if (RootKey != null || VisualStates != null && (Method != "connect" || VisualStates != true)) return false;
+        if (Method is "selectRoot" or "states")
+        {
+            if (Validation != null) return false;
+            if (Error != null)
+                return StateGroups == null && Generation == null && (Error == "StaleElement" ||
+                    (Method == "selectRoot" ? Error == "FieldNotFound" : Error is "StateLimit" or "StatesUnavailable"));
+            return Method == "selectRoot" ? Generation > 0 && StateGroups == null :
+                Generation == null && StateGroups?.Valid(request) == true;
+        }
+        if (StateGroups != null) return false;
         if (Error != null)
             return Generation == null && Validation == null && Method switch
             {
@@ -48,7 +68,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             };
         return Method switch
         {
-            "connect" or "ping" => Generation == null && Validation == null,
+            "connect" or "ping" or "clearRoot" => Generation == null && Validation == null,
             "selectField" => Generation > 0 && Validation == null,
             "validation" => Generation == null && Validation?.Valid(request) == true,
             _ => false
@@ -94,3 +114,30 @@ internal sealed record PublishedValidation(long Generation, long Revision, strin
         return true;
     }
 }
+
+internal sealed record PublishedStates(long Generation, string Key, StateGroup[] Groups)
+{
+    internal const int MaxGroups = 16;
+    internal const int MaxStates = 128;
+    internal const int MaxTriggers = 256;
+
+    internal bool Valid(WinUiMessage request)
+    {
+        if (Generation <= 0 || Generation != request.Generation || Key != request.RootKey ||
+            !WinUiMessage.ValidKey(Key) || Groups.Length is 0 or > MaxGroups) return false;
+        int states = MaxStates, triggers = MaxTriggers;
+        foreach (var group in Groups)
+        {
+            if (group == null || group.Name != null && !WinUiMessage.ValidKey(group.Name) ||
+                (states -= group.States.Length) < 0 ||
+                group.Current is int i && (i < 0 || i >= group.States.Length)) return false;
+            foreach (var state in group.States)
+                if (state == null || state.Name != null && !WinUiMessage.ValidKey(state.Name) ||
+                    (triggers -= state.Triggers.Length) < 0) return false;
+        }
+        return true;
+    }
+}
+
+internal sealed record StateGroup(string? Name, int? Current, StateItem[] States);
+internal sealed record StateItem(string? Name, bool?[] Triggers);

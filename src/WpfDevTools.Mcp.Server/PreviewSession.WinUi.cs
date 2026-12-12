@@ -76,8 +76,13 @@ internal sealed partial class PreviewSession
         address = Guid.NewGuid().ToString("N");
         string[] official = winApp == null ? [] :
             ["namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree", "dpValueSource"];
-        string[] sdk = winSdk == null ? [] : winSdk.CustomValidation
-            ? ["dispatcherPing", "customValidation"] : ["dispatcherPing"];
+        var sdk = new List<string>();
+        if (winSdk != null)
+        {
+            sdk.Add("dispatcherPing");
+            if (winSdk.CustomValidation) sdk.Add("customValidation");
+            if (winSdk.VisualStates) sdk.Add("visualStates");
+        }
         var providers = new List<object>();
         if (winApp != null) providers.Add(new { source = "winapp", version = "0.8.0", capabilities = official });
         if (winSdk != null) providers.Add(new { source = "sdk", version = "1", capabilities = sdk });
@@ -86,13 +91,25 @@ internal sealed partial class PreviewSession
     }
 
     public Task<CallToolResult> SelectWinUi(string targetId, CancellationToken cancellationToken,
-        string? name = null, string? automationId = null, string? validationKey = null) =>
+        string? name = null, string? automationId = null, string? validationKey = null, string? rootKey = null) =>
         WinUiOperation(targetId, async token =>
     {
+        if (stateRoot != null)
+        {
+            await winSdk!.ClearRoot(token);
+            stateRoot = null;
+        }
         validationSelection = null;
         fieldId = null;
         fieldPath = null;
         winApp?.ClearTree();
+        if (rootKey != null)
+        {
+            if (name != null || automationId != null || validationKey != null ||
+                !WpfDevTools.Inspector.WinUiMessage.ValidKey(rootKey))
+                return Failure("InvalidField", "Use only the registered WinUI state rootKey.");
+            return await SelectStateRoot(targetId, rootKey, token);
+        }
         if (validationKey != null)
         {
             if (name != null || automationId != null || !WpfDevTools.Inspector.WinUiMessage.ValidKey(validationKey))
@@ -108,7 +125,7 @@ internal sealed partial class PreviewSession
         await winApp.VerifyKey(fieldPath, token);
         fieldId = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId, elementId = fieldId });
-    }, cancellationToken, fromSdk: validationKey != null);
+    }, cancellationToken, fromSdk: validationKey != null || rootKey != null);
 
     public Task<CallToolResult> ReadWinUi(string targetId, string elementId, string field,
         CancellationToken cancellationToken) => WinUiOperation(targetId, async token =>
@@ -162,6 +179,11 @@ internal sealed partial class PreviewSession
                 "UnsupportedProperty" or "TreeLimit"))
                 Reset();
             return WinUiError(e.Message);
+        }
+        catch (IOException) when (fromSdk)
+        {
+            Reset();
+            return Stale();
         }
         catch (Exception e) when (WinAppWire.Malformed(e) || e is IOException or Win32Exception or
             ArgumentException or UnauthorizedAccessException)

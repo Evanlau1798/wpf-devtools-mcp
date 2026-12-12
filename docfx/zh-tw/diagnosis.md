@@ -79,7 +79,7 @@
 
 - 先看 `layer`、BasedOn 的 `depth` 和該層的 `order`。再看 `conditions` 的屬性、簡單 Binding 路徑、可提供的純量預期值、證據和 `match`。多條件需全部 `Matched`。一項確定不符合就回 `Unmatched`。缺少條件運算式時可見 `ExpressionNotCreated`，查詢不會為此建立 Binding。自訂物件不作比較，字串值不回傳。
 - 查每個 setter 的 `effect`。例如條件符合，但本機 Width 仍使 setter 成為 `Overridden`。條件未符合時回 `Inactive`。有同層競爭且能核實時，`winnerIndex` 是本次 triggers 陣列內從零起算的勝出列。只判定能確認優先序和純量宣告的生效者。未核實的高順位候選、動畫或運算式可能使結果為 `Unknown`。條件未知時，較低順位的樣式 setter 或預設值不足以證明它已被覆蓋。主題觸發器勝出時，`layer` 為 `Theme`，`baseSource` 為 `DefaultStyleTrigger`。
-- `Event` 僅描述事件宣告，不提供發生紀錄。此版不涵蓋 DataTemplate 的條件。超過 128 個宣告、條件和 setter 合計超過 512 筆或傳輸超限回覆 `TriggerLimit`。指定範本部件尚未實現、受保護或無法驗證時可能回覆 `TriggersUnavailable`。WinUI 3 的狀態群組仍未提供，對此工具回覆 `Unsupported`。
+- `Event` 僅描述事件宣告，不提供發生紀錄。此版不涵蓋 DataTemplate 的條件。超過 128 個宣告、條件和 setter 合計超過 512 筆或傳輸超限回覆 `TriggerLimit`。指定範本部件尚未實現、受保護或無法驗證時可能回覆 `TriggersUnavailable`。
 
 ## 找出含有指定鍵的資源字典
 
@@ -199,6 +199,23 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
 請在 UI 執行緒呼叫 `Begin`、`Publish` 和 `Cancel`。新工作使上一張票失效，遲到的發布回傳 false。資料來源變更或欄位卸載會讓整批結果及選取失效。若用同一物件切換業務列，請先呼叫 `Invalidate()`。同列一般更新只需開始新工作。若替換控制項，請重建表單與監聽。兩欄的發布版本相同無法證明它們代表相同資料列。
 
 同一視窗即使也由下方 WinApp 啟動，仍只列一筆。`winui-sdk` 不需要 WinApp。`winui-headless` 保留 WinApp 工具，也可同時包含 SDK。`ping` 會核對已連線的 SDK Dispatcher 和原 Surface。只有 SDK 時回 `winui-dispatcher`，兩者並用時分列 `dispatcherElapsedMs` 和 `surfaceElapsedMs`。新增來源須重連才可使用。任一來源消失時請重連並重新選取。兩個來源各自核發元素代號。切換選取的欄位會清除前次欄位和視覺代號。只有 WinApp 選取的欄位可查視覺樹及文字。
+
+## 查 WinUI 3 根元素的視覺狀態
+
+開發版可用 WinUI SDK 檢查已載入的視覺狀態群組。沿用前述視窗、UI 執行緒及伺服器執行檔。傳入實際持有群組的元素，例如控制項版面的 Grid，以及程式本來已持有的一個群組，例如原本用來訂閱狀態變化的群組。請勿為登錄而查詢名稱、用索引取第一組或主動切換狀態，這些操作可能提前執行延遲模板內的標記延伸。
+
+```csharp
+using var roots = new WinUiVisualStates(window, ("Main", layoutGrid, choices));
+await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, validation: null, visualStates: roots);
+```
+
+若要共用表單驗證，第四個參數傳入表單實例。登錄 1 至 64 個不同的根元素，固定識別字規則與表單相同。程式需保留既有參考。若同一批物件改指其他紀錄而 DataContext 不變，先呼叫 `roots.Invalidate()`。停止監聽後再釋放登錄。
+
+1. 在 `connect` 確認 SDK 公告了 `visualStates`。依序呼叫 `select_winui_field(targetId, rootKey="Main")` 及 `get_triggers(targetId, elementId)`。WinApp 樹代號和驗證欄位鍵無法識別狀態根。
+2. `groups` 內每組的 `current` 都從自身 `states` 陣列的零起算，沒有當前狀態時為 null。狀態內的 `triggers` 列出內建 StateTrigger 的旗標，任一成立即可啟用。其他條件型別及不符識別字規則的名稱回 null。程式也可以指定沒有觸發條件的狀態。
+3. 各群組分開核對。兩個狀態可能指定相同寬度，本機寫入寬度也可能不改變狀態。此查詢無法歸屬個別 setter 效果，不查 FrameworkElement 事件觸發器，也不回放歷史。
+
+SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位、卸載、更換資料、替換群組或到期後請重新選取。原根或登錄群組已消失時需重新登錄。缺少該能力回 `Unsupported`，狀態無法核實回 `StatesUnavailable`，同一根超過 16 個群組、128 個狀態或 256 個觸發條件回 `StateLimit`。錯誤不附帶部分清單。
 
 ## 查 WinUI 3 寬度與可見性的來源
 

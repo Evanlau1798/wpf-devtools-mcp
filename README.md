@@ -60,6 +60,8 @@ A normally started development window can opt into `WpfDevTools.WinUI`. Call `Wi
 
 Use `connect(framework="winui")`. Check `providers` for `customValidation`. Read the form with `get_validation_errors(targetId)`, or use `select_winui_field(targetId, validationKey="Amount")` and request just that field. Check `state` and registration coverage before drawing conclusions. WinApp and the SDK share one window ID when used together. Their element IDs are separate.
 
+To distinguish states with the same effective value, register a layout root and one group already held by your app using `WinUiVisualStates`. With the `visualStates` capability, call `select_winui_field(targetId, rootKey="Main")` and pass its `elementId` to `get_triggers`. The current state alone cannot prove which setter won.
+
 ### Use WinApp for visual and text queries
 
 Build a trusted local Windows x64 unpackaged C# Debug project. Use the same server registration and PowerShell 7.4 or later. Point the launcher at the complete [official WinApp CLI 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). For a Debug-Unpackaged build, add `-Configuration Debug-Unpackaged`.

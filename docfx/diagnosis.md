@@ -79,7 +79,7 @@ Call `get_triggers(targetId, elementId)` on a .NET 10 WPF element to inspect app
 
 - Start with `layer`, BasedOn `depth` and declaration `order` in that layer. Check the property, simple binding path, available scalar expectation, evidence and `match` under `conditions`. Multiple conditions must all match. One confirmed mismatch gives `Unmatched`. A missing condition expression can report `ExpressionNotCreated`. Inspection never requests a new binding. Custom objects are never compared. String values are withheld.
 - Read `effect` on each setter. A matching trigger can report `Overridden` when a local Width wins. An unmatched one reports `Inactive`. Where a same-layer winner can be verified, `winnerIndex` points to the winning row in this response’s zero-based triggers array. Attribution requires a verified order and supported scalar declaration. A higher unresolved candidate, animation or expression can leave the effect `Unknown`. When a condition is unknown, a fallback style setter or default value cannot establish an override. A winning theme trigger has `layer` set to `Theme` and `baseSource` set to `DefaultStyleTrigger`.
-- `Event` describes a declaration without event history. DataTemplate conditions are outside this query. More than 128 declarations, 512 combined conditions and setters, or an oversized response produce `TriggerLimit`. A named template part that is unrealized, protected or unverifiable can produce `TriggersUnavailable`. WinUI 3 state groups are unavailable. This tool returns `Unsupported` on WinUI 3.
+- `Event` describes a declaration without event history. DataTemplate conditions are outside this query. More than 128 declarations, 512 combined conditions and setters, or an oversized response produce `TriggerLimit`. A named template part that is unrealized, protected or unverifiable can produce `TriggersUnavailable`.
 
 ## Which dictionary contains this resource key?
 
@@ -199,6 +199,23 @@ Import `WpfDevTools.WinUI`. Use 1–64 unique field identifiers of up to 64 ASCI
 Call `Begin`, `Publish` and `Cancel` on the UI thread. Every new ticket supersedes prior work. A late completion returns false. A data context change or unload invalidates the batch and selection. Call `Invalidate()` before switching records in place on the same objects. Routine updates of one record only require a new ticket. Recreate the form and listener for replacement controls. A shared publication revision cannot establish that two fields represent the same record.
 
 A single window has one entry even when it also uses the WinApp launcher below. `winui-sdk` needs no WinApp. `winui-headless` keeps its WinApp tools and can also include the SDK. `ping` checks the SDK Dispatcher (`winui-dispatcher` alone) and the original surface when present. In a combined session it reports `dispatcherElapsedMs` and `surfaceElapsedMs` separately. A newly added provider requires a new connection. If one provider disappears, reconnect and reselect. The two providers issue separate element IDs. Switching the selected field clears prior field and visual IDs. Only WinApp selections support visual queries and text reads.
+
+## Check visual states on a WinUI 3 root
+
+The optional WinUI SDK can report visual states for a loaded layout root. Use the window, UI thread and server executable described above. Pass the actual element owning the groups, often a Grid, and one group your app already holds, for example to observe state changes. Avoid looking up names, accessing the first group by index or switching states just to register. Doing that could run markup extensions in a deferred template.
+
+```csharp
+using var roots = new WinUiVisualStates(window, ("Main", layoutGrid, choices));
+await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, validation: null, visualStates: roots);
+```
+
+To share a listener with form validation, pass the form in the fourth argument. Use 1–64 distinct roots with fixed development identifiers following the same rules as the form. Keep your existing references alive. Call `roots.Invalidate()` before reusing the same objects for another record without a DataContext change. Stop listening before disposing the registration.
+
+1. Check for the SDK capability `visualStates` in `connect`. Call `select_winui_field(targetId, rootKey="Main")`, then `get_triggers(targetId, elementId)`. WinApp tree IDs and validation keys cannot identify a state root.
+2. In each entry of `groups`, `current` is a zero-based index in that group's `states`, or null when no state is current. A state's `triggers` array reports built-in StateTrigger flags. Any active flag can enable that state. Other trigger types and names outside the identifier rules are returned as null. Programmatic state changes may have no triggers.
+3. Read each group separately. Two states can set the same width. A local width change can leave the current state unchanged. This query cannot attribute individual setter effects, inspect FrameworkElement event triggers or replay earlier transitions.
+
+The SDK holds the selected groups for at most two minutes. Reads do not renew the selection. Reselect after a field switch, unload, data change, group replacement or expiry. Register a new root if the original root or the supplied group is gone. Missing capability returns `Unsupported`. Unverifiable states return `StatesUnavailable`. More than 16 groups, 128 states or 256 triggers across a root return `StateLimit`. Errors contain no partial lists.
 
 ## Find the source of WinUI 3 width and visibility
 

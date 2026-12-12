@@ -56,8 +56,8 @@ var options = new McpServerOptions
         Tool("get_template_tree", "Inspect the realized WPF ControlTemplate for the selected control. Check state, " +
             "namesVerified and skippedBranches. Includes only parts belonging to this owner. Never applies a template.",
             session.TemplateTree, true),
-        Tool("get_triggers", "Check WPF style, theme, ControlTemplate and element triggers. Match describes the " +
-            "conditions. Inspect each setter effect separately. Unknown may indicate a binding WPF never evaluated.",
+        Tool("get_triggers", "Check WPF style, theme, ControlTemplate and element triggers. Inspect each setter " +
+            "effect separately. For WinUI, select an SDK rootKey to read visual state groups and current indices.",
             session.Triggers, true),
         Tool("get_resource_chain", "Inspect WPF dictionaries in lookup order for one exact string resourceKey. " +
             "Optionally check a local DynamicResource on propertyName. The first key does not prove the source " +
@@ -90,7 +90,7 @@ var options = new McpServerOptions
         Tool("get_interaction_readiness", "Inspect IsEnabled on a WPF summary button or visible button from get_visual_tree. IDs from commands also report binding state and command presence. No command evaluation.",
             session.Inspect, true),
         Tool("select_winui_field", "Use name and automationId together for a static WinApp TextBlock, or validationKey " +
-            "alone for a registered SDK TextBox with customValidation. Get identifiers from the trusted project. " +
+            "alone for an SDK validation TextBox, or rootKey alone for a registered SDK visual state root. " +
             "Replaces the last field selection and clears visual IDs. No text is returned.", session.SelectWinUi, true),
         Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
             "For a visible field, textBinding returns Binding or Unknown without the text. Unknown includes compiled x:Bind. " +

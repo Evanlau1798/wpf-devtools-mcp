@@ -129,6 +129,30 @@ public sealed class WindowInspection(Window window)
         return null;
     }
 
+    internal NumberRead ReadNumber(string elementId, CancellationToken cancellation)
+    {
+        window.VerifyAccess();
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (selections.TryGetValue(elementId, out var selected) &&
+                selected.Text is { } text && Resolve(selected) is TextBlock field && text.IsCurrent(field))
+            {
+                var result = text.ReadNumber(window, field, cancellation);
+                if (selections.TryGetValue(elementId, out var current) && ReferenceEquals(current, selected) &&
+                    ReferenceEquals(field, Resolve(selected)) && text.IsCurrent(field))
+                    return result;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            selections.Remove(elementId);
+            throw;
+        }
+        selections.Remove(elementId);
+        return new("StaleElement");
+    }
+
     private FrameworkElement? Resolve(Selection selection)
     {
         if (!Available(window) || PresentationSource.FromVisual(window)?.RootVisual != window)

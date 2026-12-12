@@ -19,9 +19,11 @@ For an existing framework-dependent .NET 10 WPF debug build, start your own app 
 ./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Start-WpfDebugApp.ps1 -ApplicationPath 'C:\dev\Orders\bin\Debug\net10.0-windows\Orders.exe'
 ```
 
-The [managed startup hook](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-startup-hook.md) is scoped to this launch. The app keeps the inspector until exit. The first loaded main window is available to the adjacent server. An app already running without diagnostics remains untouched. Use a non-optimized development build. Existing startup hooks are left alone.
+The [managed startup hook](https://github.com/dotnet/runtime/blob/main/docs/design/features/host-startup-hook.md) is scoped to this launch. The app keeps the inspector until exit. The first loaded main window is available to the adjacent server. An app already running without diagnostics remains untouched. Use a non-optimized development build. The launcher refuses to start if another startup hook or a WPF debug launch is already configured. It uses the executable directory and passes no command-line arguments.
 
 For an explicit SDK integration instead, reference `WpfDevTools.Inspector`. From the loaded window's dispatcher, start `WpfInspectionHost.ListenAsync(window, serverExecutable, stopToken)` once with the same absolute executable path. Observe the returned task for errors. It completes on closure or cancellation. Keep this out of production builds.
+
+An SDK app can mark a fast, side-effect-free public `int` or `decimal` property with `[InspectableNumber]` in its debug build. Only `read_binding_number` invokes that getter, once per eligible element ID. The basic workflow works without this optional feature.
 
 Your host manages tool approvals. DevTools opens no confirmation or selection window. The SDK checks the connecting process path in the same Windows user session. Anyone able to run that server under your account can use the enabled endpoint. Keep the installation and the account trusted.
 

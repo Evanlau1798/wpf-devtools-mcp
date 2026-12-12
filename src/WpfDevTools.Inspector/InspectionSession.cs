@@ -60,6 +60,8 @@ internal static class InspectionSession
                     {
                         "summary" or "fields" => new InspectionResponse(id, targetId,
                             Summary: scope.Summarize(request.Method == "fields", action.Token)),
+                        "number" => new InspectionResponse(id, targetId,
+                            Number: scope.ReadNumber(request.ElementId!, action.Token)),
                         "binding" => new InspectionResponse(id, targetId,
                             Binding: scope.InspectText(request.ElementId!, action.Token)),
                         _ => new InspectionResponse(id, targetId,
@@ -105,7 +107,7 @@ internal static class InspectionSession
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
         "summary" or "fields" => request.ElementId == null,
-        "inspect" or "binding" => request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
+        "inspect" or "binding" or "number" => request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
         _ => false
     };
 }

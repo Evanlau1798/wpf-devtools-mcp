@@ -16,6 +16,8 @@ var options = new McpServerOptions
             session.Summary, true),
         Tool("get_binding", "Read the current simple Text binding and target value for one boundText ID. " +
             "PathError alone cannot distinguish a missing member from a null parent.", session.Binding, true),
+        Tool("read_binding_number", "Runs one app getter. Use only for an explicitly requested source comparison " +
+            "when get_binding reports sourceReadAvailable. One attempt per element ID.", session.ReadNumber, false),
         Tool("get_interaction_readiness", "Inspect IsEnabled on elementId in targetId. The command is not evaluated.",
             session.Inspect, true),
         Tool("disconnect", "End the current session for targetId and forget all element IDs.", session.Disconnect, false)

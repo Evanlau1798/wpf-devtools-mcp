@@ -67,7 +67,7 @@ internal sealed class PreviewSession : IDisposable
             await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                reply.Summary != null || reply.Observation != null || reply.Binding != null || !selected.IsCurrent())
+                reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null || !selected.IsCurrent())
             {
                 Reset();
                 return reply.Error == "Denied"
@@ -90,6 +90,9 @@ internal sealed class PreviewSession : IDisposable
 
     public Task<CallToolResult> Binding(string targetId, string elementId, CancellationToken cancellationToken) =>
         Focus(targetId, "binding", elementId, cancellationToken);
+
+    public Task<CallToolResult> ReadNumber(string targetId, string elementId, CancellationToken cancellationToken) =>
+        Focus(targetId, "number", elementId, cancellationToken);
 
     public Task<CallToolResult> Inspect(string targetId, string elementId, CancellationToken cancellationToken) =>
         Focus(targetId, "inspect", elementId, cancellationToken);
@@ -123,6 +126,20 @@ internal sealed class PreviewSession : IDisposable
             if (reply.Id != sequence || reply.TargetId != grant || reply.Error != null || !selected.IsCurrent())
                 throw new InvalidDataException();
 
+            if (method == "number" && reply is { Number: { } read, Binding: null, Observation: null, Summary: null })
+            {
+                return read.Status switch
+                {
+                    "Observed" when read.Value != null => Result(new { success = true, targetId, elementId,
+                        read.Value, sourceEvaluated = true }),
+                    "SourceReadConsumed" => Failure(read.Status, "The getter was already attempted. Do not retry."),
+                    "GetterFailed" => Failure(read.Status, "The app getter failed. Do not retry."),
+                    "Unsupported" => Failure(read.Status, "Use the existing target value. The getter was not called."),
+                    "StaleElement" => Failure(read.Status, "The instance changed. Do not retry the getter."),
+                    _ => throw new InvalidDataException()
+                };
+            }
+            if (reply.Number != null) throw new InvalidDataException();
             if (elementId == null && reply is { Summary: { Elements.Count: <= 64 } summary, Observation: null, Binding: null })
                 return Result(new { success = true, targetId, summary.Elements, summary.Truncated });
             if (method == "binding" && reply is { Summary: null, Observation: null })
@@ -130,7 +147,8 @@ internal sealed class PreviewSession : IDisposable
                 if (reply.Binding is not { } binding)
                     return Failure("StaleElement", "Get a fresh boundText summary and identify the intended field again.");
                 return Result(new { success = true, targetId, elementId, binding.BindingStatus,
-                    binding.BindingPath, binding.TextState, binding.VisibleText, binding.SourceEvaluated });
+                    binding.BindingPath, binding.TextState, binding.VisibleText, binding.SourceEvaluated,
+                    binding.SourceReadAvailable });
             }
             if (method == "inspect" && reply is { Observation: { Path.Count: <= 32 } observation, Summary: null, Binding: null })
             {

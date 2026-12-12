@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace WpfDevTools.Inspector;
 
 internal sealed record BindingObservation(string BindingStatus, string? BindingPath, string? VisibleText,
-    string TextState)
+    string TextState, bool SourceReadAvailable = false)
 {
     public bool SourceEvaluated => false;
 }
@@ -16,8 +16,13 @@ internal sealed class TextSelection
     private readonly WeakReference<BindingExpression> expression;
     private readonly WeakReference<object>? source;
 
-    internal TextSelection(BindingExpression binding)
+    private readonly TimeProvider clock;
+    private long? offeredAt;
+    private bool consumed;
+
+    internal TextSelection(BindingExpression binding, TimeProvider? clock = null)
     {
+        this.clock = clock ?? TimeProvider.System;
         expression = new(binding);
         if (binding.ResolvedSource is { } row)
             source = new(row);
@@ -34,6 +39,7 @@ internal sealed class TextSelection
 
     internal BindingObservation? Read(Window window, TextBlock field)
     {
+        offeredAt = null;
         if (!IsCurrent(field) || !expression.TryGetTarget(out var binding)) return null;
         var status = binding.Status;
         string? path = binding.ParentBinding.Path?.Path;
@@ -49,7 +55,28 @@ internal sealed class TextSelection
         string? text = field.GetValue(TextBlock.TextProperty) as string;
         if (text is not { Length: <= 256 })
             return new(status.ToString(), path, null, "Unavailable");
-        return new(status.ToString(), path, text, "TargetValue");
+        bool available = !consumed && source != null && source.TryGetTarget(out var row) &&
+            NumberRead.Find(binding, row) != null;
+        if (available) offeredAt = clock.GetTimestamp();
+        return new(status.ToString(), path, text, "TargetValue", available);
+    }
+
+    internal NumberRead ReadNumber(Window window, TextBlock field, CancellationToken cancellation)
+    {
+        if (consumed) return new("SourceReadConsumed");
+        if (offeredAt is not { } time || clock.GetElapsedTime(time) >= TimeSpan.FromMinutes(1) ||
+            !expression.TryGetTarget(out var binding) || binding.Status != BindingStatus.Active ||
+            source == null || !source.TryGetTarget(out var row) || !IsCurrent(field) ||
+            !HasLayout(window, field) || NumberRead.Find(binding, row) is not { } property)
+            return new("Unsupported");
+        // All operations run on the owning Dispatcher. Consume before calling
+        // application code, including a getter which may throw or reenter.
+        cancellation.ThrowIfCancellationRequested();
+        consumed = true;
+        var result = NumberRead.Invoke(property, row);
+        cancellation.ThrowIfCancellationRequested();
+        return binding.Status == BindingStatus.Active && HasLayout(window, field)
+            ? result : new("StaleElement");
     }
 
     private static bool SimplePath(string? path) =>

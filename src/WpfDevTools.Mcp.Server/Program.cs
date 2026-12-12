@@ -59,6 +59,9 @@ var options = new McpServerOptions
         Tool("get_triggers", "Check WPF style, theme, ControlTemplate and element triggers. Match describes the " +
             "conditions. Inspect each setter effect separately. Unknown may indicate a binding WPF never evaluated.",
             session.Triggers, true),
+        Tool("get_resource_chain", "Inspect WPF dictionaries in lookup order for one exact string resourceKey. " +
+            "Optionally check a local DynamicResource on propertyName. The first key does not prove the source " +
+            "of the current value. No resource is evaluated.", session.ResourceChain, true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",

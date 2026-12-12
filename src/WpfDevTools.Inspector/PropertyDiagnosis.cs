@@ -30,11 +30,11 @@ public sealed partial class WindowInspection
         try
         {
             token.ThrowIfCancellationRequested();
-            if (method is "scope" or "xaml" or "styles" or "template" or "triggers" &&
+            if (method is "scope" or "xaml" or "styles" or "template" or "triggers" or "resources" &&
                 elementId != null && RequiresCustomChildren(elementId))
                 return new(method switch
                 {
-                    "scope" => "ScopeUnavailable", "xaml" => "XamlUnavailable",
+                    "scope" => "ScopeUnavailable", "xaml" => "XamlUnavailable", "resources" => "ResourcesUnavailable",
                     "styles" => "StyleUnavailable", "triggers" => "TriggersUnavailable", _ => "TemplateUnavailable"
                 });
             var root = TreeRoot(elementId);
@@ -42,7 +42,9 @@ public sealed partial class WindowInspection
 
             PropertyResult result;
             PropertyIndex? properties = null;
-            if (method == "triggers")
+            if (method == "resources" && query.PropertyName == null)
+                result = ReadResources(node, query.ResourceKey!, null, token);
+            else if (method == "triggers")
                 result = ReadTriggers(node, token);
             else if (method == "styles")
                 result = ReadStyles(node, token);
@@ -74,7 +76,8 @@ public sealed partial class WindowInspection
                 {
                     if (properties.Resolve(node, out var property) is { } error) return new(error);
                     if (property == null) return new("UnsupportedProperty");
-                    result = method == "metadata" ? new(Metadata: property.Describe(node)) :
+                    result = method == "resources" ? ReadResources(node, query.ResourceKey!, property.Id, token) :
+                        method == "metadata" ? new(Metadata: property.Describe(node)) :
                         new(Source: property.Observe(node));
                 }
             }

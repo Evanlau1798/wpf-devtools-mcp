@@ -6,6 +6,10 @@ namespace WpfDevTools.Mcp.Server;
 
 internal sealed partial class PreviewSession
 {
+    public Task<CallToolResult> ResourceChain(string targetId, string elementId, string resourceKey,
+        CancellationToken cancellationToken, string? propertyName = null) =>
+        Property(targetId, "resources", elementId, new(propertyName, ResourceKey: resourceKey), cancellationToken);
+
     public Task<CallToolResult> Triggers(string targetId, string elementId, CancellationToken cancellationToken) =>
         Property(targetId, "triggers", elementId, new(null), cancellationToken);
 
@@ -43,6 +47,8 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method == "resources" && HasWinUi)
+            return Failure("Unsupported", "WinUI property values cannot verify resource keys and dictionaries.");
         if (method == "triggers" && HasWinUi)
             return Failure("Unsupported", "WinUI property sources cannot identify the current visual state.");
         if (method is "styles" or "template" && HasWinUi)
@@ -65,6 +71,8 @@ internal sealed partial class PreviewSession
         {
             if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
                 return Failure("InvalidElement", "Select a current WPF tree element.");
+            if (method == "resources" && !query.ValidResourceKey)
+                return Failure("InvalidResourceKey", "Use an exact string key up to 256 UTF-16 code units.");
             if (method == "scope") return Failure("InvalidName", "Use an exact, nonblank name up to 128 characters.");
             return method == "viewModel"
                 ? Failure("InvalidPropertyName", "Use a nonblank CLR property name of up to 512 characters.")
@@ -75,6 +83,34 @@ internal sealed partial class PreviewSession
         if (reply is not { Property: { } result, Observation: null, Summary: null, Binding: null,
             Number: null, Runtime: null }) throw new InvalidDataException();
 
+        if (result.Resources is { } resources)
+        {
+            if (method != "resources" || result is not { Error: null, Triggers: null, Styles: null, Template: null,
+                Scope: null, Xaml: null, ViewModel: null, Scan: null, Source: null, Metadata: null } ||
+                resources.Chain.Count > Inspector.ResourceChain.MaxDictionaries ||
+                resources.Boundary is not ("Application" or "NoApplication" or "SkipToApp" or "SkipToTheme" or "SkipAll") ||
+                (query.PropertyName == null ? resources.Reference != "NotRequested" :
+                    resources.Reference is not ("Unknown" or "DynamicResource" or "DifferentKey")))
+                throw new InvalidDataException();
+            for (int i = 0; i < resources.Chain.Count; i++)
+            {
+                var row = resources.Chain[i];
+                if (row == null || !Guid.TryParseExact(row.DictionaryId, "N", out _) ||
+                    row.Layer is not ("Element" or "Style" or "Theme" or "Template" or "Application") ||
+                    (row.Layer == "Application" ? row.Distance != null : row.Distance is not (>= 0 and < 64)) ||
+                    (row.Layer is "Style" or "Theme" ? row.StyleDepth is not (>= 0 and < 128) : row.StyleDepth != null) ||
+                    (row.ParentIndex is int parent ? parent < 0 || parent >= i ||
+                        row.MergedIndex is not (>= 0 and < 128) : row.MergedIndex != null))
+                    throw new InvalidDataException();
+            }
+            return Result(new
+            {
+                success = true, targetId, elementId, resources.Reference, resources.Boundary, resources.Chain,
+                firstMatchId = resources.Chain.FirstOrDefault(row => row.ContainsKey)?.DictionaryId,
+                declaration = query.PropertyName == null ? "NotRequested" : "Unknown",
+                resolution = "Unknown", sourceEvaluated = false
+            });
+        }
         if (result.Triggers is { } triggers)
         {
             if (method != "triggers" || result is not { Error: null, Styles: null, Template: null, Scope: null,
@@ -174,6 +210,8 @@ internal sealed partial class PreviewSession
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
                 "ValidationLimit" => Failure(error, "Inspect one element or reduce the error set. No partial data was returned."),
                 "StyleUnavailable" => Failure(error, "Select a WPF FrameworkElement with verified style storage."),
+                "ResourceLimit" => Failure(error, "The resource chain exceeds the inspection limit."),
+                "ResourcesUnavailable" => Failure(error, "Select a WPF element with a verifiable resource path."),
                 "TriggerLimit" => Failure(error, "The trigger declarations exceed the inspection limit."),
                 "TriggersUnavailable" => Failure(error, "Select a WPF element with supported trigger storage."),
                 "StyleLimit" => Failure(error, "The applied style chains exceed the inspection limit."),

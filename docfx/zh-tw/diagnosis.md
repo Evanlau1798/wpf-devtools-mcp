@@ -81,6 +81,18 @@
 - 查每個 setter 的 `effect`。例如條件符合，但本機 Width 仍使 setter 成為 `Overridden`。條件未符合時回 `Inactive`。有同層競爭且能核實時，`winnerIndex` 是本次 triggers 陣列內從零起算的勝出列。只判定能確認優先序和純量宣告的生效者。未核實的高順位候選、動畫或運算式可能使結果為 `Unknown`。條件未知時，較低順位的樣式 setter 或預設值不足以證明它已被覆蓋。主題觸發器勝出時，`layer` 為 `Theme`，`baseSource` 為 `DefaultStyleTrigger`。
 - `Event` 僅描述事件宣告，不提供發生紀錄。此版不涵蓋 DataTemplate 的條件。超過 128 個宣告、條件和 setter 合計超過 512 筆或傳輸超限回覆 `TriggerLimit`。指定範本部件尚未實現、受保護或無法驗證時可能回覆 `TriggersUnavailable`。WinUI 3 的狀態群組仍未提供，對此工具回覆 `Unsupported`。
 
+## 找出含有指定鍵的資源字典
+
+呼叫 `get_resource_chain(targetId, elementId, resourceKey)`，指定最多 256 個 UTF-16 碼元、區分大小寫的完整字串鍵。空字串和空白字串各自精確比對。可加上 `propertyName`，例如 `MinWidth`，核對本機資源運算式。同名屬性請附註冊擁有者。
+
+- 按查找順序讀取 `chain`。每一列對應一份已存在的字典。`distance` 從所選元素開始計算框架父層數，Application 列沒有距離。依序檢查元素、樣式及 BasedOn 鏈、模板、主題樣式，再往上查祖先和應用程式。會考慮屬性本身的排除規則與繼承邊界。未查系統資源。
+- 先查字典自身，再按加入順序反向走訪合併字典。`parentIndex` 對應本次陣列中從零起算的上層字典列，`mergedIndex` 是合併集合中的原始索引。`dictionaryId` 只適用於目前連線內的比對。
+- 在 .NET 10，查找進入父層時會套用該層的 `Skip…Now`。若直接從該元素起查，仍可能查到自身和外層的鍵。`Skip…Next` 會先查自身再跳轉。`SkipToApp` 表示查找轉向應用程式，即使當時沒有 Application 物件也保留此資訊。
+- `firstMatchId` 指向第一份含有相同字串鍵的字典。若為 null，代表在 `boundary` 所示範圍內找不到此鍵。查詢不展開資源值或延遲項，也無法還原先前的解析結果。實測停用主題時，重新查找得到 160，控制項仍使用 207。請另以 `get_dp_value_source` 核對實際值。
+- `reference` 可核實本機 `DynamicResource`，或以 `DifferentKey` 表示使用了其他鍵，保留其他鍵的內容。無法確認時回 `Unknown`，省略屬性時回 `NotRequested`。常數與已解析的靜態引用可能完全相同。指定屬性時，原始宣告 `declaration` 與實際解析 `resolution` 仍為未知。
+
+限 .NET 10 WPF。最多走訪 64 個元素、128 個樣式、128 次字典和 16,384 個項目。超限回 `ResourceLimit` 且不回傳部分結果。無法驗證視窗路徑或儲存方式時可能回 `ResourcesUnavailable`。WinUI 3 回 `Unsupported`。
+
 ## 在兩個框架計算已建立的視覺節點
 
 呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。

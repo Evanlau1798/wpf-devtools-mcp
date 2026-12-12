@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 23 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 24 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -16,6 +16,7 @@
 | `get_applied_styles` | `targetId`、`elementId` | 查 WPF 元素已套用的樣式、主題、BasedOn 層次及 setter 屬性名稱。 |
 | `get_template_tree` | `targetId`、`elementId` | 查 WPF Control 已實現的模板子項、名稱與父層。請核對 `state`、`namesVerified` 和 `skippedBranches`。 |
 | `get_triggers` | `targetId`、`elementId` | WPF 觸發器條件、現有求值證據及各 setter 的生效情形。`Unknown` 不代表不符合。 |
+| `get_resource_chain` | `targetId`、`elementId`、`resourceKey`，選填 `propertyName` | 查 WPF 現有字典順序與本機動態引用。第一個含鍵的字典不保證仍在供值。 |
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |

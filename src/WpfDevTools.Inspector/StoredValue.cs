@@ -9,12 +9,16 @@ namespace WpfDevTools.Inspector;
 internal static class StoredValue
 {
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-    private static readonly Func<DependencyObject, DependencyProperty, object?>? Read = Bind();
+    private static readonly Func<DependencyObject, DependencyProperty, object?>? Read = Bind(false);
+    private static readonly Func<DependencyObject, DependencyProperty, object?>? Local = Bind(true);
 
     internal static object? Get(DependencyObject node, DependencyProperty property) =>
         Read == null ? DependencyProperty.UnsetValue : Read(node, property);
 
-    private static Func<DependencyObject, DependencyProperty, object?>? Bind()
+    internal static object? LocalExpression(DependencyObject node, DependencyProperty property) =>
+        Local?.Invoke(node, property);
+
+    private static Func<DependencyObject, DependencyProperty, object?>? Bind(bool raw)
     {
         var target = typeof(DependencyObject);
         var wpf = target.Assembly;
@@ -22,20 +26,21 @@ internal static class StoredValue
             wpf.GetType("System.Windows.EntryIndex") is not { } index ||
             wpf.GetType("System.Windows.EffectiveValueEntry") is not { } entry ||
             wpf.GetType("System.Windows.RequestFlags") is not { IsEnum: true } flags ||
-            !Enum.TryParse(flags, "DeferredReferences", out var deferred) || Convert.ToInt32(deferred) != 4)
+            !Enum.TryParse(flags, raw ? "RawEntry" : "DeferredReferences", out var request) ||
+            Convert.ToInt32(request) != (raw ? 16 : 4))
             return null;
 
         var lookup = target.GetMethod("LookupEntry", Flags, null, [typeof(int)], null);
         var current = target.GetMethod("GetValueEntry", Flags, null,
             [index, typeof(DependencyProperty), typeof(PropertyMetadata), flags], null);
-        var value = entry.GetProperty("Value", Flags);
+        var value = entry.GetProperty(raw ? "LocalValue" : "Value", Flags);
         if (lookup == null || lookup.ReturnType != index || current == null || current.ReturnType != entry ||
             value == null || value.PropertyType != typeof(object) || value.GetMethod == null) return null;
 
         return (node, id) =>
         {
             var position = lookup.Invoke(node, [id.GlobalIndex]);
-            var result = current.Invoke(node, [position, id, null, deferred]);
+            var result = current.Invoke(node, [position, id, null, request]);
             return value.GetValue(result);
         };
     }

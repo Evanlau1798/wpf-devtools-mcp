@@ -6,14 +6,18 @@ using System.Windows.Controls.Primitives;
 
 namespace WpfDevTools.Inspector;
 
-internal sealed record PropertyQuery(string? PropertyName, bool Recursive = false)
+internal sealed record PropertyQuery(string? PropertyName, bool Recursive = false, string? ResourceKey = null)
 {
+    internal bool ValidResourceKey => ResourceKey is { Length: <= 256 };
+
     internal bool Valid(string method, string? elementId)
     {
         if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
             return false;
         if (PropertyName != null && (PropertyName.Length is 0 or > 512 || string.IsNullOrWhiteSpace(PropertyName)))
             return false;
+        if (method == "resources") return elementId != null && !Recursive && ValidResourceKey;
+        if (ResourceKey != null) return false;
         if (method == "validation") return PropertyName == null && Recursive == (elementId == null);
         if (method == "viewModel") return elementId != null && !Recursive;
         if (method is "styles" or "template" or "triggers") return elementId != null && !Recursive && PropertyName == null;
@@ -31,7 +35,8 @@ internal sealed record PropertyResult(string? Error = null, BindingScan? Scan = 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SnippetNode[]? Xaml = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppliedStyles? Styles = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TemplateSnapshot? Template = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TriggerFact[]? Triggers = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TriggerFact[]? Triggers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResourceChain? Resources = null);
 
 internal sealed record PropertySource(string Owner, string PropertyName, string BaseSource,
     bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value);

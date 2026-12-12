@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 23 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 24 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -16,6 +16,7 @@ This development build exposes 23 tools over STDIO. Start with `connect`. If the
 | `get_applied_styles` | `targetId`, `elementId` | Active WPF styles, theme, BasedOn layers and setter property names. |
 | `get_template_tree` | `targetId`, `elementId` | Realized parts, names and parents for a WPF Control. Check `state`, `namesVerified` and `skippedBranches`. |
 | `get_triggers` | `targetId`, `elementId` | WPF trigger conditions, stored evidence and per-setter effects. Unknown conditions may still match. |
+| `get_resource_chain` | `targetId`, `elementId`, `resourceKey`, optional `propertyName` | WPF dictionary order and optional local dynamic reference. The first key match may differ from the current value source. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |

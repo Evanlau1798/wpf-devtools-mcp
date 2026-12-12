@@ -33,7 +33,7 @@ internal static class InspectionProtocol
 
     internal static bool IsPropertyRead(string method) =>
         method is "bindings" or "source" or "metadata" or "validation" or "viewModel" or "scope" or "xaml"
-            or "styles" or "template" or "triggers";
+            or "styles" or "template" or "triggers" or "resources";
 
     public static Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellation) =>
         PipeFrame.ReadAsync<T>(stream, cancellation);

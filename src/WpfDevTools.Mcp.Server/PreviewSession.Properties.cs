@@ -6,6 +6,9 @@ namespace WpfDevTools.Mcp.Server;
 
 internal sealed partial class PreviewSession
 {
+    public Task<CallToolResult> Triggers(string targetId, string elementId, CancellationToken cancellationToken) =>
+        Property(targetId, "triggers", elementId, new(null), cancellationToken);
+
     public Task<CallToolResult> AppliedStyles(string targetId, string elementId, CancellationToken cancellationToken) =>
         Property(targetId, "styles", elementId, new(null), cancellationToken);
 
@@ -40,6 +43,8 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken) => ExecuteAsync(async token =>
     {
         if (targetId != address) return Stale();
+        if (method == "triggers" && HasWinUi)
+            return Failure("Unsupported", "WinUI property sources cannot identify the current visual state.");
         if (method is "styles" or "template" && HasWinUi)
             return Failure("Unsupported", "WinUI cannot verify the full style chain or template ownership here.");
         if (method == "xaml" && HasWinUi)
@@ -70,6 +75,16 @@ internal sealed partial class PreviewSession
         if (reply is not { Property: { } result, Observation: null, Summary: null, Binding: null,
             Number: null, Runtime: null }) throw new InvalidDataException();
 
+        if (result.Triggers is { } triggers)
+        {
+            if (method != "triggers" || result is not { Error: null, Styles: null, Template: null, Scope: null,
+                    Xaml: null, ViewModel: null, Scan: null, Source: null, Metadata: null } ||
+                triggers.Length > 128 || triggers.Any(t => t == null || t.Setters.Any(w => w == null ||
+                    w.WinnerIndex is int winner && (winner < 0 || winner >= triggers.Length)) ||
+                    t.Conditions.Any(c => c == null)) ||
+                triggers.Sum(t => t.Setters.Count + t.Conditions.Count) > 512) throw new InvalidDataException();
+            return Result(new { success = true, targetId, elementId, triggers, sourceEvaluated = false });
+        }
         if (result.Styles != null || result.Template != null)
         {
             if (result is not { Error: null, Scope: null, Xaml: null, ViewModel: null, Scan: null,
@@ -159,6 +174,8 @@ internal sealed partial class PreviewSession
                 "BindingLimit" => Failure(error, "Narrow the subtree or specify one property. No partial data was returned."),
                 "ValidationLimit" => Failure(error, "Inspect one element or reduce the error set. No partial data was returned."),
                 "StyleUnavailable" => Failure(error, "Select a WPF FrameworkElement with verified style storage."),
+                "TriggerLimit" => Failure(error, "The trigger declarations exceed the inspection limit."),
+                "TriggersUnavailable" => Failure(error, "Select a WPF element with supported trigger storage."),
                 "StyleLimit" => Failure(error, "The applied style chains exceed the inspection limit."),
                 "TemplateUnavailable" => Failure(error, "Select a WPF Control with a verifiable template root."),
                 "TemplateLimit" => Failure(error, "The template exceeds the inspection limit."),
@@ -229,6 +246,7 @@ internal sealed partial class PreviewSession
         var property = query.PropertyName switch
         {
             "Width" or "FrameworkElement.Width" => "Width",
+            "Height" or "FrameworkElement.Height" => "Height",
             "Visibility" or "UIElement.Visibility" => "Visibility",
             "Style" or "FrameworkElement.Style" => "Style",
             "Template" or "Control.Template" => "Template",

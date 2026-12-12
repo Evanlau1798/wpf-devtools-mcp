@@ -47,6 +47,34 @@ public sealed class WinUiValueTests
     }
 
     [Fact]
+    public void ButtonDimensionsReportRealizedValuesWithoutInferringStateOrResourceIdentity()
+    {
+        var button = Field with { Type = "Microsoft.UI.Xaml.Controls.Button" };
+        JsonElement Observed(string property, string source, object? value, string state = "value")
+        {
+            var data = System.Text.Json.Nodes.JsonNode.Parse(Response(property, source, state, value).GetRawText())!;
+            var row = data["matches"]![0]!;
+            row["type"] = button.Type;
+            row["fields"]![0]!["bindingState"] = "unknown";
+            return JsonSerializer.SerializeToElement(data);
+        }
+        var width = WinUiResponse.Property(Observed("Width", "Animation", 132), button, "311", "Width");
+        Assert.Equal("Animation", width.BaseSource);
+        Assert.Equal(132d, width.Value);
+        var height = WinUiResponse.Property(Observed("Height", "Local", 64), button, "311", "Height");
+        Assert.Equal("Local", height.BaseSource);
+        Assert.Equal("Height", height.PropertyName);
+        Assert.Equal(64d, height.Value);
+        Assert.Throws<WinUiFault>(() => WinUiResponse.Property(
+            Response("Width", "Animation", value: 132d), Field, "311", "Width"));
+        foreach (var bad in new[] { Observed("Width", "Animation", null, "unset"),
+            Observed("Width", "Animation", 132, "binding"), Observed("Width", "Animation", -1) })
+            Assert.Throws<WinUiFault>(() => WinUiResponse.Property(bad, button, "311", "Width"));
+        Assert.Throws<WinUiFault>(() => WinUiResponse.Property(
+            Observed("Height", "Animation", 64), button, "311", "Height"));
+    }
+
+    [Fact]
     public void ButtonAppearanceUsesOnlyTheVerifiedPropertySourceWithoutInferringStyleIdentity()
     {
         var button = Field with { Type = "Microsoft.UI.Xaml.Controls.Button" };

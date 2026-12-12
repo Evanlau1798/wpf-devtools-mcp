@@ -43,6 +43,22 @@ internal static class WinUiResponse
         if (fields.GetArrayLength() != 1 || fields[0].GetProperty("name").GetString() != property)
             throw new WinUiFault();
         var item = fields[0];
+        if (property == "Height" || property == "Width" &&
+            item.TryGetProperty("valueSource", out var layer) && layer.ValueEquals("Animation"))
+        {
+            // State setters can appear as Animation. Neither the state name nor a
+            // resource key is implied by the numeric value or the source label.
+            if (node.Type != "Microsoft.UI.Xaml.Controls.Button" ||
+                !item.TryGetProperty("valueSource", out var origin) ||
+                (property == "Height" ? !origin.ValueEquals("Local") : !origin.ValueEquals("Animation")) ||
+                !item.GetProperty("valueType").ValueEquals("Windows.Foundation.Double") ||
+                !item.GetProperty("valueState").ValueEquals("value") ||
+                !item.TryGetProperty("bindingState", out var known) || !known.ValueEquals("unknown") ||
+                !item.TryGetProperty("value", out var raw) || raw.ValueKind != JsonValueKind.Number ||
+                !raw.TryGetDouble(out double size) || !double.IsFinite(size) || size < 0)
+                throw new WinUiFault("SourceUnavailable");
+            return new("FrameworkElement", property, origin.GetString()!, "Value", size);
+        }
         var source = WinningSource(item);
         var type = item.GetProperty("valueType").GetString();
         var state = item.GetProperty("valueState").GetString();

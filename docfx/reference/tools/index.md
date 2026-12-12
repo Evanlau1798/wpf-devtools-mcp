@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 22 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 23 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -15,13 +15,14 @@ This development build exposes 22 tools over STDIO. Start with `connect`. If the
 | `serialize_to_xaml` | `targetId`, optional `elementId` | Reconstruct WPF logical content and selected static layout. Check each node's `omissions`. No original source, text or dynamic values. |
 | `get_applied_styles` | `targetId`, `elementId` | Active WPF styles, theme, BasedOn layers and setter property names. |
 | `get_template_tree` | `targetId`, `elementId` | Realized parts, names and parents for a WPF Control. Check `state`, `namesVerified` and `skippedBranches`. |
+| `get_triggers` | `targetId`, `elementId` | WPF trigger conditions, stored evidence and per-setter effects. Unknown conditions may still match. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
 | `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. Specify one element and property without recursion for member path evidence and fallback status. |
 | `get_viewmodel` | `targetId`, `elementId`, optional `propertyName` | WPF DataContext chain and public CLR property declarations. Compare `contextIndex` only within this reply. Use an exact name to filter before the 64-property limit. No property values or command evaluation. |
 | `get_validation_errors` | `targetId`, optional `elementId` | Published WPF `errors` on the realized window or just one element. Check `bindingIssues` separately for path, transfer and pending update states. Omits messages. Background validation may still be running. WinUI `customValidation` covers registered TextBoxes. Check `state`. For a single field, use the ID selected by `validationKey`. |
-| `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. WinUI 3 supports the current value and source for Width and Visibility. On a Button, Style and Template report only the source. |
+| `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. WinUI 3 supports the current value and source for Width and Visibility. On a Button, Style and Template report only the source. Button also supports local Height and Width reported as Animation. |
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |
 | `get_binding` | `targetId`, `elementId` | Simple WPF TextBlock binding and, when available, target text. An unresolved source permits a single metadata read. |
 | `read_binding_number` | `targetId`, `elementId` | Runs a marked WPF application getter once per eligible ID. Use only if explicitly requested and `sourceReadAvailable` is true. Unavailable after late attachment. |

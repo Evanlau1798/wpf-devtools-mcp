@@ -56,6 +56,9 @@ var options = new McpServerOptions
         Tool("get_template_tree", "Inspect the realized WPF ControlTemplate for the selected control. Check state, " +
             "namesVerified and skippedBranches. Includes only parts belonging to this owner. Never applies a template.",
             session.TemplateTree, true),
+        Tool("get_triggers", "Check WPF style, theme, ControlTemplate and element triggers. Match describes the " +
+            "conditions. Inspect each setter effect separately. Unknown may indicate a binding WPF never evaluated.",
+            session.Triggers, true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. No input values or history.",
@@ -69,7 +72,8 @@ var options = new McpServerOptions
             "No values, getters or command evaluation. Check get_bindings for a binding's actual source kind.",
             session.ViewModel, true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
-            "WinUI supports Width and Visibility. For WinUI Button, Style and Template return only the DP source. " +
+            "WinUI supports Width and Visibility. WinUI Button adds local Height and animated Width. " +
+            "Style and Template on a WinUI Button return only the DP source. " +
             "Default Style does not rule out an implicit style. WPF also reports expression, animation " +
             "and coercion flags. Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",
             session.ValueSource, true),

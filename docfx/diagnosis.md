@@ -73,6 +73,14 @@ Select the button itself in `get_visual_tree`. To compare two buttons that look 
 
 The .NET 10 WPF style query allows 64 layers and 512 setters in total. ControlTemplate inspection allows 256 rows and 512 examined nodes. It excludes text input controls and custom visual access paths. `StyleLimit` or `TemplateLimit` returns no partial list. Both tools report `Unsupported` on WinUI 3.
 
+## Resolve WPF trigger conditions and setter effects
+
+Call `get_triggers(targetId, elementId)` on a .NET 10 WPF element to inspect applied styles, theme, the control’s own ControlTemplate and element event declarations. Select the control that owns the template to inspect its trigger conditions.
+
+- Start with `layer`, BasedOn `depth` and declaration `order` in that layer. Check the property, simple binding path, available scalar expectation, evidence and `match` under `conditions`. Multiple conditions must all match. One confirmed mismatch gives `Unmatched`. A missing condition expression can report `ExpressionNotCreated`. Inspection never requests a new binding. Custom objects are never compared. String values are withheld.
+- Read `effect` on each setter. A matching trigger can report `Overridden` when a local Width wins. An unmatched one reports `Inactive`. Where a same-layer winner can be verified, `winnerIndex` points to the winning row in this response’s zero-based triggers array. Attribution requires a verified order and supported scalar declaration. A higher unresolved candidate, animation or expression can leave the effect `Unknown`. When a condition is unknown, a fallback style setter or default value cannot establish an override. A winning theme trigger has `layer` set to `Theme` and `baseSource` set to `DefaultStyleTrigger`.
+- `Event` describes a declaration without event history. DataTemplate conditions are outside this query. More than 128 declarations, 512 combined conditions and setters, or an oversized response produce `TriggerLimit`. A named template part that is unrealized, protected or unverifiable can produce `TriggersUnavailable`. WinUI 3 state groups are unavailable. This tool returns `Unsupported` on WinUI 3.
+
 ## Count realized visuals in either framework
 
 Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinApp TextBlock selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
@@ -187,6 +195,8 @@ A single window has one entry even when it also uses the WinApp launcher below. 
 3. Read `baseSource` for the winning layer reported by WinApp, such as `Style`, `Local` or `Default`. An unrecognized source returns `SourceUnavailable`. Clearing a local width can reveal a style with the same value. An explicit Auto width can report `valueState="Unset"`, `value=null` and `baseSource="Local"` together.
 
 For a WinUI 3 Button selected in the WinApp tree, you can also request `Style` or `Template` (`FrameworkElement.Style` or `Control.Template`). Expect `valueState="SourceOnly"` and `value=null`. Use `baseSource` only for the requested property. An implicit style can supply Template while the Style property still reports Default. These fields cannot establish BasedOn, theme dictionary identity or ownership of template children.
+
+For that button, `Height` or `FrameworkElement.Height` can report a local height. `Width` can report a finite value with source `Animation`. Two visual states can share both the value and the source. A theme resource can also report `Local`, which cannot establish the resource key or reference kind.
 
 This query omits overridden layers and WPF animation, coercion and expression flags. Do not infer false from an absent flag. Reselect after a disconnect or a changed node.
 

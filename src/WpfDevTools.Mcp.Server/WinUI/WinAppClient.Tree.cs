@@ -31,7 +31,7 @@ internal sealed partial class WinAppClient
             var before = await ReadStructure(token);
             var current = prior == null ? before.Select(field) : before.Resolve(prior);
             if (current == null) throw new WinUiFault("StaleElement");
-            if (property is "Style" or "Template" && current.Node.Type != "Microsoft.UI.Xaml.Controls.Button")
+            if (property is "Height" or "Style" or "Template" && current.Node.Type != "Microsoft.UI.Xaml.Controls.Button")
                 throw new WinUiFault("UnsupportedProperty");
             if (field != null) await VerifyKey(field, token);
 
@@ -40,6 +40,7 @@ internal sealed partial class WinAppClient
             {
                 "Visibility" => """fields:=["Visibility"]""",
                 "Width" => """fields:=["Width"]""",
+                "Height" => """fields:=["Height"]""",
                 "Style" => """fields:=["Style"]""",
                 "Template" => """fields:=["Template"]""",
                 _ => throw new WinUiFault("UnsupportedProperty")

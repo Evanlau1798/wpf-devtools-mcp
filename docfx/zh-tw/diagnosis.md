@@ -73,6 +73,14 @@
 
 .NET 10 WPF 的樣式查詢上限為共 64 層和 512 個 setter。ControlTemplate 支援最多 256 筆、檢查 512 個節點，不支援文字輸入控制項及自訂視覺存取路徑。超限回覆 `StyleLimit` 或 `TemplateLimit`，不提供不完整清單。WinUI 3 對這兩個工具回覆 `Unsupported`。
 
+## 判讀 WPF 觸發條件與生效項目
+
+呼叫 `get_triggers(targetId, elementId)`。在選定的 .NET 10 WPF 元素上，查已套用樣式、主題、控制項本身的 ControlTemplate 和元素事件宣告。若要查模板中的條件，請選取擁有模板的控制項。
+
+- 先看 `layer`、BasedOn 的 `depth` 和該層的 `order`。再看 `conditions` 的屬性、簡單 Binding 路徑、可提供的純量預期值、證據和 `match`。多條件需全部 `Matched`。一項確定不符合就回 `Unmatched`。缺少條件運算式時可見 `ExpressionNotCreated`，查詢不會為此建立 Binding。自訂物件不作比較，字串值不回傳。
+- 查每個 setter 的 `effect`。例如條件符合，但本機 Width 仍使 setter 成為 `Overridden`。條件未符合時回 `Inactive`。有同層競爭且能核實時，`winnerIndex` 是本次 triggers 陣列內從零起算的勝出列。只判定能確認優先序和純量宣告的生效者。未核實的高順位候選、動畫或運算式可能使結果為 `Unknown`。條件未知時，較低順位的樣式 setter 或預設值不足以證明它已被覆蓋。主題觸發器勝出時，`layer` 為 `Theme`，`baseSource` 為 `DefaultStyleTrigger`。
+- `Event` 僅描述事件宣告，不提供發生紀錄。此版不涵蓋 DataTemplate 的條件。超過 128 個宣告、條件和 setter 合計超過 512 筆或傳輸超限回覆 `TriggerLimit`。指定範本部件尚未實現、受保護或無法驗證時可能回覆 `TriggersUnavailable`。WinUI 3 的狀態群組仍未提供，對此工具回覆 `Unsupported`。
+
 ## 在兩個框架計算已建立的視覺節點
 
 呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
@@ -187,6 +195,8 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
 3. `baseSource` 是 WinApp 回報的生效層，例如 `Style`、`Local` 或 `Default`。若無法確認來源會回覆 `SourceUnavailable`。即使寬度相同，清除本機值後也可能由樣式接手。明確將寬度設為 Auto 時，可能看到 `valueState="Unset"`、`value=null` 和 `baseSource="Local"` 同時出現。
 
 在 WinApp 視覺樹選取 WinUI 3 的 Button 後，還可以指定 `Style` 或 `Template`（也接受 `FrameworkElement.Style`、`Control.Template`）。此時 `valueState="SourceOnly"`、`value=null`。只依 `baseSource` 判斷指定屬性的來源。隱式樣式可以讓 Template 來自 Style，同時 Style 屬性本身仍顯示 Default。這些資料無法還原 BasedOn、主題字典或模板子項所有權。
+
+同一按鈕也能以 `Height` 或 `FrameworkElement.Height` 讀取本機高度。`Width` 在來源是 `Animation` 時可回傳有限數值。兩個 VisualState 可以有相同寬度和來源。`Local` 也可能來自主題資源，不足以核實資源鍵或引用方式。
 
 此查詢未提供遭覆蓋的層次或 WPF 的動畫、強制轉值及運算式旗標。未提供的旗標不可當作 false。連線中斷或節點改變後請重新選取。
 

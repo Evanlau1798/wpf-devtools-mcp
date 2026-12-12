@@ -1,0 +1,15 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:WpfDevTools.Tests.Unit">
+  <Style TargetType="{x:Type local:TriggerThemeButton}">
+    <Setter Property="Width" Value="40"/>
+    <Style.Triggers>
+      <Trigger Property="Visibility" Value="Visible">
+        <Setter Property="Width" Value="65"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="True">
+        <Setter Property="Width" Value="76"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+</ResourceDictionary>

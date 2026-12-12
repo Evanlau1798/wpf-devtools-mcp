@@ -33,7 +33,7 @@ internal static class InspectionProtocol
 
     internal static bool IsPropertyRead(string method) =>
         method is "bindings" or "source" or "metadata" or "validation" or "viewModel" or "scope" or "xaml"
-            or "styles" or "template";
+            or "styles" or "template" or "triggers";
 
     public static Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellation) =>
         PipeFrame.ReadAsync<T>(stream, cancellation);
@@ -56,6 +56,8 @@ internal static class InspectionProtocol
             bytes = JsonSerializer.SerializeToUtf8Bytes(styles with { Property = new("StyleLimit") }, Options);
         if (bytes.Length > MaxBytes && message is InspectionResponse { Property.Template: not null } template)
             bytes = JsonSerializer.SerializeToUtf8Bytes(template with { Property = new("TemplateLimit") }, Options);
+        if (bytes.Length > MaxBytes && message is InspectionResponse { Property.Triggers: not null } triggers)
+            bytes = JsonSerializer.SerializeToUtf8Bytes(triggers with { Property = new("TriggerLimit") }, Options);
         await PipeFrame.WriteAsync(stream, bytes, cancellation).ConfigureAwait(false);
     }
 }

@@ -16,7 +16,7 @@ internal sealed record PropertyQuery(string? PropertyName, bool Recursive = fals
             return false;
         if (method == "validation") return PropertyName == null && Recursive == (elementId == null);
         if (method == "viewModel") return elementId != null && !Recursive;
-        if (method is "styles" or "template") return elementId != null && !Recursive && PropertyName == null;
+        if (method is "styles" or "template" or "triggers") return elementId != null && !Recursive && PropertyName == null;
         if (method == "xaml") return !Recursive && PropertyName == null;
         if (method == "scope") return !Recursive && PropertyName is not { Length: > 128 };
         return method == "bindings" ||
@@ -30,7 +30,8 @@ internal sealed record PropertyResult(string? Error = null, BindingScan? Scan = 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScopeInfo? Scope = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SnippetNode[]? Xaml = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppliedStyles? Styles = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TemplateSnapshot? Template = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TemplateSnapshot? Template = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TriggerFact[]? Triggers = null);
 
 internal sealed record PropertySource(string Owner, string PropertyName, string BaseSource,
     bool IsExpression, bool IsAnimated, bool IsCoerced, bool IsCurrent, string ValueState, JsonElement? Value);
@@ -126,7 +127,7 @@ internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool? Atta
             fm?.IsNotDataBindable);
     }
 
-    private static (string, JsonElement?) Scalar(object? value) => value switch
+    internal static (string, JsonElement?) Scalar(object? value) => value switch
     {
         null => ("Null", null),
         bool b => ("Value", JsonSerializer.SerializeToElement(b)),

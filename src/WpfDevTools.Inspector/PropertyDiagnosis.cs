@@ -30,19 +30,21 @@ public sealed partial class WindowInspection
         try
         {
             token.ThrowIfCancellationRequested();
-            if (method is "scope" or "xaml" or "styles" or "template" &&
+            if (method is "scope" or "xaml" or "styles" or "template" or "triggers" &&
                 elementId != null && RequiresCustomChildren(elementId))
                 return new(method switch
                 {
                     "scope" => "ScopeUnavailable", "xaml" => "XamlUnavailable",
-                    "styles" => "StyleUnavailable", _ => "TemplateUnavailable"
+                    "styles" => "StyleUnavailable", "triggers" => "TriggersUnavailable", _ => "TemplateUnavailable"
                 });
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node) return Stale();
 
             PropertyResult result;
             PropertyIndex? properties = null;
-            if (method == "styles")
+            if (method == "triggers")
+                result = ReadTriggers(node, token);
+            else if (method == "styles")
                 result = ReadStyles(node, token);
             else if (method == "template")
                 result = ReadTemplate(node, token);

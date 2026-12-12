@@ -125,7 +125,7 @@ internal static class StoredBinding
 
     // All reflection is confined to fixed WPF fields. Never consult an application
     // type, its static members, or a field name received from the client.
-    private static class Storage
+    internal static class Storage
     {
         private static readonly Assembly Wpf = typeof(FrameworkElement).Assembly;
         internal static readonly Type? InstanceKey = Wpf.GetType("System.Windows.InstanceValueKey");

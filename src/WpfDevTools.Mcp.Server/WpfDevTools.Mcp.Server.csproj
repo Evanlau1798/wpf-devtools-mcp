@@ -13,6 +13,8 @@
   <ItemGroup>
     <None Include="../../scripts/Start-WpfDebugApp.ps1" Link="Start-WpfDebugApp.ps1"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../scripts/Start-WinUiDebugApp.ps1" Link="Start-WinUiDebugApp.ps1"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../WpfDevTools.Inspector/WpfDevTools.Inspector.csproj" />
     <PackageReference Include="ModelContextProtocol.Core" Version="1.4.0" />
   </ItemGroup>

@@ -18,6 +18,6 @@
   <ItemGroup>
     <ProjectReference Include="../WpfDevTools.Tests.TestApp/WpfDevTools.Tests.TestApp.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/WpfDevTools.Inspector/WpfDevTools.Inspector.csproj" />
-    <ProjectReference Include="../../src/WpfDevTools.Mcp.Server/WpfDevTools.Mcp.Server.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/WpfDevTools.Mcp.Server/WpfDevTools.Mcp.Server.csproj" />
   </ItemGroup>
 </Project>

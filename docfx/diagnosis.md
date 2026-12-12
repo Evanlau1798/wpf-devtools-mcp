@@ -33,7 +33,20 @@ Only when the task calls for comparing a displayed value with its source, check 
 
 If available, `read_binding_number(targetId, elementId)` **executes application code on the UI thread**. Request it within one minute. One attempt consumes that element ID for source reads, even on a getter exception. Cancelling cannot undo a getter already running. Do not retry automatically. Basic binding reads still work.
 
-### Verify the correction
+## Check a WinUI 3 field
+
+Use a trusted local, unpackaged C# Debug project built for Windows x64. Install the [official WinApp 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0) in a trusted directory. Keep the package together. Build the project first. Run the [companion launcher](https://github.com/Evanlau1798/wpf-devtools-mcp#try-winui-3) alongside the registered server with PowerShell 7.4 or later. It starts a new headless DevTools session, never attaches to an existing process and keeps a temporary process record in the writable server directory. Stopping the launcher revokes discovery. The app and its Microsoft DevTools component stay loaded until the app exits.
+
+Use a single visible window, a uniquely named static TextBlock and a unique, explicit AutomationId for the record. Use development data only. The direct parent and grandparent must be Grid, StackPanel, Border, RelativePanel or CommunityToolkit SwitchPresenter. Avoid recycled templates and controls that rebind in place. An element handle cannot identify an unannounced change to a business object.
+
+1. Call `connect(framework="winui")`. When ambiguous, use the known window's choiceId with the same framework within 60 seconds. Never choose by display order.
+2. Call `select_winui_field(targetId, name="CounterText", automationId="CounterDisplay")` for the [official sample](https://github.com/microsoft/WinAppCli/tree/v0.8.0/samples/winui-unpackaged-app). This verifies the structure by x:Name and checks the record key. Keep the returned elementId. The server checks the key again on reads.
+3. Request `read_winui_field(targetId, elementId, field="text")` while the counter is on screen. Before a click, the sample shows `Count: 0`. If a field disappears, request `regionVisibility` (grandparent), `parentVisibility` or `visibility` (the field) individually. A collapsed ancestor can hide a locally visible child. Separate reads are observations at different times.
+4. Call `disconnect(targetId)` before switching frameworks. Reconnect after restarting an app and select the new instance. Missing WinApp, invalid results, timeout or a changed window require checking the setup first. WPF runs independently.
+
+The server uses the official experimental Surface.list and VisualTree.enumerate operations locally to identify a unique path. VisualTree.query processes the complete property chain of one selected element in memory per query. Reading text also checks the two containers, the record key, visibility and the on-screen accessibility element. Only the requested field is returned with its references. The server does not log the tree or property collection. A host can retain the requested result. A visible state alone does not prove that the field is unobscured.
+
+## Verify the correction
 
 A missing order total can have different causes. In WPF a binding path might contain a typo. In WinUI 3 an ancestor might have collapsed after the field was displayed. A blank region alone cannot distinguish these cases.
 

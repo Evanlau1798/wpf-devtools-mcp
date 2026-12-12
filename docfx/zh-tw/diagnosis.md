@@ -33,7 +33,20 @@ WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有�
 
 若可用，請在一分鐘內呼叫 `read_binding_number(targetId, elementId)`。這個工具**會在 UI 執行緒執行應用程式碼**。每個元素代號只可嘗試一次，getter 擲出例外也會消耗這次機會。取消無法撤回已開始的 getter。請勿自動重試。基本綁定查詢仍可使用。
 
-### 確認修正結果
+## 查核 WinUI 3 欄位
+
+使用可信任、本機可重建的 C# 未封裝 Debug 專案，先建置 Windows x64 版本。將 [Microsoft WinApp 0.8.0 x64](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0) 完整解壓縮至可信任的本機目錄。透過 PowerShell 7.4 以上版本執行已註冊 Server 旁的[偵錯啟動腳本](https://github.com/Evanlau1798/wpf-devtools-mcp#try-winui-3)。腳本會啟動新的應用程式並在可寫入的 Server 目錄暫存程序識別檔，不會附加到既有程序。停止腳本就會撤銷探索資格。App 和 Microsoft DevTools 元件會留到 App 結束。
+
+先使用只有一個可見視窗的開發資料。選擇 x:Name 唯一的固定 TextBlock，指定能識別該筆資料且唯一的 AutomationId。直接父層及上兩層須為 Grid、StackPanel、Border、RelativePanel 或 CommunityToolkit SwitchPresenter。避開會回收或原地換資料的範本。若欄位代碼與識別資料全都不變，無法靠元素代碼察覺底層商業物件已更換。
+
+1. 呼叫 `connect(framework="winui")`。有多個候選時，於 60 秒內帶相同 framework 與已確認的 choiceId 重試。不要依順序猜測。
+2. 以[官方範例](https://github.com/microsoft/WinAppCli/tree/v0.8.0/samples/winui-unpackaged-app)為例，呼叫 `select_winui_field(targetId, name="CounterText", automationId="CounterDisplay")`。此步依 x:Name 核對結構及資料識別，傳回 elementId。每次讀取都會再核對識別。
+3. 計數器可見時，呼叫 `read_winui_field(targetId, elementId, field="text")`，未操作前應顯示 `Count: 0`。若欄位消失，逐次指定 `regionVisibility`（上兩層）、`parentVisibility`（直接父層）或 `visibility`（欄位本身）。父層收合時，欄位自己的 Visibility 仍可能是 Visible。各次查詢代表不同時間點。
+4. 切換框架前先呼叫 `disconnect(targetId)`。重開 App 後重新連線與選取。缺少 WinApp、結果無效、逾時或視窗失效時，先排除該原因。WPF 可以獨立使用。
+
+Server 透過官方實驗性操作 Surface.list 與 VisualTree.enumerate 在本機尋找唯一的欄位路徑。每次 VisualTree.query 都在記憶體內處理一個已選元素的完整屬性集合。讀文字時另行核對兩層容器、資料識別、可見性及無障礙元素的畫面位置。回覆只含指定欄位與對應識別碼。Server 不保存樹或屬性集合，主機可能保存指定欄位的回覆。單看 Visible 無法證明欄位沒有被其他內容遮住。
+
+## 確認修正結果
 
 同樣是明細金額不見了，WPF 可能是資料綁定路徑拼錯，WinUI 3 可能是金額顯示後上層容器才收合。只看一塊空白，無法分辨原因。
 

@@ -7,7 +7,7 @@ using WpfDevTools.Inspector;
 
 namespace WpfDevTools.Mcp.Server;
 
-internal sealed class PreviewSession : IDisposable
+internal sealed partial class PreviewSession : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -25,11 +25,15 @@ internal sealed class PreviewSession : IDisposable
     private readonly Dictionary<string, WindowEndpoint> candidates = new(StringComparer.Ordinal);
     private long choicesIssued;
 
-    public Task<CallToolResult> Connect(CancellationToken cancellationToken, string? choiceId = null) =>
+    public Task<CallToolResult> Connect(CancellationToken cancellationToken, string? choiceId = null, string framework = "wpf") =>
         ExecuteAsync(async token =>
         {
-            if (pipe != null)
+            if (pipe != null || winApp != null)
                 return Failure("AlreadyConnected", "Disconnect the current target before selecting another.");
+            if (framework == "winui")
+                return await WithWinUiErrors(t => ConnectWinUi(choiceId, t), token);
+            if (framework != "wpf") return Failure("InvalidFramework", "Use wpf or winui.");
+            winUiChoices.Clear();
             if (choiceId != null)
             {
                 if (!candidates.TryGetValue(choiceId, out selected) ||
@@ -106,7 +110,7 @@ internal sealed class PreviewSession : IDisposable
     public Task<CallToolResult> Disconnect(string targetId, CancellationToken cancellationToken) =>
         ExecuteAsync(_ =>
         {
-            if (pipe == null || targetId != address) return Task.FromResult(Stale());
+            if ((pipe == null && winApp == null) || targetId != address) return Task.FromResult(Stale());
             Reset();
             return Task.FromResult(Result(new { success = true }));
         }, TimeSpan.FromSeconds(5), cancellationToken);
@@ -195,6 +199,11 @@ internal sealed class PreviewSession : IDisposable
     private void Reset()
     {
         candidates.Clear();
+        winUiChoices.Clear();
+        winApp?.Dispose();
+        winApp = null;
+        fieldId = null;
+        fieldPath = null;
         pipe?.Dispose();
         pipe = null;
         selected = null;

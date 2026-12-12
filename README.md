@@ -5,7 +5,7 @@ A Windows desktop debugger for agents and developers. The first question we are 
 This repository is a fresh implementation. There is no installable release here yet. Earlier beta installers and environment variables do not apply to this tree.
 
 - **WPF** — the source build can inspect named buttons in a debug window. It reports effective `IsEnabled` and ancestor values without evaluating commands. Request `kind="boundText"` in the summary to inspect a named TextBlock with `get_binding`. This can return target text, so use appropriate development data.
-- **WinUI 3** — the planned workflow uses Microsoft WinApp DevTools where it can safely scope a query. Support depends on verifying the result in an existing app after a source change.
+- **WinUI 3** — the same server supports a fixed TextBlock and two containers in an unpackaged debug app launched with Microsoft WinApp 0.8.0.
 
 Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文文件](https://wpf-mcptools.evanlau1798.com/zh-tw/).
 
@@ -28,6 +28,22 @@ An SDK app can mark a fast, side-effect-free public `int` or `decimal` property 
 Your host manages tool approvals. DevTools opens no confirmation or selection window. The SDK checks the connecting process path in the same Windows user session. Anyone able to run that server under your account can use the enabled endpoint. Keep the installation and the account trusted.
 
 Use `connect()`, then `get_ui_summary(targetId)` and `get_interaction_readiness(targetId, elementId)`. If the button has no name or looks enabled but does nothing, run `get_ui_summary(targetId, kind="commands")`. Use the control type and location to identify the right entry, then repeat the readiness check with its new ID. End with `disconnect(targetId)`. See the [diagnosis guide](https://wpf-mcptools.evanlau1798.com/diagnosis.html) for ambiguous targets and limits.
+
+## Try WinUI 3
+
+Build a trusted local Windows x64 unpackaged C# Debug project. Use the same server registration and PowerShell 7.4 or later. Point the launcher at the complete [official WinApp CLI 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). For a Debug-Unpackaged build, add `-Configuration Debug-Unpackaged`.
+
+```powershell
+./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Start-WinUiDebugApp.ps1 -Project 'C:\dev\Sample\Sample.csproj' -WinApp 'C:\tools\WinApp\winapp.exe'
+```
+
+Keep this job open while using `connect(framework="winui")`, `select_winui_field` and `read_winui_field`. WinApp processes one selected element's full property set locally for each property query. The server returns the requested field and does not save the collection. See the [WinUI workflow and limits](https://wpf-mcptools.evanlau1798.com/diagnosis.html). The WPF workflow does not require WinApp.
+
+To check a dedicated test installation, build and launch the [unchanged unpackaged sample](https://github.com/microsoft/WinAppCli/tree/v0.8.0/samples/winui-unpackaged-app) with this script. Leave the counter visible and untouched. In a second PowerShell session run the following from the repository root. Close the sample when the test exits.
+
+```powershell
+./tests/WinUI/CheckSample.ps1 -ServerPath './src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe'
+```
 
 ## Build the documentation
 

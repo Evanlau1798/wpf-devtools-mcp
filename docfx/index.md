@@ -17,6 +17,6 @@ For example, the button might have an effective `IsEnabled` value of `false` whi
 | Platform | Planned first check | Availability |
 | --- | --- | --- |
 | WPF | Inspect a disabled control, then verify a binding repair on a rebuilt app | In development |
-| WinUI 3 | Identify a collapsed container and verify the corrected screen through a scoped WinApp DevTools query | Local property reads verified on two debug apps. No supported workflow yet. |
+| WinUI 3 | Identify a collapsed container and verify the corrected screen through a scoped WinApp DevTools query | [Source build workflow](diagnosis.md) for a fixed field with WinApp 0.8.0 |
 
 The [source repository](https://github.com/Evanlau1798/wpf-devtools-mcp) contains development work. Publication of these pages does not indicate that a debugger has been released.

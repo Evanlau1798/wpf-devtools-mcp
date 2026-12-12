@@ -22,7 +22,8 @@ public sealed partial class McpProcessTests
         await using var client = new Client();
         await client.Initialize();
         var listing = await client.Invoke("tools/list", new { });
-        Assert.Equal(new[] { "connect", "disconnect", "get_binding", "get_interaction_readiness", "get_ui_summary", "read_binding_number" },
+        Assert.Equal(new[] { "connect", "disconnect", "get_binding", "get_interaction_readiness", "get_ui_summary",
+                "read_binding_number", "read_winui_field", "select_winui_field" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
         var missing = await client.Tool("connect", new { }, success: false);

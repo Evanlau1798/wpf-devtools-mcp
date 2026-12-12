@@ -56,10 +56,15 @@ internal static class InspectionSession
                 var response = await window.Dispatcher.InvokeAsync(() =>
                 {
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
-                    return request.Method == "summary"
-                        ? new InspectionResponse(id, targetId, Summary: scope.Summarize(action.Token))
-                        : new InspectionResponse(id, targetId,
-                            Observation: scope.InspectButton(request.ElementId!, action.Token));
+                    return request.Method switch
+                    {
+                        "summary" or "fields" => new InspectionResponse(id, targetId,
+                            Summary: scope.Summarize(request.Method == "fields", action.Token)),
+                        "binding" => new InspectionResponse(id, targetId,
+                            Binding: scope.InspectText(request.ElementId!, action.Token)),
+                        _ => new InspectionResponse(id, targetId,
+                            Observation: scope.InspectButton(request.ElementId!, action.Token))
+                    };
                 }, DispatcherPriority.Background, action.Token).Task.WaitAsync(action.Token).ConfigureAwait(false);
                 action.Token.ThrowIfCancellationRequested();
                 await InspectionProtocol.WriteAsync(pipe, response, action.Token).ConfigureAwait(false);
@@ -99,8 +104,8 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
-        "summary" => request.ElementId == null,
-        "inspect" => request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
+        "summary" or "fields" => request.ElementId == null,
+        "inspect" or "binding" => request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),
         _ => false
     };
 }

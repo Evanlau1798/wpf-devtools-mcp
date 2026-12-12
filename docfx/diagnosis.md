@@ -13,6 +13,10 @@ The source build supports windows that explicitly started the preview SDK. MCP a
 
 ## Check the same field after a source change
 
+For WPF, call `get_ui_summary(targetId, kind="boundText")`, then `get_binding(targetId, elementId)` on a named bound TextBlock. This replaces earlier button IDs. Reacquire IDs after a change of row. The SDK may return up to 256 characters of the text target value. Enable it only in a trusted development app with appropriate data.
+
+`bindingStatus` and `bindingPath` describe the current simple binding. Compare a `PathError` with the source declaration. A null intermediate object can give the same symptom. The inspector does not walk the source or run the getter again. `visibleText` is a target value after layout checks, not pixel verification. Clipped, trimmed, inactive or unsupported fields can have a null result. Check `textState` before interpreting a blank.
+
 A missing order total can have different causes. In WPF a binding path might contain a typo. In WinUI 3 an ancestor might have collapsed after the field was displayed. A blank region alone cannot distinguish these cases.
 
 After a separately authorized source change and rebuild, select the new process. Check two distinct orders, a neighboring field and a field that should remain hidden. Confirm that the corrected value is visible on the intended row. A stale element reference or a successful build cannot establish that.

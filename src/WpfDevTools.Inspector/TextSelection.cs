@@ -1,0 +1,84 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+
+namespace WpfDevTools.Inspector;
+
+internal sealed record BindingObservation(string BindingStatus, string? BindingPath, string? VisibleText,
+    string TextState)
+{
+    public bool SourceEvaluated => false;
+}
+
+internal sealed class TextSelection
+{
+    private readonly WeakReference<BindingExpression> expression;
+    private readonly WeakReference<object>? source;
+
+    internal TextSelection(BindingExpression binding)
+    {
+        expression = new(binding);
+        if (binding.ResolvedSource is { } row)
+            source = new(row);
+    }
+
+    internal bool IsCurrent(TextBlock field)
+    {
+        if (!expression.TryGetTarget(out var binding) ||
+            !ReferenceEquals(binding, BindingOperations.GetBindingExpression(field, TextBlock.TextProperty)))
+            return false;
+        return source == null ? binding.ResolvedSource == null :
+            source.TryGetTarget(out var row) && ReferenceEquals(row, binding.ResolvedSource);
+    }
+
+    internal BindingObservation? Read(Window window, TextBlock field)
+    {
+        if (!IsCurrent(field) || !expression.TryGetTarget(out var binding)) return null;
+        var status = binding.Status;
+        string? path = binding.ParentBinding.Path?.Path;
+        if (!SimplePath(path))
+            return new(status.ToString(), null, null, "UnsupportedPath");
+        if (status != BindingStatus.Active)
+            return new(status.ToString(), path, null, "Inactive");
+        if (!HasLayout(window, field))
+            return new(status.ToString(), path, null, "LayoutUnavailable");
+
+        // Read only the existing target DP. Never traverse the source, call
+        // UpdateTarget, inspect validation errors or format an application object.
+        string? text = field.GetValue(TextBlock.TextProperty) as string;
+        if (text is not { Length: <= 256 })
+            return new(status.ToString(), path, null, "Unavailable");
+        return new(status.ToString(), path, text, "TargetValue");
+    }
+
+    private static bool SimplePath(string? path) =>
+        path is { Length: > 0 and <= 128 } &&
+        path.Split('.').All(part => part.Length > 0 && !char.IsDigit(part[0]) &&
+            part.All(c => char.IsLetterOrDigit(c) || c == '_'));
+
+    private static bool HasLayout(Window window, TextBlock field)
+    {
+        if (field.Foreground is not SolidColorBrush { Color.A: > 0, Opacity: > 0 } ||
+            field.TextTrimming != TextTrimming.None)
+            return false;
+        if (!field.IsArrangeValid || !field.IsMeasureValid || field.ActualHeight <= 0 || field.ActualWidth <= 0)
+            return false;
+        var bounds = new Rect(field.RenderSize);
+        for (Visual? current = field; current != null; current = VisualTreeHelper.GetParent(current) as Visual)
+        {
+            if (current is not UIElement element || !element.IsVisible || element.Opacity <= 0 ||
+                !element.IsArrangeValid || VisualTreeHelper.GetOpacityMask(element) != null)
+                return false;
+            var box = element == field ? bounds : field.TransformToAncestor(element).TransformBounds(bounds);
+            if (box.IsEmpty || box.Width <= 0 || box.Height <= 0 ||
+                (element == window || element.ClipToBounds) && !new Rect(element.RenderSize).Contains(box))
+                return false;
+            if (VisualTreeHelper.GetClip(element) is Geometry clip &&
+                clip.FillContainsWithDetail(new RectangleGeometry(box)) != IntersectionDetail.FullyContains)
+                return false;
+            if (element == window) return window.WindowState != WindowState.Minimized;
+        }
+        return false;
+    }
+}

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Data;
 
 namespace WpfDevTools.Inspector;
 
@@ -14,10 +15,13 @@ public sealed class WindowInspection(Window window)
 {
     private const int MaxNodes = 2048;
     private const int MaxDepth = 64;
-    private const int MaxButtons = 64;
+    private const int MaxElements = 64;
     private readonly Dictionary<string, Selection> selections = new(StringComparer.Ordinal);
 
     public ButtonSummary Summarize(CancellationToken cancellation = default)
+        => Summarize(false, cancellation);
+
+    internal ButtonSummary Summarize(bool boundText, CancellationToken cancellation = default)
     {
         window.VerifyAccess();
         selections.Clear();
@@ -43,14 +47,21 @@ public sealed class WindowInspection(Window window)
             if (!Available(current))
                 return true;
 
-            if (current is Button button && NameOf(button) is { Length: > 0 and <= 128 } name)
+            if (current is FrameworkElement element && NameOf(element) is { Length: > 0 and <= 128 } name &&
+                (boundText ? element is TextBlock : element is Button))
             {
-                if (result.Count == MaxButtons)
-                    return false;
-                var id = Guid.NewGuid().ToString("N");
-                result.Add(new(id, name, string.Join('.', path.Select(p => p.Index))));
-                pending.Add(id, new(name, path.ToArray(),
-                    button.DataContext is object row ? new WeakReference<object>(row) : null));
+                var binding = element is TextBlock text
+                    ? BindingOperations.GetBindingExpression(text, TextBlock.TextProperty) : null;
+                if (!boundText || binding != null)
+                {
+                    if (result.Count == MaxElements)
+                        return false;
+                    var id = Guid.NewGuid().ToString("N");
+                    result.Add(new(id, name, string.Join('.', path.Select(p => p.Index))));
+                    pending.Add(id, new(name, path.ToArray(),
+                        element.DataContext is object row ? new WeakReference<object>(row) : null,
+                        binding == null ? null : new TextSelection(binding)));
+                }
             }
 
             int count = VisualTreeHelper.GetChildrenCount(current);
@@ -94,7 +105,31 @@ public sealed class WindowInspection(Window window)
         return new(ObservationStatus.StaleTarget, []);
     }
 
-    private Button? Resolve(Selection selection)
+    internal BindingObservation? InspectText(string elementId, CancellationToken cancellation = default)
+    {
+        window.VerifyAccess();
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (selections.TryGetValue(elementId, out var selected) &&
+                selected.Text is { } text && Resolve(selected) is TextBlock field)
+            {
+                var result = text.Read(window, field);
+                cancellation.ThrowIfCancellationRequested();
+                if (result != null && ReferenceEquals(field, Resolve(selected)) && text.IsCurrent(field))
+                    return result;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            selections.Remove(elementId);
+            throw;
+        }
+        selections.Remove(elementId);
+        return null;
+    }
+
+    private FrameworkElement? Resolve(Selection selection)
     {
         if (!Available(window) || PresentationSource.FromVisual(window)?.RootVisual != window)
             return null;
@@ -109,19 +144,19 @@ public sealed class WindowInspection(Window window)
                 return null;
             current = instance;
         }
-        if (current is not Button button || NameOf(button) != selection.Name)
+        if (current is not FrameworkElement element || NameOf(element) != selection.Name)
             return null;
 
         // Virtualization can reuse a button with a different but value-equal item.
-        var context = button.DataContext;
+        var context = element.DataContext;
         bool sameRow = selection.Context is null
             ? context is null
             : selection.Context.TryGetTarget(out var prior) && ReferenceEquals(prior, context);
-        return sameRow ? button : null;
+        return sameRow ? element : null;
     }
 
-    private static string? NameOf(Button button) =>
-        button.ReadLocalValue(FrameworkElement.NameProperty) as string;
+    private static string? NameOf(FrameworkElement element) =>
+        element.ReadLocalValue(FrameworkElement.NameProperty) as string;
 
     private static bool Available(DependencyObject current) =>
         current is not PasswordBox &&
@@ -130,5 +165,5 @@ public sealed class WindowInspection(Window window)
         current is not FrameworkElement { IsLoaded: false };
 
     private sealed record Step(int Index, WeakReference<DependencyObject> Instance);
-    private sealed record Selection(string Name, Step[] Path, WeakReference<object>? Context);
+    private sealed record Selection(string Name, Step[] Path, WeakReference<object>? Context, TextSelection? Text);
 }

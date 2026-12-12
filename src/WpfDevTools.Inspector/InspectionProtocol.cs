@@ -12,7 +12,7 @@ namespace WpfDevTools.Inspector;
 internal sealed record InspectionRequest(long Id, string Method, Guid TargetId, string? ElementId);
 
 internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error = null,
-    ButtonSummary? Summary = null, EnabledObservation? Observation = null);
+    ButtonSummary? Summary = null, EnabledObservation? Observation = null, BindingObservation? Binding = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol

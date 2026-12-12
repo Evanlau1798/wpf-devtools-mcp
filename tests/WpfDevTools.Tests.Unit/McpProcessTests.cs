@@ -22,7 +22,7 @@ public sealed class McpProcessTests
         await using var client = new Client();
         await client.Initialize();
         var listing = await client.Invoke("tools/list", new { });
-        Assert.Equal(new[] { "connect", "disconnect", "get_interaction_readiness", "get_ui_summary" },
+        Assert.Equal(new[] { "connect", "disconnect", "get_binding", "get_interaction_readiness", "get_ui_summary" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
         var missing = await client.Tool("connect", new { }, success: false);
@@ -107,6 +107,56 @@ public sealed class McpProcessTests
             foreach (var window in windows) window.Close();
             await Task.WhenAll(listeners).WaitAsync(TimeSpan.FromSeconds(4));
         }
+    }
+
+    [WpfTheory]
+    [InlineData("Order.Ttoal", "PathError", null)]
+    [InlineData("Order.Total", "Active", "125")]
+    public async Task FieldEvidenceComesFromTheLiveBindingWithoutReevaluatingIt(
+        string path, string expectedStatus, string? expectedText)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var window = CreateWindow();
+        var order = new Order();
+        var text = new TextBlock { Name = "Amount", DataContext = new { Order = order } };
+        text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(path));
+        window.Content = text;
+        window.UpdateLayout();
+        await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        int reads = order.Reads;
+        await using var client = new Client();
+        var listener = WpfInspectionHost.ListenAsync(window, client.Executable, stop.Token);
+        try
+        {
+            await client.Initialize();
+            var connection = await client.Tool("connect", new { });
+            string? targetId = connection.GetProperty("targetId").GetString();
+            var summary = await client.Tool("get_ui_summary", new { targetId, kind = "boundText" });
+            var field = Assert.Single(summary.GetProperty("elements").EnumerateArray());
+            Assert.Equal("Amount", field.GetProperty("name").GetString());
+            string? elementId = field.GetProperty("elementId").GetString();
+            var result = await client.Tool("get_binding", new { targetId, elementId });
+            Assert.Equal(expectedStatus, result.GetProperty("bindingStatus").GetString());
+            Assert.Equal(path, result.GetProperty("bindingPath").GetString());
+            Assert.Equal(expectedText, result.GetProperty("visibleText").GetString());
+            Assert.Equal(reads, order.Reads);
+            Assert.False(result.GetProperty("sourceEvaluated").GetBoolean());
+            text.DataContext = new { Order = new Order() };
+            var stale = await client.Tool("get_binding", new { targetId, elementId }, success: false);
+            Assert.Equal("StaleElement", stale.GetProperty("code").GetString());
+            await client.Tool("disconnect", new { targetId });
+        }
+        finally
+        {
+            window.Close();
+            await listener.WaitAsync(TimeSpan.FromSeconds(4));
+        }
+    }
+
+    private sealed class Order
+    {
+        public int Reads { get; private set; }
+        public int Total { get { Reads++; return 125; } }
     }
 
     private static Window CreateWindow(string name = "Save")

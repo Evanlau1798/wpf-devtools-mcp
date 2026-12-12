@@ -1,0 +1,169 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
+using WpfDevTools.Inspector;
+using Xunit;
+
+namespace WpfDevTools.Tests.Unit;
+
+public sealed class TextSelectionTests
+{
+    [StaTheory]
+    [InlineData("clip")]
+    [InlineData("mask")]
+    [InlineData("hidden")]
+    [InlineData("zero")]
+    [InlineData("long")]
+    [InlineData("transparent")]
+    [InlineData("trimmed")]
+    [InlineData("ancestor")]
+    public void NonVisibleOrOversizedValuesStayOutOfReports(string reason)
+    {
+        using var screen = new Screen();
+        var field = screen.Field;
+        var root = screen.Root;
+        switch (reason)
+        {
+            case "clip": field.Clip = new RectangleGeometry(new Rect(0, 0, 2, 2)); break;
+            case "mask": root.OpacityMask = Brushes.Transparent; break;
+            case "hidden": root.Visibility = Visibility.Hidden; break;
+            case "zero": field.Width = 0; break;
+            case "long":
+                field.FontSize = 6;
+                field.TextWrapping = TextWrapping.Wrap;
+                screen.Row.Order = new Item(new string('x', 257));
+                break;
+            case "transparent": field.Foreground = Brushes.Transparent; break;
+            case "trimmed":
+                field.Width = 12;
+                field.TextTrimming = TextTrimming.CharacterEllipsis;
+                screen.Row.Order = new Item("Sensitive suffix");
+                break;
+            case "ancestor": root.Clip = new RectangleGeometry(new Rect(0, 0, 1, 1)); break;
+        }
+        screen.Flush();
+        var summary = screen.Session.Summarize(true);
+        if (reason == "hidden")
+        {
+            Assert.Empty(summary.Elements);
+            return;
+        }
+        var id = Assert.Single(summary.Elements).ElementId;
+        var result = screen.Session.InspectText(id);
+        Assert.NotNull(result);
+        Assert.Null(result.VisibleText);
+        Assert.Equal(reason == "long" ? "Unavailable" : "LayoutUnavailable", result.TextState);
+    }
+
+    [StaFact]
+    public void ReplacingFinalSourceOnTheSameViewModelInvalidatesTheSelection()
+    {
+        using var screen = new Screen();
+        string id = screen.Select();
+        screen.Row.Order = new Item("219");
+        screen.Flush();
+        Assert.Null(screen.Session.InspectText(id));
+        Assert.Equal("219", screen.Session.InspectText(screen.Select())!.VisibleText);
+    }
+
+    [StaFact]
+    public void ReplacingTheBindingEvenOnTheSameRowInvalidatesTheSelection()
+    {
+        using var screen = new Screen();
+        string id = screen.Select();
+        screen.Field.SetBinding(TextBlock.TextProperty, new Binding("Order.Total"));
+        Assert.Null(screen.Session.InspectText(id));
+    }
+
+    [StaFact]
+    public void EmptyAndNullSourcesAreNotDiagnosedAsAPathTypo()
+    {
+        using var screen = new Screen();
+        screen.Row.Order = new Item("");
+        screen.Flush();
+        var result = screen.Session.InspectText(screen.Select());
+        Assert.Equal("Active", result!.BindingStatus);
+        Assert.Equal("", result.VisibleText);
+        screen.Row.Order = null;
+        screen.Flush();
+        result = screen.Session.InspectText(screen.Select());
+        Assert.Equal("Order.Total", result!.BindingPath);
+        Assert.Null(result.VisibleText);
+        Assert.False(result.SourceEvaluated);
+    }
+
+    [StaFact]
+    public void UnknownExpressionsDoNotExposeIndexKeysOrText()
+    {
+        using var screen = new Screen();
+        screen.Field.DataContext = new Dictionary<string, string> { ["privateKey"] = "privateValue" };
+        screen.Field.SetBinding(TextBlock.TextProperty, new Binding("[privateKey]"));
+        screen.Flush();
+        var result = screen.Session.InspectText(screen.Select());
+        Assert.Equal("UnsupportedPath", result!.TextState);
+        Assert.Null(result.BindingPath);
+        Assert.Null(result.VisibleText);
+    }
+
+    [StaFact]
+    public void CancellingAFieldReadDiscardsOnlyThatSelection()
+    {
+        using var screen = new Screen();
+        string id = screen.Select();
+        Assert.Throws<OperationCanceledException>(() => screen.Session.InspectText(id, new CancellationToken(true)));
+        Assert.Null(screen.Session.InspectText(id));
+        Assert.Equal("125", screen.Session.InspectText(screen.Select())!.VisibleText);
+    }
+
+    private sealed record Item(string Total);
+
+    private sealed class Model : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public Item? Order
+        {
+            get;
+            set
+            {
+                field = value;
+                PropertyChanged?.Invoke(this, new(nameof(Order)));
+            }
+        } = new("125");
+    }
+
+    private sealed class Screen : IDisposable
+    {
+        internal readonly TextBlock Field = new() { Name = "Value" };
+        internal readonly Model Row = new();
+        internal readonly Border Root = new();
+        internal readonly WindowInspection Session;
+        private readonly Window window = new()
+        {
+            Width = 280, Height = 160, ShowActivated = false, ShowInTaskbar = false, Top = -10000, Left = -10000
+        };
+
+        public Screen()
+        {
+            Field.DataContext = Row;
+            Field.SetBinding(TextBlock.TextProperty, new Binding("Order.Total"));
+            Root.Child = Field;
+            window.Content = Root;
+            window.Show();
+            Flush();
+            Session = new(window);
+        }
+
+        internal void Flush()
+        {
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+
+        internal string Select() => Assert.Single(Session.Summarize(true).Elements).ElementId;
+
+        public void Dispose() => window.Close();
+    }
+}

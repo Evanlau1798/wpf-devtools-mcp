@@ -67,7 +67,7 @@ internal sealed class PreviewSession : IDisposable
             await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                reply.Summary != null || reply.Observation != null || !selected.IsCurrent())
+                reply.Summary != null || reply.Observation != null || reply.Binding != null || !selected.IsCurrent())
             {
                 Reset();
                 return reply.Error == "Denied"
@@ -77,16 +77,27 @@ internal sealed class PreviewSession : IDisposable
 
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
-            return Result(new { success = true, targetId = address, mode = "wpf-sdk", capabilities = new[] { "namedButtons", "isEnabled" } });
+            return Result(new { success = true, targetId = address, mode = "wpf-sdk", capabilities = new[] { "namedButtons", "isEnabled", "boundText" } });
         }, TimeSpan.FromSeconds(8), cancellationToken);
 
-    public Task<CallToolResult> Summary(string targetId, CancellationToken cancellationToken) =>
-        ReadAsync(targetId, null, cancellationToken);
+    public Task<CallToolResult> Summary(string targetId, CancellationToken cancellationToken, string kind = "buttons") =>
+        kind switch
+        {
+            "buttons" => ReadAsync(targetId, "summary", null, cancellationToken),
+            "boundText" => ReadAsync(targetId, "fields", null, cancellationToken),
+            _ => Task.FromResult(Failure("InvalidKind", "Use buttons or boundText."))
+        };
+
+    public Task<CallToolResult> Binding(string targetId, string elementId, CancellationToken cancellationToken) =>
+        Focus(targetId, "binding", elementId, cancellationToken);
 
     public Task<CallToolResult> Inspect(string targetId, string elementId, CancellationToken cancellationToken) =>
+        Focus(targetId, "inspect", elementId, cancellationToken);
+
+    private Task<CallToolResult> Focus(string targetId, string method, string elementId, CancellationToken cancellationToken) =>
         elementId is not { Length: 32 } || !Guid.TryParseExact(elementId, "N", out _)
             ? Task.FromResult(Failure("InvalidElement", "Use an elementId from the latest summary."))
-            : ReadAsync(targetId, elementId, cancellationToken);
+            : ReadAsync(targetId, method, elementId, cancellationToken);
 
     public Task<CallToolResult> Disconnect(string targetId, CancellationToken cancellationToken) =>
         ExecuteAsync(_ =>
@@ -96,7 +107,7 @@ internal sealed class PreviewSession : IDisposable
             return Task.FromResult(Result(new { success = true }));
         }, TimeSpan.FromSeconds(5), cancellationToken);
 
-    private Task<CallToolResult> ReadAsync(string targetId, string? elementId, CancellationToken cancellationToken) =>
+    private Task<CallToolResult> ReadAsync(string targetId, string method, string? elementId, CancellationToken cancellationToken) =>
         ExecuteAsync(async token =>
         {
             if (pipe == null || targetId != address) return Stale();
@@ -106,15 +117,22 @@ internal sealed class PreviewSession : IDisposable
                 return Stale();
             }
 
-            var request = new InspectionRequest(++sequence, elementId == null ? "summary" : "inspect", grant, elementId);
+            var request = new InspectionRequest(++sequence, method, grant, elementId);
             await InspectionProtocol.WriteAsync(pipe, request, token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
             if (reply.Id != sequence || reply.TargetId != grant || reply.Error != null || !selected.IsCurrent())
                 throw new InvalidDataException();
 
-            if (elementId == null && reply is { Summary: { Elements.Count: <= 64 } summary, Observation: null })
+            if (elementId == null && reply is { Summary: { Elements.Count: <= 64 } summary, Observation: null, Binding: null })
                 return Result(new { success = true, targetId, summary.Elements, summary.Truncated });
-            if (elementId != null && reply is { Observation: { Path.Count: <= 32 } observation, Summary: null })
+            if (method == "binding" && reply is { Summary: null, Observation: null })
+            {
+                if (reply.Binding is not { } binding)
+                    return Failure("StaleElement", "Get a fresh boundText summary and identify the intended field again.");
+                return Result(new { success = true, targetId, elementId, binding.BindingStatus,
+                    binding.BindingPath, binding.TextState, binding.VisibleText, binding.SourceEvaluated });
+            }
+            if (method == "inspect" && reply is { Observation: { Path.Count: <= 32 } observation, Summary: null, Binding: null })
             {
                 if (observation.Status == ObservationStatus.StaleTarget)
                     return Failure("StaleElement", "Get a fresh summary and identify the intended row again.");

@@ -235,7 +235,7 @@ internal sealed partial class PreviewSession : IDisposable
     private static CallToolResult Stale() =>
         Failure("StaleTarget", "Use the current targetId or request a new connection.");
 
-    private static CallToolResult Failure(string code, string next) =>
+    internal static CallToolResult Failure(string code, string next) =>
         Result(new { success = false, code, next }, true);
 
     private static CallToolResult Result(object body, bool error = false)

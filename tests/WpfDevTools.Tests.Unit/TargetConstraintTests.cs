@@ -7,6 +7,44 @@ namespace WpfDevTools.Tests.Unit;
 public sealed partial class McpProcessTests
 {
     [WpfFact]
+    public async Task UnknownArgumentsCannotSilentlyBroadenSelectionOrReplaceTheCurrentSummary()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var window = CreateWindow("OnlyEnabledWindow");
+        await using var client = new Client();
+        try
+        {
+            var listener = WpfInspectionHost.ListenAsync(window, client.Executable, stop.Token);
+            await client.Initialize();
+            await Reject("connect", new { windowFilter = "SyntheticSecret" });
+            await Reject("connect", new { selectionStrategy = "first" });
+            await Reject("connect", new { processID = Environment.ProcessId });
+            await Reject("connect", new { framework = "winui", windowId = 4 });
+
+            var connection = await client.Tool("connect", new { processId = Environment.ProcessId });
+            var targetId = connection.GetProperty("targetId").GetString();
+            var scene = await client.Tool("get_ui_summary", new { targetId });
+            var elementId = scene.GetProperty("elements")[0].GetProperty("elementId").GetString();
+            await Reject("get_ui_summary", new { targetId, depthMode = "semantic" });
+            await Reject("get_interaction_readiness", new { targetId, elementId, interactionType = "click" });
+            await Reject("disconnect", new { targetId, processId = int.MaxValue });
+            var current = await client.Tool("get_interaction_readiness", new { targetId, elementId });
+            Assert.Equal("Observed", current.GetProperty("status").GetString());
+            await client.Tool("disconnect", new { targetId });
+            stop.Cancel();
+            await listener.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally { window.Close(); }
+
+        async Task Reject(string name, object args)
+        {
+            var error = await client.Tool(name, args, success: false);
+            Assert.Equal("UnknownArgument", error.GetProperty("code").GetString());
+            Assert.DoesNotContain("SyntheticSecret", error.GetRawText());
+        }
+    }
+
+    [WpfFact]
     public async Task ExplicitTargetCannotFallThroughToTheOnlyEnabledWindow()
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));

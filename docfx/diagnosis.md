@@ -10,6 +10,8 @@ MCP approval settings belong to the host. DevTools does not show a second prompt
 
 When the task specifies a process or window, pass the known `processId`, `windowHandle` or both to `connect`. This also works with `framework="winui"`. These constraints only narrow the enabled candidates. If you get `TargetNotEnabled`, keep the original app running and stop. Do not drop the constraints or start another app. A successful WPF connection reports `wpf-sdk` for an explicit host or `wpf-launch` for the debug launcher. Rebuild the server and inspector together.
 
+Match each argument name in `tools/list` exactly, including case. Legacy arguments such as `windowFilter` and `selectionStrategy` return `UnknownArgument`. Identify the intended window before retrying with supported identifiers.
+
 1. Call `connect()` for automatic discovery. A single window returns a `targetId`. If you receive `AmbiguousTarget`, match the known process ID and window handle and call `connect(choiceId)` within 60 seconds. If unsure, stop. No titles or executable paths are included.
 2. Call `get_ui_summary(targetId)`. Use the button name and location to disambiguate. Each new summary invalidates the previous element IDs. A truncated result cannot establish absence.
 3. Call `get_interaction_readiness(targetId, elementId)`. Inspect the effective state and the property source of each reported ancestor. A coerced child value alone cannot identify the cause. The command remains unevaluated.

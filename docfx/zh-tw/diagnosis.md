@@ -10,6 +10,8 @@
 
 任務已指定程序或視窗時，請在 `connect` 帶入已知的 `processId`、`windowHandle` 或兩者，也可搭配 `framework="winui"`。這些條件只會縮小已啟用的候選範圍。收到 `TargetNotEnabled` 時，保留原程序並停止，不要省略條件重試或自行另開程式。WPF 直接整合 SDK 會回報 `wpf-sdk`，透過偵錯啟動則為 `wpf-launch`。請一併重建 Server 與 Inspector。
 
+所有工具的參數名稱須與 `tools/list` 的大小寫相符。舊版 `windowFilter`、`selectionStrategy` 等參數會得到 `UnknownArgument`。請先核對原本要查的視窗，再用新版識別方式連線。
+
 1. 自動探索時呼叫 `connect()`。一個視窗直接取得 `targetId`。收到 `AmbiguousTarget` 時，依已知的程序 ID 和視窗控制代碼比對，60 秒內用 `connect(choiceId)` 指定。無法分辨就停止。候選不包含視窗標題或程式路徑。
 2. 呼叫 `get_ui_summary(targetId)`，依按鈕名稱與位置區分同名項目。每次重新取得摘要，舊元素代號就會失效。摘要若被截斷，無法斷言其他按鈕不存在。
 3. 呼叫 `get_interaction_readiness(targetId, elementId)`，查看按鈕和祖先的有效值與屬性來源。只有子項被強制轉值的資訊，無法確定原因。命令仍未求值。

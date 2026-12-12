@@ -40,8 +40,22 @@ await using var server = McpServer.Create(new StdioServerTransport(options), opt
 await server.RunAsync();
 
 static McpServerTool Tool(string name, string description, Delegate call, bool readOnly) =>
-    McpServerTool.Create(call, new McpServerToolCreateOptions
+    new StrictTool(McpServerTool.Create(call, new McpServerToolCreateOptions
     {
         Name = name, Description = description, ReadOnly = readOnly,
-        Destructive = false, OpenWorld = false
-    });
+            Destructive = false, OpenWorld = false
+        }));
+
+// The default binder ignores extra keys. A dropped window filter could select a different app.
+internal sealed class StrictTool(McpServerTool inner) : DelegatingMcpServerTool(inner)
+{
+    public override ValueTask<CallToolResult> InvokeAsync(RequestContext<CallToolRequestParams> request,
+        CancellationToken cancellationToken = default)
+    {
+        var properties = ProtocolTool.InputSchema.GetProperty("properties");
+        if (request.Params?.Arguments?.Keys.Any(key => !properties.TryGetProperty(key, out _)) == true)
+            return ValueTask.FromResult(PreviewSession.Failure("UnknownArgument",
+                "Use the exact keys from tools/list. Keep the intended target scope."));
+        return base.InvokeAsync(request, cancellationToken);
+    }
+}

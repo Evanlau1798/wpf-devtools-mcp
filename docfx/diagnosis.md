@@ -88,6 +88,14 @@ Only when the task calls for comparing a displayed value with its source, check 
 
 If available, `read_binding_number(targetId, elementId)` **executes application code on the UI thread**. Request it within one minute. One attempt consumes that element ID for source reads, even on a getter exception. Cancelling cannot undo a getter already running. Do not retry automatically. Basic binding reads still work.
 
+## Find the source of WinUI 3 width and visibility
+
+1. Connect with `connect(framework="winui")` and check for `dpValueSource`. Select a node with an ID from `get_visual_tree` or use the field ID from `select_winui_field`. Recycled containers and password fields do not provide reusable tree IDs.
+2. Call `get_dp_value_source` with the same `targetId` and `elementId` and one property, `Width` or `Visibility`. The qualified forms `FrameworkElement.Width` and `UIElement.Visibility` also work.
+3. Read `baseSource` for the winning layer reported by WinApp, such as `Style`, `Local` or `Default`. An unrecognized source returns `SourceUnavailable`. Clearing a local width can reveal a style with the same value. An explicit Auto width can report `valueState="Unset"`, `value=null` and `baseSource="Local"` together.
+
+This query omits overridden layers and WPF animation, coercion and expression flags. Do not infer false from an absent flag. Reselect after a disconnect or a changed node.
+
 ## Check a WinUI 3 field
 
 Use a trusted local, unpackaged C# Debug project built for Windows x64. Install the [official WinApp 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0) in a trusted directory. Keep the package together. Build the project first. Run the [companion launcher](https://github.com/Evanlau1798/wpf-devtools-mcp#try-winui-3) alongside the registered server with PowerShell 7.4 or later. It starts a new headless DevTools session, never attaches to an existing process and keeps a temporary process record in the writable server directory. Stopping the launcher revokes discovery. The app and its Microsoft DevTools component stay loaded until the app exits.

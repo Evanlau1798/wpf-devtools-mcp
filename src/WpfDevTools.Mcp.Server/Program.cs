@@ -44,9 +44,9 @@ var options = new McpServerOptions
             "Filter by propertyName such as TextBox.Text. Reuse qualifiedProperty for custom properties. " +
             "Check coverage and unresolvedExpressions before interpreting an empty list. No input values or history.",
             session.Bindings, true),
-        Tool("get_dp_value_source", "Read the winning WPF source and independent expression, animation and coercion flags " +
-            "on one element. Use propertyName such as Grid.Row or a qualifiedProperty from get_bindings. " +
-            "Only available scalar values are returned.",
+        Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
+            "WinUI supports Width and Visibility from a tree or field ID. WPF also reports expression, animation " +
+            "and coercion flags. Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",
             session.ValueSource, true),
         Tool("get_dp_metadata", "Read WPF dependency property metadata for the actual selected type. " +
             "Use propertyName such as Width, FrameworkElement.Width or a qualifiedProperty from get_bindings.", session.Metadata, true),

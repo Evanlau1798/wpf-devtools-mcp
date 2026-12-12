@@ -22,6 +22,40 @@ internal sealed partial class WinAppClient
         return result;
     }
 
+    internal async Task<WinUiValue> ValueSource(string id, FieldPath? field, string property, CancellationToken token)
+    {
+        var prior = field == null ? tree.Find(id) : null;
+        if (field == null && prior == null) throw new WinUiFault("StaleElement");
+        try
+        {
+            var before = await ReadStructure(token);
+            var current = prior == null ? before.Select(field) : before.Resolve(prior);
+            if (current == null) throw new WinUiFault("StaleElement");
+            if (field != null) await VerifyKey(field, token);
+
+            // The CLI receives a fixed projection and the validated handle, never client strings.
+            var fields = property switch
+            {
+                "Visibility" => """fields:=["Visibility"]""",
+                "Width" => """fields:=["Width"]""",
+                _ => throw new WinUiFault("UnsupportedProperty")
+            };
+            var parent = current.Parent?.Node.Handle;
+            using var doc = await Project(current.Node, parent, fields, token);
+            var value = WinUiResponse.Property(doc.RootElement.GetProperty("result"), current.Node, parent, property);
+            var after = await ReadStructure(token);
+            if (after.Resolve(current) is not { } confirmed || field != null && after.Select(field) != confirmed)
+                throw new WinUiFault("StaleElement");
+            if (field != null) await VerifyKey(field, token);
+            return value;
+        }
+        catch (WinUiFault fault) when (fault.Message == "StaleElement")
+        {
+            tree.Forget(id);
+            throw;
+        }
+    }
+
     internal async Task<int?> CountTreeSelection(string id, CancellationToken token)
     {
         var prior = tree.Find(id);

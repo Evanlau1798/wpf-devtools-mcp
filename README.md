@@ -6,7 +6,7 @@ This repository is a fresh implementation. There is no installable release here 
 
 - **WPF** — the source build can inspect named buttons in a debug window. It reports effective `IsEnabled` and ancestor values without evaluating commands. Request `kind="boundText"` in the summary to inspect a named TextBlock with `get_binding`. This can return target text, so use appropriate development data.
 - **WPF property diagnostics** — choose an element from `get_visual_tree`. Use `get_bindings` for a control or subtree, `get_dp_value_source` for the winning source and `get_dp_metadata` for the actual control type. All three WPF modes can inspect [registered properties](https://wpf-mcptools.evanlau1798.com/reference/tools/). On .NET 10, reuse `qualifiedProperty` to distinguish custom properties with the same name.
-- **WinUI 3** — the same server supports a fixed TextBlock and two containers in an unpackaged debug app launched with Microsoft WinApp 0.8.0. For each layer, it can report the current Visibility value or its effective source (Default, Style or Local). On visible text, `textBinding` can confirm an ordinary binding. A compiled `x:Bind` and a literal can both report `Unknown`.
+- **WinUI 3** — the same server supports a fixed TextBlock and two containers in an unpackaged debug app launched with Microsoft WinApp 0.8.0. Use `get_dp_value_source` on one selected tree node or field for Width or Visibility. It reports the current value and winning source (Default, Style or Local). On visible text, `textBinding` can confirm an ordinary binding. A compiled `x:Bind` and a literal can both report `Unknown`.
 
 Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文文件](https://wpf-mcptools.evanlau1798.com/zh-tw/).
 

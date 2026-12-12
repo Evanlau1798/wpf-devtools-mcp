@@ -23,7 +23,7 @@ internal sealed partial class PreviewSession
     {
         if (targetId != address) return Stale();
         if (winApp != null)
-            return Failure("Unsupported", "This property query requires WPF. Use read_winui_field on supported WinUI fields.");
+            return await WinUiProperty(targetId, method, elementId, query, token);
         if (pipe == null || selected?.IsCurrent() != true)
         {
             Reset();
@@ -86,7 +86,33 @@ internal sealed partial class PreviewSession
         if (method == "metadata" && result is { Metadata: { } metadata, Scan: null, Source: null })
             return Result(new { success = true, targetId, elementId, metadata });
         throw new InvalidDataException();
-    }, TimeSpan.FromSeconds(8), cancellationToken);
+    }, TimeSpan.FromSeconds(winApp == null ? 8 : 20), cancellationToken);
+
+    private Task<CallToolResult> WinUiProperty(string targetId, string method, string? elementId,
+        PropertyQuery query, CancellationToken token)
+    {
+        if (method != "source")
+            return Task.FromResult(Failure("Unsupported", "Use get_dp_value_source for supported WinUI fields."));
+        if (elementId == null || elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _))
+            return Task.FromResult(Failure("InvalidElement", "Select a current WinUI tree element or named field."));
+        var property = query.PropertyName switch
+        {
+            "Width" or "FrameworkElement.Width" => "Width",
+            "Visibility" or "UIElement.Visibility" => "Visibility",
+            _ => null
+        };
+        if (property == null)
+            return Task.FromResult(Failure("UnsupportedProperty", "Use Width or Visibility for WinUI."));
+        return WithWinUiErrors(async limit =>
+        {
+            var reading = await winApp!.ValueSource(elementId, elementId == fieldId ? fieldPath : null, property, limit);
+            return Result(new
+            {
+                success = true, targetId, elementId, framework = "winui", reading.Owner, reading.PropertyName,
+                reading.BaseSource, reading.ValueState, reading.Value
+            });
+        }, token);
+    }
 
     private static CallToolResult UnsupportedProperty() => Failure("UnsupportedProperty",
         "Use an applicable registered WPF property with exact casing, such as TextBox.Text or Grid.Row.");

@@ -88,6 +88,14 @@ WPF 先呼叫 `get_ui_summary(targetId, kind="boundText")`，再對具名且有�
 
 若可用，請在一分鐘內呼叫 `read_binding_number(targetId, elementId)`。這個工具**會在 UI 執行緒執行應用程式碼**。每個元素代號只可嘗試一次，getter 擲出例外也會消耗這次機會。取消無法撤回已開始的 getter。請勿自動重試。基本綁定查詢仍可使用。
 
+## 查 WinUI 3 寬度與可見性的來源
+
+1. 用 `connect(framework="winui")` 連線，確認能力清單包含 `dpValueSource`。從 `get_visual_tree` 選擇有代號的節點，或沿用 `select_winui_field` 的欄位代號。回收容器或密碼欄位不提供可重用的視覺節點代號。
+2. 以同一個 `targetId` 和 `elementId` 呼叫 `get_dp_value_source`，指定 `Width` 或 `Visibility`。也接受 `FrameworkElement.Width` 和 `UIElement.Visibility`。一次僅回覆一個屬性。
+3. `baseSource` 是 WinApp 回報的生效層，例如 `Style`、`Local` 或 `Default`。若無法確認來源會回覆 `SourceUnavailable`。即使寬度相同，清除本機值後也可能由樣式接手。明確將寬度設為 Auto 時，可能看到 `valueState="Unset"`、`value=null` 和 `baseSource="Local"` 同時出現。
+
+此查詢未提供遭覆蓋的層次或 WPF 的動畫、強制轉值及運算式旗標。未提供的旗標不可當作 false。連線中斷或節點改變後請重新選取。
+
 ## 查核 WinUI 3 欄位
 
 使用可信任、本機可重建的 C# 未封裝 Debug 專案，先建置 Windows x64 版本。將 [Microsoft WinApp 0.8.0 x64](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0) 完整解壓縮至可信任的本機目錄。透過 PowerShell 7.4 以上版本執行已註冊 Server 旁的[偵錯啟動腳本](https://github.com/Evanlau1798/wpf-devtools-mcp#try-winui-3)。腳本會啟動新的應用程式並在可寫入的 Server 目錄暫存程序識別檔，不會附加到既有程序。停止腳本就會撤銷探索資格。App 和 Microsoft DevTools 元件會留到 App 結束。

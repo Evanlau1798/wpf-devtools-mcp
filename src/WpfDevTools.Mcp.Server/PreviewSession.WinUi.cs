@@ -51,7 +51,7 @@ internal sealed partial class PreviewSession
         winApp = await WinAppClient.Connect(picked.File, picked.Entry, token);
         address = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId = address, mode = "winui-headless",
-            capabilities = new[] { "namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree" } });
+            capabilities = new[] { "namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree", "dpValueSource" } });
     }
 
     public Task<CallToolResult> SelectWinUi(string targetId, string name, string automationId,
@@ -114,7 +114,7 @@ internal sealed partial class PreviewSession
         "UnsupportedField" => "Use a static TextBlock under two supported containers.",
         "FieldNotVisible" => "Check regionVisibility, parentVisibility and visibility. Verify the record ID.",
         "InvalidField" => "Use text, textBinding, regionVisibility, parentVisibility or visibility. Append Source to a visibility field for its origin.",
-        "SourceUnavailable" => "The effective source could not be identified. Read the visibility value separately.",
+        "SourceUnavailable" => "The effective source for this property could not be identified.",
         "FieldTooLong" => "The text exceeded the preview limit. No partial result is available.",
         "TreeLimit" => "The WinUI surface exceeds 12000 nodes. No total is available.",
         "WinAppMissing" or "WinAppVersion" => "Check the local official WinApp CLI 0.8.0 x64 installation.",

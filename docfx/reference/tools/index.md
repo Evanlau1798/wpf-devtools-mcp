@@ -14,7 +14,7 @@ This development build exposes 15 tools over STDIO. Start with `connect`. If the
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
 | `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. |
-| `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. |
+| `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. WinUI 3 supports the current value and source for Width and Visibility. |
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |
 | `get_binding` | `targetId`, `elementId` | Simple WPF TextBlock binding and, when available, target text. An unresolved source permits a single metadata read. |
 | `read_binding_number` | `targetId`, `elementId` | Runs a marked WPF application getter once per eligible ID. Use only if explicitly requested and `sourceReadAvailable` is true. Unavailable after late attachment. |

@@ -104,7 +104,8 @@ public static class WinUiInspectionHost
                     !request.ValidRequest(validation != null, visualStates != null, elementsAvailable: true,
                         geometryAvailable: true, dataAvailable: true, commandsAvailable: true, executionAvailable: true,
                         updatesAvailable: true, invalidationAvailable: true, watchesAvailable: true,
-                        tracingAvailable: true, framesAvailable: true, retentionAvailable: true, scrollAvailable: true) ||
+                        tracingAvailable: true, framesAvailable: true, retentionAvailable: true, scrollAvailable: true,
+                        contentTrees: true) ||
                     !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
                 if (request.Method == "scroll")
@@ -165,8 +166,9 @@ public static class WinUiInspectionHost
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
                         LayoutInvalidation = true, PropertyWatches = true, EventTracing = true, RenderStats = true,
-                        BindingRetention = true, Scrolling = true,
+                        BindingRetention = true, Scrolling = true, ContentTrees = true,
                         DataInspection = true, ModelCommands = true, CommandExecution = true, BindingUpdates = true },
+                    "logical" => elements.Logical(request, clientConnected, token),
                     "retention" or "traceRoute" or "watchProperty" or "invalidateLayout" =>
                         elements.Inspect(request, () => !token.IsCancellationRequested && clientConnected()),
                     "updateBinding" =>

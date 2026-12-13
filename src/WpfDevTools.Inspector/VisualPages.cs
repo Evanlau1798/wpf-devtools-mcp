@@ -2,6 +2,11 @@ using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
+internal sealed record VisualTally(int? Total, string? Error = null)
+{
+    internal const int Limit = 12000;
+}
+
 internal sealed record TreeQuery(int? Depth = null, string? Filter = null, bool? Compact = null,
     int? PageSize = null, string? Cursor = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CompareVisual = null)
@@ -34,6 +39,39 @@ internal sealed record TreePage(string SnapshotId, string RootKind, int Scanned,
 internal sealed record TreeResult(TreePage? Page, string? Error = null)
 {
     internal static TreeResult Failure(string error) => new(null, error);
+
+    internal bool ValidContent(TreeQuery query)
+    {
+        if (Page is not { } page)
+            return Error is "StaleElement" or "StaleCursor" or "TreeChanged" or "TreeLimit" or "TreeUnavailable";
+        if (Error != null || page.RootKind != "element" || !Guid.TryParseExact(page.SnapshotId, "N", out _) ||
+            page.NextCursor != null && !Guid.TryParseExact(page.NextCursor, "N", out _) ||
+            page.SkippedBranches < 0 || page.SkippedBranches > page.Visited ||
+            page.Visited is < 1 or > VisualTally.Limit || page.Scanned != page.Visited ||
+            page.Matched < 0 || page.Matched > page.Visited || page.Nodes == null ||
+            page.Nodes.Count > page.Matched || page.Nodes.Count > (query.PageSize ?? 64) ||
+            page.NextCursor != null && page.Nodes.Count == 0) return false;
+        int previous = -1;
+        foreach (var node in page.Nodes)
+        {
+            if (node == null || node.Index <= previous || node.Index >= page.Visited ||
+                node.ElementId != null || node.Name?.Length > 128 || node.Type is not { Length: > 0 and <= 128 } ||
+                node.Depth < 0 || node.Depth > node.Index || node.ChildCount is < 0 or > VisualTally.Limit ||
+                (node.ParentIndex == null) != (node.Depth == 0) ||
+                node.ParentIndex is int parent && (parent < 0 || parent >= node.Index) ||
+                node.Relation is not { } link || link.Side is not ("Visual" or "Logical")) return false;
+            previous = node.Index;
+            if (link.Skipped != null && (link.Skipped is not ("Protected" or "Deferred" or "Unverified" or "Items") ||
+                node.ChildCount != null || page.SkippedBranches == 0)) return false;
+            if (link.Skipped == "Protected" && node.Name != null) return false;
+            if (query.Cursor == null && (query.CompareVisual == true) != (link.Presence != null)) return false;
+            if (link.Presence == null && link.Side != "Logical") return false;
+            if ((link.Presence == "Both") != link.OtherIndex.HasValue ||
+                link.OtherIndex is int other && (other < 0 || other >= page.Visited || other == node.Index) ||
+                link.Presence is not (null or "Both" or "Unknown") && link.Presence != link.Side + "Only") return false;
+        }
+        return true;
+    }
 }
 
 internal sealed record TreeEntry<T>(int? Parent, int Depth, string Type, string? Name, int Children,

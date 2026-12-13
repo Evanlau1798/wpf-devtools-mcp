@@ -48,7 +48,17 @@
 - `Both` 表示同一物件在兩邊都出現。`LogicalOnly` 和 `VisualOnly` 表示另一邊查無對應物件。深度限制、略過分支或身分不明導致無法判斷時會回覆 `Unknown`。名稱相同不足以配對。
 - `relation.skipped` 標示受保護的輸入分支（`PasswordBox`、`TextBoxBase`）或自訂子項存取方法。這些分支省略子項數。`truncated` 為真時，查看 `skippedBranches`、`depthLimited` 與 `nextCursor`。 若通往指定子樹的路徑經過受保護分支或自訂視覺子項存取方法，工具可能在走訪前回覆 `TreeUnavailable`。請從視窗根節點重查，並核對略過的分支。
 
-深度、篩選、精簡與每頁筆數的用法和視覺樹相同。兩棵樹合計上限 12,000 筆。續頁只將 `targetId` 和 `cursor` 傳給 `get_logical_tree`。若找不到被型別篩選排除的父層，請移除篩選再查。遇到 `TreeChanged` 或 `StaleCursor` 請重查。新開邏輯樹、視覺樹或摘要會讓先前的邏輯樹游標失效。邏輯樹查詢會保留現有視覺代號。WinUI 3 可查視覺樹，對此查詢回覆 `Unsupported`。
+深度、篩選、精簡與每頁筆數的用法和視覺樹相同。兩棵樹合計上限 12,000 筆。續頁只將 `targetId` 和 `cursor` 傳給 `get_logical_tree`。若找不到被型別篩選排除的父層，請移除篩選再查。遇到 `TreeChanged` 或 `StaleCursor` 請重查。新開邏輯樹、視覺樹或摘要會讓先前的邏輯樹游標失效。邏輯樹查詢會保留現有視覺代號。
+
+## 核對 WinUI 3 SDK 子樹的內容歸屬
+
+確認 SDK 能力含 `logicalTree`。用 `select_winui_field` 的 `sdkName` 選取唯一已載入的元素，將取得的 `elementId` 傳給 `get_logical_tree`。僅供捲動的清單回收列不能當作根。WinApp 視覺代號無法定位 SDK 元素。同窗雙來源時也只由 SDK 提供這份結果。
+
+邏輯側涵蓋 Panel 子項、Border 子項、直接設在本機的內容元素，以及 TextBlock 和 Span 的行內集合。SDK 核對各框架元素的擁有者。可設 `compareVisual=true`，看 Button 和內容之間在視覺側多出的 ContentPresenter。即使跨頁也可用 `relation.otherIndex` 配對。不回傳文字、項目資料或新的元素代號。
+
+SDK 略過輸入分支（`Protected`）、項目控制項與重複器（`Items`），以及無法核實的內容，例如綁定運算式（`Unverified`）。找不到配對時可能標為 `Unknown`。沿用上述 WPF 分頁參數。開始新的 SDK 樹查詢或換選元素會使游標失效。樹改變或游標過期時，從有效的 SDK 選取重新查詢。
+
+每次續頁前，SDK 都會重新核對結構與元素實例。`TreeChanged` 表示確認有差異。即使畫面看來相同，弱參照失效也可能使查詢回傳 `TreeUnavailable`。請捨棄失敗快照的全部頁面，改從較小的根查詢或降低深度，盡量在一頁內取得結果。兩次取樣無法證實期間發生的變動。
 
 ## 查 WPF 登錄名稱與重建版面
 

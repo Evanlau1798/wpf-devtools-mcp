@@ -3,11 +3,6 @@ using System.Windows.Media;
 
 namespace WpfDevTools.Inspector;
 
-internal sealed record VisualTally(int? Total, string? Error = null)
-{
-    internal const int Limit = 12000;
-}
-
 public sealed partial class WindowInspection
 {
     internal VisualTally CountVisuals(string? elementId, CancellationToken token)

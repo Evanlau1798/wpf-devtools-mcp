@@ -10,7 +10,7 @@
 | `connect` | 可選 `framework`（預設 `wpf`，也可用 `winui`）、`processId`、`windowHandle`、`choiceId` | 取得當次連線的 `targetId`。出現多個候選時，請在一分鐘內依已知視窗選取。WinUI 的 `providers` 分列已連線來源、版本與能力。 |
 | `ping` | `targetId` | 確認 WPF Dispatcher 是否回應，或核對 WinUI Surface。`elapsedMs` 包含傳輸與必要的 CLI 啟動時間。有 WinUI SDK 時也會核對 UI 執行緒並在雙來源時分列時間。 |
 | `get_visual_tree` | `targetId`，可選 `elementId`、`depth`、`filter`、`compact`、`pageSize`。續頁只帶 `targetId` 和 `cursor`。 | 分頁回傳結構、模板子項與視覺代號。另開視覺樹查詢會使舊視覺樹代號失效。WinUI 樹代號無法證明資料列身分。 |
-| `get_logical_tree` | `targetId`，可選視覺 `elementId`、`compareVisual`、`depth`、`filter`、`compact`、`pageSize`。續頁只帶 `targetId` 和 `cursor`。 | WPF 邏輯內容。設 `compareVisual=true` 可依實例配對邏輯與視覺節點。核對 `relation`、`skippedBranches`、`depthLimited`。不發新代號。 |
+| `get_logical_tree` | `targetId`，`elementId`（WPF 可選視覺代號，WinUI 3 必填以 `sdkName` 選取後取得的代號）、可選 `compareVisual`、`depth`、`filter`、`compact`、`pageSize`。續頁只帶 `targetId` 和 `cursor`。 | WPF 邏輯樹或 WinUI 3 SDK 的內容歸屬（`logicalTree`）。設 `compareVisual=true` 可依實例配對邏輯與視覺節點。核對 `relation`、`skippedBranches`、`depthLimited`。不發新代號。 |
 | `get_namescope` | `targetId`，可選 `elementId`、`name` | 查 WPF 實際登錄的名稱與別名。請檢查 `complete`，實例編號只在同一快照可比對。 |
 | `serialize_to_xaml` | `targetId`，可選 `elementId` | 重建 WPF 邏輯內容與部分靜態版面。檢查各節點的 `omissions`。不含原始碼、文字及動態值。 |
 | `get_applied_styles` | `targetId`、`elementId` | 查 WPF 元素已套用的樣式、主題、BasedOn 層次及 setter 屬性名稱。 |

@@ -40,6 +40,26 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
             throw new InvalidOperationException($"Expected {expected}.");
     }
 
+    internal Task<JsonElement> Tree(string? id = null, int? size = null, bool? compare = null,
+        string? cursor = null, string? error = null) =>
+        Call("get_logical_tree", new { targetId, elementId = id, pageSize = size, compareVisual = compare, cursor }, error);
+
+    internal async Task ResumeAfterCollection(JsonElement first)
+    {
+        string cursor = first.GetProperty("nextCursor").GetString()!;
+        var result = await Request("tools/call", new { name = "get_logical_tree", arguments = new { targetId, cursor } });
+        var data = result.GetProperty("structuredContent");
+        if (!result.GetProperty("isError").GetBoolean())
+        {
+            if (data.GetProperty("snapshotId").GetString() != first.GetProperty("snapshotId").GetString() ||
+                data.GetProperty("nodes")[0].GetProperty("index").GetInt32() != 1)
+                throw new InvalidOperationException("Continued a different tree.");
+        }
+        else if (data.GetProperty("code").GetString() != "TreeUnavailable" || data.TryGetProperty("nodes", out _))
+            throw new InvalidOperationException("Lost identity was reported as " + data.GetProperty("code").GetString());
+        await Tree(cursor: cursor, error: "StaleCursor");
+    }
+
     internal Task<JsonElement> Scroll(string elementId, string? error = null) =>
         Call("scroll_to_element", new { targetId, elementId }, error);
 

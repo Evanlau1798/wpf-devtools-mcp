@@ -36,6 +36,11 @@ public sealed partial class McpProcessTests
                 "trace_routed_events", "watch_dp_changes" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
+        var logical = listing.GetProperty("tools").EnumerateArray()
+            .Single(tool => tool.GetProperty("name").GetString() == "get_logical_tree");
+        string? instructions = logical.GetProperty("description").GetString();
+        Assert.Contains("sdkName", instructions);
+        Assert.Contains("logicalTree", instructions);
         var missing = await client.Tool("connect", new { }, success: false);
         Assert.Equal("NoDebugWindow", missing.GetProperty("code").GetString());
         Assert.DoesNotContain(Environment.ProcessPath!, missing.GetRawText(), StringComparison.OrdinalIgnoreCase);

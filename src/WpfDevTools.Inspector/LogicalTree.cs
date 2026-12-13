@@ -27,7 +27,6 @@ public sealed partial class WindowInspection
             second.TryGetTarget(out var b) && ReferenceEquals(a, b);
     }
 
-    private sealed record LogicalRow(object Node, int? Parent, int Depth, int Children, string? Skipped);
     private sealed record LogicalSnapshot(VisualAddress Root, TreeQuery Query);
     private readonly VisualPages<LogicalStamp> logicalPages = new();
     private LogicalSnapshot? logicalSnapshot;
@@ -125,51 +124,10 @@ public sealed partial class WindowInspection
         bool compare = query.CompareVisual == true;
         if (compare && !Collect(root, true, query.Depth, rows, token)) return false;
 
-        var logical = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
-        var visual = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
-        bool logicalComplete = true, visualComplete = true;
-        for (int i = 0; i < rows.Count; i++)
-        {
-            token.ThrowIfCancellationRequested();
-            var row = rows[i];
-            bool first = i < firstVisual;
-            if (row.Skipped != null || row.Depth == query.Depth && row.Children > 0)
-            {
-                if (first) logicalComplete = false;
-                else visualComplete = false;
-            }
-            if (compare && row.Node is DependencyObject)
-            {
-                var map = first ? logical : visual;
-                // Ambiguous occurrences cannot establish a one-to-one match.
-                if (!map.TryAdd(row.Node, i)) map[row.Node] = -1;
-            }
-        }
-
-        for (var i = 0; i < rows.Count; i++)
-        {
-            token.ThrowIfCancellationRequested();
-            var row = rows[i];
-            bool first = i < firstVisual;
-            var side = first ? "Logical" : "Visual";
-            int? other = null;
-            string? presence = null;
-            if (compare)
-            {
-                bool complete = first ? visualComplete : logicalComplete;
-                if ((first ? visual : logical).TryGetValue(row.Node, out int index))
-                {
-                    if (index >= 0 && (first ? logical : visual)[row.Node] == i) other = index;
-                    presence = other.HasValue ? "Both" : "Unknown";
-                }
-                else presence = complete ? side + "Only" : "Unknown";
-            }
-            string? name = row.Node is FrameworkElement or FrameworkContentElement && row.Skipped != "Protected"
-                ? ((DependencyObject)row.Node).ReadLocalValue(FrameworkElement.NameProperty) as string : null;
-            var relation = new TreeRelation(side, presence, other, row.Skipped);
-            entries.Add(new(row.Parent, row.Depth, row.Node.GetType().Name, name, row.Children,
-                new LogicalStamp(row.Node), false, relation));
-        }
+        TreeProjection.Append(entries, rows, firstVisual, query, static item => item is DependencyObject,
+            static row => row.Node is FrameworkElement or FrameworkContentElement && row.Skipped != "Protected"
+                ? ((DependencyObject)row.Node).ReadLocalValue(FrameworkElement.NameProperty) as string : null,
+            static node => new LogicalStamp(node), token);
         return true;
     }
 

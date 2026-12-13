@@ -33,7 +33,8 @@ var options = new McpServerOptions
             "Use depth (root 0), filter (exact short type), compact or pageSize (1-64). For the next page send only targetId and cursor. " +
             "A fresh tree replaces earlier tree IDs. Null IDs are structural only. No text values are included.",
             session.VisualTree, true),
-        Tool("get_logical_tree", "List WPF logical children from the window or a visual elementId. Set compareVisual=true " +
+        Tool("get_logical_tree", "Inspect WPF logical children from the window or a visual elementId. On WinUI 3 " +
+            "require logicalTree in the SDK and an elementId selected by sdkName. Excludes list rows. Set compareVisual=true " +
             "to append the visual tree and pair the same instances using relation.otherIndex. Structural rows only. " +
             "Use depth, filter, compact and pageSize as in get_visual_tree. Resume with only targetId and cursor. " +
             "Check skippedBranches and depthLimited before inferring absence.", session.LogicalTree, true),

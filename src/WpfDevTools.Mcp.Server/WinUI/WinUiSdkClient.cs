@@ -19,6 +19,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool RenderStats { get; private set; }
     internal bool BindingRetention { get; private set; }
     internal bool Scrolling { get; private set; }
+    internal bool ContentTrees { get; private set; }
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
     internal bool CommandExecution { get; private set; }
@@ -47,6 +48,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.RenderStats = hello.RenderStats == true;
             client.BindingRetention = hello.BindingRetention == true;
             client.Scrolling = hello.Scrolling == true;
+            client.ContentTrees = hello.ContentTrees == true;
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
             client.CommandExecution = hello.CommandExecution == true;
@@ -112,6 +114,9 @@ internal sealed class WinUiSdkClient : IDisposable
     internal async Task<FrameReport> Frames(CancellationToken token) =>
         (await Exchange("renderStats", token)).Frames!;
 
+    internal async Task<TreeResult> Logical(long generation, TreeQuery query, CancellationToken token) =>
+        (await Exchange("logical", token, generation: generation, treeQuery: query)).Tree!;
+
     internal async Task<ScrollReport> Scroll(long generation, CancellationToken token) =>
         (await Exchange("scroll", token, generation: generation)).Scroll!;
 
@@ -128,16 +133,17 @@ internal sealed class WinUiSdkClient : IDisposable
         string? key = null, long? generation = null, string? rootKey = null, string? sdkName = null,
         int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
         ModelReadRequest? read = null, ModelEditRequest? edit = null, BindingUpdateRequest? update = null,
-        WatchRequest? watch = null, RouteRequest? trace = null, RetentionRequest? retention = null)
+        WatchRequest? watch = null, RouteRequest? trace = null, RetentionRequest? retention = null,
+        TreeQuery? treeQuery = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
             PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit, Update: update,
-            Watch: watch, Trace: trace, Retention: retention);
+            Watch: watch, Trace: trace, Retention: retention, Query: treeQuery);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
             ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches, EventTracing, RenderStats,
-            BindingRetention, Scrolling))
+            BindingRetention, Scrolling, ContentTrees))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

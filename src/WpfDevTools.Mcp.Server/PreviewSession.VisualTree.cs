@@ -24,10 +24,21 @@ internal sealed partial class PreviewSession
         if (!query.Valid(elementId, logical))
             return Failure("InvalidTreeQuery", "Use a current elementId, non-negative depth, short type filter " +
                 "and pageSize 1-64. Send only targetId and cursor for a continuation.");
-        if (winSdk != null && winApp == null) return RequiresOfficial();
-        if (logical && winApp != null)
-            return Failure("Unsupported", "Use get_visual_tree for the WinUI visual hierarchy.");
         var started = Stopwatch.GetTimestamp();
+        if (logical && winSdk?.ContentTrees == true)
+        {
+            return await WithWinUiErrors(async limit =>
+            {
+                if (sdkElement is not { } item || query.Cursor == null && elementId != item.Id)
+                    return WinUiError("StaleElement");
+                var tree = await winSdk.Logical(item.Generation, query, limit);
+                return Present("winui", tree);
+            }, token, fromSdk: true);
+        }
+        if (logical && HasWinUi)
+            return Failure("Unsupported", "Use a WinUI 3 SDK that advertises logicalTree and select by sdkName.");
+        if (winSdk != null && winApp == null) return RequiresOfficial();
+
         if (winApp != null)
             return await WithWinUiErrors(async limit =>
             {
@@ -72,7 +83,8 @@ internal sealed partial class PreviewSession
                 throw new InvalidDataException();
             return Result(new
             {
-                success = true, targetId, framework, page.SnapshotId, page.RootKind, page.Scanned,
+                success = true, targetId, framework, source = logical && framework == "winui" ? "sdk" : null,
+                page.SnapshotId, page.RootKind, page.Scanned,
                 page.Visited, page.Matched, page.DepthLimited, page.Nodes, page.NextCursor,
                 page.SkippedBranches, truncated = page.DepthLimited || page.NextCursor != null || page.SkippedBranches != 0,
                 elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds

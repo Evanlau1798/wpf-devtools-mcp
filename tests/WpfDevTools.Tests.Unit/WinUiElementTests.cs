@@ -89,6 +89,10 @@ public sealed partial class McpProcessTests
             if (scenario == "legacy")
             {
                 Assert.Equal("Unsupported", selection.GetProperty("code").GetString());
+                Assert.DoesNotContain("logicalTree", capabilities);
+                var tree = await client.Tool("get_logical_tree", new { targetId }, false);
+                Assert.Equal("Unsupported", tree.GetProperty("code").GetString());
+                Assert.Contains("logicalTree", tree.GetProperty("next").GetString());
                 var denied = await client.Tool("highlight_element", new { targetId, elementId = new string('1', 32) }, false);
                 Assert.Equal("Unsupported", denied.GetProperty("code").GetString());
                 await client.Tool("ping", new { targetId });

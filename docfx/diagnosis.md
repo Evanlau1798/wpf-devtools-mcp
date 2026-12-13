@@ -48,7 +48,17 @@ Set `compareVisual=true` to capture both trees in one Dispatcher operation. A Co
 - `Both` pairs the same object. `LogicalOnly` and `VisualOnly` indicate no match on the other side. `Unknown` means that a depth cutoff, skipped branch or ambiguous identity prevents the comparison. A repeated name alone cannot establish a match.
 - `relation.skipped` identifies protected input branches (`PasswordBox`, `TextBoxBase`) or custom child accessors. The tool omits their child counts. Check `skippedBranches`, `depthLimited` and `nextCursor` when `truncated` is true. If the path to a requested subtree passes through a protected branch or a custom visual child accessor, `TreeUnavailable` can occur before traversal. Retry from the window and check the skipped branches.
 
-Use the same depth, filter, compact and page size options as for the visual tree. Both sides share the 12,000-row limit. To continue, pass **only** `targetId` and `cursor` to `get_logical_tree`. To follow a parent omitted by a type filter, repeat without the filter. Restart after `TreeChanged` or `StaleCursor`. Starting a new logical tree, visual tree or summary invalidates the logical cursor. The logical query preserves existing visual IDs. WinUI 3 supports the visual tree and returns `Unsupported` for this query.
+Use the same depth, filter, compact and page size options as for the visual tree. Both sides share the 12,000-row limit. To continue, pass **only** `targetId` and `cursor` to `get_logical_tree`. To follow a parent omitted by a type filter, repeat without the filter. Restart after `TreeChanged` or `StaleCursor`. Starting a new logical tree, visual tree or summary invalidates the logical cursor. The logical query preserves existing visual IDs.
+
+## Check ownership in a WinUI 3 SDK subtree
+
+Check for `logicalTree` in the SDK capabilities. Call `select_winui_field` with `sdkName` for a single loaded element, then pass its `elementId` to `get_logical_tree`. A recycled list row selected for scrolling cannot serve as the root. A WinApp visual ID cannot identify an SDK element. Only the SDK supplies these rows, including when both providers share the window.
+
+The logical side follows panel children, a Border child, explicit local element content and inline collections on TextBlock and Span. The SDK checks the owner of each framework element. Use `compareVisual=true` to see a generated ContentPresenter between a Button and its content on the visual side. Match the rows by `relation.otherIndex`, even across pages. No text, item data or new IDs are returned.
+
+The SDK skips input branches (`Protected`), item controls and repeaters (`Items`), and unverified content such as binding expressions (`Unverified`). A missing partner can be `Unknown`. Use the WPF paging options above. Starting a new SDK tree or changing the selection invalidates the cursor. On a changed tree or a stale cursor, start again from a current SDK selection.
+
+The SDK rechecks the captured structure and element instances before each continuation. `TreeChanged` reports a confirmed difference. `TreeUnavailable` can also mean that a weak reference expired, even if the application looks unchanged. Discard all pages from the failed snapshot. Narrow the root or set a smaller depth to retrieve fewer rows in one page. The check cannot establish what happened between requests.
 
 ## Look up WPF registrations and reconstruct a layout
 

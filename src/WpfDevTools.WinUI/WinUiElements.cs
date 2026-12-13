@@ -30,6 +30,16 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         active.Dispose();
     }
 
+    internal WinUiMessage Logical(WinUiMessage request, Func<bool> connected, CancellationToken token)
+    {
+        var reply = request with { Query = null, Tree = TreeResult.Failure("StaleElement") };
+        if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
+            !connected() || !active.CurrentInstance()) return reply;
+        var result = active.Tree.Inspect(active.Field, request.Query!,
+            () => connected() && active.CurrentInstance(), token);
+        return reply with { Tree = result };
+    }
+
     internal WinUiMessage UpdateBinding(WinUiMessage request, Func<bool> connected)
     {
         var update = request.Update!;
@@ -263,6 +273,7 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         internal readonly WinUiWatch Observer;
         internal readonly WinUiRoute Route;
         internal readonly WinUiRetention Retention;
+        internal readonly WinUiContentTree Tree = new();
         internal readonly Guid Session;
         internal readonly long Generation;
 

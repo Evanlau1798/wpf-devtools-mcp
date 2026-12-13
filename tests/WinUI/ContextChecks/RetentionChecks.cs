@@ -90,6 +90,9 @@ internal static class RetentionChecks
             parent.Children.Add(siblings);
             try
             {
+                var page = await client.Tree(next);
+                if (page.GetProperty("visited").GetInt32() != 1)
+                    throw new InvalidOperationException("Content traversal escaped the selected Border.");
                 var session = await client.Retention(next);
                 var active = session.GetProperty("observationId").GetString()!;
                 await client.Retention(next, "read", active);

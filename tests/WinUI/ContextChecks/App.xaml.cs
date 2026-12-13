@@ -330,6 +330,7 @@ internal sealed class Scenario
             await RouteChecks.Verify(parent, client);
             await RenderChecks.Verify(parent, client);
             await RetentionChecks.Verify(parent, client);
+            await ScrollChecks.Verify(parent, client);
                 await CheckSources(client);
                 await CheckBindingUpdate(client);
                 await CheckModelPages(client);

@@ -6,7 +6,7 @@ using WpfDevTools.Inspector;
 
 namespace WpfDevTools.WinUI;
 
-internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
+internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> current)
 {
     private const int Lifetime = 120_000;
     private readonly DispatcherQueue queue = root.DispatcherQueue;
@@ -101,10 +101,10 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         {
             Release();
             var reply = request with { SdkName = null };
-            var (element, error) = Find(request.SdkName!);
+            var (element, error) = Find(request.SdkName!, out var list);
             if (element == null) return reply with { Error = error };
             if (!Visible(element)) return reply with { Error = "StaleElement" };
-            var next = new Selection(this, element, request.Session, ++generation);
+            var next = new Selection(this, element, request.Session, ++generation, list);
             selected = next;
             return reply with { Generation = next.Generation };
         }
@@ -192,25 +192,44 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
 
     // Walk only realized nodes, without FindName or template expansion.
     // A partial search cannot establish uniqueness.
-    private (FrameworkElement? Element, string? Error) Find(string name)
+    private (FrameworkElement? Element, string? Error) Find(string name, out ListView? list)
     {
-        var stack = new Stack<DependencyObject>();
-        stack.Push(root);
+        list = null;
+        var stack = new Stack<(DependencyObject Node, ListView? Owner)>();
+        stack.Push((root, null));
         FrameworkElement? match = null;
         int remaining = 12_000;
-        while (stack.TryPop(out var node))
+        while (stack.TryPop(out var entry))
         {
+            var (node, owner) = entry;
             remaining--;
             if (node is PasswordBox or TextBox or RichEditBox or NumberBox or AutoSuggestBox or
-                ItemsRepeater or ItemsControl) continue;
-            if (node is FrameworkElement { IsLoaded: true } element && element.Name == name)
+                ItemsRepeater or (ItemsControl and not ListView)) continue;
+            // Only a realized ListViewItem itself can be selected for scrolling.
+            // Never walk its data template or treat the inherited context as its row.
+            if (node is ListView next)
+            {
+                if (owner != null) continue;
+                owner = next;
+            }
+            if (owner != null && node is ListViewItem item)
+            {
+                if (item.IsLoaded && item.Name == name && owner.IndexFromContainer(item) >= 0)
+                {
+                    if (match != null) return (null, "AmbiguousElement");
+                    match = item;
+                    list = owner;
+                }
+                continue;
+            }
+            if (owner == null && node is FrameworkElement { IsLoaded: true } element && element.Name == name)
             {
                 if (match != null) return (null, "AmbiguousElement");
                 match = element;
             }
             int count = VisualTreeHelper.GetChildrenCount(node);
             if (count > remaining - stack.Count) return (null, "TreeLimit");
-            for (int i = 0; i < count; i++) stack.Push(VisualTreeHelper.GetChild(node, i));
+            for (int i = 0; i < count; i++) stack.Push((VisualTreeHelper.GetChild(node, i), owner));
         }
         return match == null ? (null, "FieldNotFound") : (match, null);
     }
@@ -232,7 +251,10 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
     {
         private readonly WinUiElements owner;
         private readonly FrameworkElement element;
+        internal FrameworkElement Field => element;
         private readonly string name;
+        private readonly ListView? list;
+        private readonly int rowIndex;
         private readonly long started = Environment.TickCount64;
         private readonly WinUiDataContext context;
         private readonly DispatcherQueueTimer timer;
@@ -244,10 +266,12 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         internal readonly Guid Session;
         internal readonly long Generation;
 
-        internal Selection(WinUiElements owner, FrameworkElement element, Guid session, long generation)
+        internal Selection(WinUiElements owner, FrameworkElement element, Guid session, long generation, ListView? list)
         {
             this.owner = owner;
             this.element = element;
+            this.list = list;
+            rowIndex = list?.IndexFromContainer(element) ?? -1;
             name = element.Name;
             Session = session;
             Generation = generation;
@@ -264,6 +288,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             try
             {
                 Watch(element, FrameworkElement.NameProperty);
+                if (list != null) Watch(element, ContentControl.ContentProperty);
                 for (DependencyObject? node = element; node != null; node = VisualTreeHelper.GetParent(node))
                 {
                     if (node is UIElement)
@@ -290,7 +315,8 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
 
         private void Changed(DependencyObject node, DependencyProperty property)
         {
-            if (property == FrameworkElement.NameProperty || !owner.Visible(element)) Invalidate();
+            if (property == FrameworkElement.NameProperty || property == ContentControl.ContentProperty ||
+                !owner.Visible(element)) Invalidate();
         }
 
         private void Expired(DispatcherQueueTimer sender, object args) => Invalidate();
@@ -365,11 +391,17 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 
         // The ID identifies the selected instance. Retention never resolves another name.
-        internal bool CurrentInstance() => ReferenceEquals(this, owner.selected) &&
+        internal bool CurrentInstance() => list == null && HasLivePath();
+
+        private bool HasLivePath() => ReferenceEquals(this, owner.selected) &&
             Environment.TickCount64 - started < Lifetime && owner.IsCurrent() &&
             element.Name == name && context.Current() && owner.Visible(element);
 
-        internal bool Current() => CurrentInstance() && ReferenceEquals(owner.Find(name).Element, element);
+        internal bool Current() => list == null && CurrentForScroll();
+
+        internal bool CurrentForScroll() => HasLivePath() &&
+            (list == null || rowIndex >= 0 && list.IndexFromContainer(element) == rowIndex) &&
+            ReferenceEquals(owner.Find(name, out var source).Element, element) && ReferenceEquals(source, list);
 
         public void Dispose()
         {

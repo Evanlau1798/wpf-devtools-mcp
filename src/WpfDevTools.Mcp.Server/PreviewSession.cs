@@ -89,6 +89,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Events != null || reply.RoutedEvents == false ||
                 reply.Frames != null || reply.RenderStats == false ||
                 reply.Retention != null || reply.BindingRetention == false ||
+                reply.Scroll != null || reply.Scrolling == false ||
                 reply.ModelCommands == false ||
                 reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
@@ -119,6 +120,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfFrames) capabilities = [.. capabilities, "renderStats"];
             wpfRetention = reply.BindingRetention == true;
             if (wpfRetention) capabilities = [.. capabilities, "bindingRetention"];
+            wpfScroll = reply.Scrolling == true;
+            if (wpfScroll) capabilities = [.. capabilities, "scrollToElement"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -227,6 +230,7 @@ internal sealed partial class PreviewSession : IDisposable
             (method == "traceRoute") != (reply.Route != null) ||
             reply.RenderStats != null || (method == "renderStats") != (reply.Frames != null) ||
             reply.BindingRetention != null || (method == "retention") != (reply.Retention != null) ||
+            reply.Scrolling != null || (method == "scroll") != (reply.Scroll != null) ||
             reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null ||
             CommandQuery.Method(method) != (reply.Command != null) ||
@@ -294,6 +298,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpfEvents = false;
         wpfFrames = false;
         wpfRetention = false;
+        wpfScroll = false;
         commandPage = null;
         modelPage = null;
         modelRead = null;

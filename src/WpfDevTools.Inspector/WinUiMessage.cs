@@ -35,6 +35,8 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingUpdates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Scrolling = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScrollReport? Scroll = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingRetention = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionRequest? Retention = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionReply? Cohort = null,
@@ -65,7 +67,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
         bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false,
         bool watchesAvailable = false, bool tracingAvailable = false, bool framesAvailable = false,
-        bool retentionAvailable = false)
+        bool retentionAvailable = false, bool scrollAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
@@ -78,6 +80,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (PropertyWatches != null || History != null) return false;
         if (EventTracing != null || Route != null || RenderStats != null || Frames != null) return false;
         if (BindingRetention != null || Cohort != null) return false;
+        if (Scrolling != null || Scroll != null) return false;
         if (Method == "retention")
             return elementsAvailable && retentionAvailable && Generation > 0 && Duration == null && Command == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null && Watch == null &&
@@ -120,6 +123,9 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
                 ValidationKey == null && SdkName == null && Duration == null &&
                 (Method == "binding" ? PublishedBinding.Supported(PropertyName) : PublishedModel.Filter(PropertyName));
         if (PropertyName != null) return false;
+        if (Method == "scroll")
+            return elementsAvailable && scrollAvailable && Generation > 0 && RootKey == null &&
+                ValidationKey == null && SdkName == null && Duration == null;
         if (Method is "geometry" or "invalidateLayout")
             return elementsAvailable && geometryAvailable && (Method == "geometry" || invalidationAvailable) &&
                 Generation > 0 && RootKey == null &&
@@ -174,6 +180,8 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             (Method == "renderStats") != (Frames != null)) return false;
         if (Trace != null || EventTracing != null &&
             (Method != "connect" || EventTracing != true || NamedElements != true)) return false;
+        if (Scrolling != null && (Method != "connect" || Scrolling != true || NamedElements != true) ||
+            (Method == "scroll") != (Scroll != null)) return false;
         if (Retention != null || BindingRetention != null &&
             (Method != "connect" || BindingRetention != true || NamedElements != true)) return false;
         if (Method == "retention")
@@ -182,6 +190,11 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
                 CommandResult == null && Reading == null && Edited == null && Updated == null &&
                 History == null && Route == null && request.Retention != null && Cohort?.Valid(request.Retention) == true;
         if (Cohort != null) return false;
+        if (Method == "scroll")
+            return Generation > 0 && Generation == request.Generation && Binding == null && Model == null &&
+                StateGroups == null && Validation == null && Geometry == null && Duration == null && Status == null &&
+                Error == null && CommandResult == null && Reading == null && Edited == null && Updated == null &&
+                History == null && Route == null && Scroll!.Valid() && Scroll.Before?.OffsetUnit != "content";
         if (Method == "traceRoute")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&

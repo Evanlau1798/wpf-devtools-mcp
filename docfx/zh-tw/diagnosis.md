@@ -117,7 +117,7 @@
 2. 用 `connect(framework="winui")` 連入目標視窗。確認 SDK 來源有 `namedElements` 和 `highlightElement`。只連入 WinApp 或舊 SDK 未宣告能力時會回覆 `Unsupported`。
 3. 呼叫 `select_winui_field(targetId, sdkName="SaveButton")`。僅傳入專案中的確切名稱作為選取條件。將回傳的 `elementId` 交給 `highlight_element`。WinApp 樹代號、驗證欄位與狀態根的代號不能用來標示。
 
-SDK 搜尋視窗內已載入的內容，保留延遲載入，略過 TextBox、PasswordBox、RichEditBox、NumberBox、AutoSuggestBox、ItemsControl 和 ItemsRepeater 分支。在這個範圍內名稱須唯一，最多 128 個字母、數字或底線，開頭限字母或底線。同名會回覆 `AmbiguousElement`。搜尋上限為 12,000 個節點，選取路徑最多檢查 128 層。
+SDK 搜尋視窗內已載入的內容，保留延遲載入，除下述捲動用的 ListViewItem 外，略過 TextBox、PasswordBox、RichEditBox、NumberBox、AutoSuggestBox、ItemsControl 和 ItemsRepeater 分支。在這個範圍內名稱須唯一，最多 128 個字母、數字或底線，開頭限字母或底線。同名會回覆 `AmbiguousElement`。搜尋上限為 12,000 個節點，選取路徑最多檢查 128 層。
 
 選擇可見、至少 8 × 8 DIP 的元素。應用已占用合成子視覺位置時會回覆 `HighlightUnavailable`。若應用在標示期間換上自己的視覺，清除時會保留它。應用自行擷取的影像可能包含線框。重選、隱藏、卸載、資料切換、斷線或停止監聽時會清除標示。選取兩分鐘後失效，再次標示不會延長期限。換資料或收到 `StaleElement` 後請重新選取。
 
@@ -212,6 +212,14 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 1. 使用 `get_dp_value_source` 精確查詢版面屬性。只有 `styleAction="apply"` 時才可套用。起始範圍限本機明確指定的樣式，且有一個直接宣告、目前生效的常數 setter。隱式、動態、重複及被遮蔽的 setter 不提供套用動作。
 2. 例如從樣式寬度 135 改成 165，呼叫 `override_style_setter(targetId, elementId, propertyName="Width", changeId=..., expectedValue=135, action="apply", value=165)`。選定元素使用以原樣式為 `BasedOn` 的新樣式。共用樣式本身保持不變，原有觸發器或本機值仍可能優先生效。更換樣式可能執行應用程式碼、重建模板或影響子項。
 3. 還原時再查同一屬性，取得 `styleAction="restore"` 及新代號。指定 `action="restore"` 和當下生效的 `expectedValue`，省略 `value`。工具會核對該元素和變體的身分，再還原原始樣式參考。若期間加上本機寬度 152，它仍會覆蓋樣式。應用換掉樣式或來源已不可核實時，請停止並重新診斷。代號期限同本機值操作。斷線不自動還原。 若後來的綁定或動態資源遮蔽了 setter，仍可用當前可讀的純量還原樣式。此代號不能改寫或清除該運算式。
+
+## 捲動到選定元素
+
+連線提供 `scrollToElement` 時，呼叫 `scroll_to_element(targetId, elementId)`。請選取當前 WPF 視覺元素，或以 `sdkName` 選取 WinUI 3 SDK 元素。這個動作可能執行應用程式的事件處理常式，不會傳送桌面輸入。
+
+- 元素須已建立，能完整放進單一 ScrollViewer。巢狀捲動區、可視範圍內另設明確裁切、WinUI 內容縮放均不支援。WinUI 可選取已建立且名稱唯一的 ListViewItem，僅供捲動。容器繼承的 DataContext 可能與該列無關。SDK 會核對清單、容器索引及內容變更，不搜尋列範本。兩個框架都不依列號建立容器。
+- `AlreadyVisible` 表示未送出請求。其餘情況最多請求捲動一次。`Scrolled` 需要位移改變，且連續兩次觀察位置穩定、外框完整進入可視範圍。比較 `before` 和 `after`。邊界及可視範圍尺寸以 DIP 表示。請查看 `offsetUnit`，WPF 的位移可能採用內容邏輯單位。結果無法證明桌面可見性、其他物件是否遮蔽或移動原因。
+- `ScrollUnavailable` 表示無法確認先決條件。`StaleElement` 表示需重新選取預定項目。應用程式攔截請求時，可能收到 `ScrollNotConfirmed`。遇到此結果、`ScrollInterrupted`、取消或斷線時，請先核對畫面及資料列身分。畫面可能已移動，切勿自動重試。
 
 ## 要求重新排版
 

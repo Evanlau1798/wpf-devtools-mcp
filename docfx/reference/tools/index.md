@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 44 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 45 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -37,6 +37,7 @@ This development build exposes 44 tools over STDIO. Start with `connect`. If the
 | `get_dp_value_source` | `targetId`, `elementId`, `propertyName` | Winning WPF base source and modifiers. Scalar values only. Editable WPF values include a single-use `changeId` and `propertyType`. WinUI 3 supports the current value and source for Width and Visibility. On a Button, Style and Template report only the source. Button also supports local Height and Width reported as Animation. |
 | `set_dp_value` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue`, `value` | Set a WPF layout property's local value. Read that property for the ID and type. Can run application code. |
 | `override_style_setter` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue`, `action`, plus `value` for apply | Apply a WPF style variant to one element or restore its original style using the latest `styleAction`. |
+| `scroll_to_element` | `targetId`, `elementId` | Bring a realized WPF or WinUI 3 SDK element into one viewport and verify stable bounds. Can run application code. |
 | `invalidate_layout` | `targetId`, `elementId` (optional on WPF) | Request one measure pass. Defaults to the connected WPF window. WinUI 3 requires a named SDK selection. Verify settled dimensions separately. |
 | `find_binding_leaks` | `targetId`, `elementId`, `propertyName`, optional `action`, `observationId`, `threshold`, `processId` | Sample one WPF or WinUI 3 SDK binding for retained sources. Default threshold 100. Stop before refreshing the WPF summary or visual tree. |
 | `watch_dp_changes` | `targetId`, `elementId`, `propertyName`, optional `action`, `subscriptionId`, `afterSequence` | Start, read or stop a numeric property watch on WPF or WinUI 3 SDK. Up to 60 seconds and 64 callbacks. |

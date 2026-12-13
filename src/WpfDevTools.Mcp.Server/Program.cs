@@ -85,6 +85,10 @@ var options = new McpServerOptions
             "stop repeat the same IDs and propertyName with subscriptionId and optional afterSequence " +
             "(exclusive, default 0). Last 64 callbacks, missed counts overwritten entries. Expires after 60 s. " +
             "Read does not extend the window. No sampling or automatic retry.", session.WatchProperty, false),
+        Tool("scroll_to_element", "Bring a realized selected element into a single scroll viewport and check " +
+            "the resulting offsets and bounds. No request when already inside. Can run application handlers. " +
+            "Viewport visibility does not establish desktop visibility. Never auto-retry after interruption.",
+            session.ScrollToElement, false, appCode: true),
         Tool("invalidate_layout", "Request one measure pass on a WPF element (omit elementId for its connected " +
             "window) or a WinUI SDK element selected with sdkName. Runs application layout code asynchronously. " +
             "Verify separately with get_layout_info after normal layout. Never auto-retry.",
@@ -181,6 +185,7 @@ var options = new McpServerOptions
         Tool("select_winui_field", "Use name and automationId together for a static WinApp TextBlock, or validationKey " +
             "alone for an SDK validation TextBox, or rootKey alone for a registered SDK visual state root. " +
             "Use sdkName alone for a unique, loaded SDK element. Check provider capabilities. " +
+            "A realized ListViewItem inside a ListView is for scrolling only. " +
             "Replaces the last field selection and clears visual IDs. No text is returned.", session.SelectWinUi, true),
         Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
             "For a visible field, textBinding returns Binding or Unknown without the text. Unknown includes compiled x:Bind. " +

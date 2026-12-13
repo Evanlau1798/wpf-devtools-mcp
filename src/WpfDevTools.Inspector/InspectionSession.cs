@@ -45,7 +45,7 @@ internal static class InspectionSession
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
                 ModelCommands: true, CommandExecution: true, LayoutInvalidation: true, PropertyWatches: true,
-                RoutedEvents: true, RenderStats: true, BindingRetention: true))
+                RoutedEvents: true, RenderStats: true, BindingRetention: true, Scrolling: true))
                 .ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
@@ -66,6 +66,14 @@ internal static class InspectionSession
                 }
                 using var action = CancellationTokenSource.CreateLinkedTokenSource(token);
                 action.CancelAfter(TimeSpan.FromSeconds(5));
+                if (request.Method == "scroll")
+                {
+                    var move = await scope.Scroll(request.ElementId!, isCurrentPeer, action.Token).ConfigureAwait(false);
+                    if (!move.Valid()) return;
+                    await InspectionProtocol.WriteAsync(pipe,
+                        new InspectionResponse(id, targetId, Scroll: move), action.Token).ConfigureAwait(false);
+                    continue;
+                }
                 if (request.Method == "renderStats")
                 {
                     var frames = await new WindowFrameSampler(window, scope, isCurrentPeer)
@@ -215,6 +223,7 @@ internal static class InspectionSession
         _ when request.Property != null => false,
         "tree" or "logical" => request.Tree?.Valid(request.ElementId, request.Method == "logical") == true,
         _ when request.Tree != null => false,
+        "scroll" => ModelPages.Key(request.ElementId),
         "invalidateLayout" => request.ElementId == null || ModelPages.Key(request.ElementId),
         "summary" or "fields" or "commands" or "ping" or "renderStats" => request.ElementId == null,
         "count" when request.ElementId == null => true,

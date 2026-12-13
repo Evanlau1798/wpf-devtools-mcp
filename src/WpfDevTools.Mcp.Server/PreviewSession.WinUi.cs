@@ -92,6 +92,7 @@ internal sealed partial class PreviewSession
             if (winSdk.EventTracing) sdk.Add("traceRoutedEvents");
             if (winSdk.RenderStats) sdk.Add("renderStats");
             if (winSdk.BindingRetention) sdk.Add("bindingRetention");
+            if (winSdk.Scrolling) sdk.Add("scrollToElement");
             if (winSdk.NamedElements) sdk.AddRange(["namedElements", "highlightElement"]);
         }
         var providers = new List<object>();

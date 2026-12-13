@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 44 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 45 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -37,6 +37,7 @@
 | `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 可修改時另提供一次性 `changeId` 和 `propertyType`。 WinUI 3 可查 Width 與 Visibility 的生效來源和值。 Button 的 Style 和 Template 僅回來源。 Button 另支援本機 Height 及來源為 Animation 的 Width。 |
 | `set_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`value` | 設定 WPF 版面屬性的本機值。先查同一屬性取得代號與型別。可能執行應用程式碼。 |
 | `override_style_setter` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`action`，套用需另給 `value` | WPF 單一元素。依最新觀測的 `styleAction` 套用樣式變體或還原原樣式。 |
+| `scroll_to_element` | `targetId`, `elementId` | 在單一捲動區內顯示已選取的 WPF 或 WinUI 3 SDK 元素，核對穩定位置。可能執行應用程式碼。 |
 | `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
 | `find_binding_leaks` | `targetId`、`elementId`、`propertyName`，可選 `action`、`observationId`、`threshold`、`processId` | 取樣指定 WPF 或 WinUI 3 SDK 綁定的來源留存情況，預設門檻 100 個。刷新 WPF 摘要或視覺樹前請先停止觀察。 |
 | `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一數值屬性的監看。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆回呼。 |

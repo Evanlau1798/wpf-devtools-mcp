@@ -18,6 +18,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool EventTracing { get; private set; }
     internal bool RenderStats { get; private set; }
     internal bool BindingRetention { get; private set; }
+    internal bool Scrolling { get; private set; }
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
     internal bool CommandExecution { get; private set; }
@@ -45,6 +46,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.EventTracing = hello.EventTracing == true;
             client.RenderStats = hello.RenderStats == true;
             client.BindingRetention = hello.BindingRetention == true;
+            client.Scrolling = hello.Scrolling == true;
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
             client.CommandExecution = hello.CommandExecution == true;
@@ -110,6 +112,9 @@ internal sealed class WinUiSdkClient : IDisposable
     internal async Task<FrameReport> Frames(CancellationToken token) =>
         (await Exchange("renderStats", token)).Frames!;
 
+    internal async Task<ScrollReport> Scroll(long generation, CancellationToken token) =>
+        (await Exchange("scroll", token, generation: generation)).Scroll!;
+
     internal async Task<RetentionReply> Observe(long generation, RetentionRequest request, CancellationToken token) =>
         (await Exchange("retention", token, generation: generation, retention: request)).Cohort!;
 
@@ -132,7 +137,7 @@ internal sealed class WinUiSdkClient : IDisposable
             Watch: watch, Trace: trace, Retention: retention);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
             ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches, EventTracing, RenderStats,
-            BindingRetention))
+            BindingRetention, Scrolling))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

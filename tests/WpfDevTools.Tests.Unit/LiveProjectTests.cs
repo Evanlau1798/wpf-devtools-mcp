@@ -34,7 +34,7 @@ public sealed partial class McpProcessTests
                     "nameScope", "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain",
                     "layoutInfo", "clippingInfo", "highlightElement", "elementScreenshot", "modelCommands", "evaluateCommands",
                     "executeCommand", "invalidateLayout", "watchDpChanges", "routedEvents", "renderStats",
-                    "bindingRetention" },
+                    "bindingRetention", "scrollToElement" },
                 connected.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()));
             string targetId = connected.GetProperty("targetId").GetString()!;
             var scene = await client.Tool("get_ui_summary", new { targetId });

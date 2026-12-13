@@ -40,6 +40,9 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
             throw new InvalidOperationException($"Expected {expected}.");
     }
 
+    internal Task<JsonElement> Scroll(string elementId, string? error = null) =>
+        Call("scroll_to_element", new { targetId, elementId }, error);
+
     internal Task<JsonElement> Retention(string elementId, string action = "start", string? observationId = null,
         string? error = null) => Call("find_binding_leaks",
         new { targetId, elementId, action, propertyName = "Width", threshold = 1, observationId,

@@ -217,6 +217,16 @@ Supported properties cover width, height and their minimum and maximum (DIPs), h
 
 Call `invalidate_layout(targetId, elementId)`. Omitting the element targets the connected WPF window. WinUI 3 needs an SDK offering `invalidateLayout` and an element selected by `sdkName`. The tool calls `InvalidateMeasure` once. After `Requested`, let the application perform normal layout and use `get_layout_info` on the original element. The framework can coalesce requests and the size can remain unchanged after measurement. On `LayoutInterrupted` or disconnection, verify the application first. Never auto-retry. A loaded WPF element with zero opacity can still receive the request.
 
+## Watch a numeric property
+
+Use `watch_dp_changes` on one selected element with the `watchDpChanges` capability. In WPF use the current tree or summary ID. In WinUI 3 select a named SDK element with `sdkName`. Choose `Width`, `Height`, `MinWidth`, `MinHeight`, `MaxWidth`, `MaxHeight` or `Opacity`. Auto sizes appear as `"NaN"` and an unlimited maximum as `"Infinity"`.
+
+1. Call `watch_dp_changes(targetId, elementId, propertyName="Width")`. Keep the returned `subscriptionId` and `initial`. One subscription can be active per connected window session.
+2. Reproduce the problem. Repeat the same target, element and property with `action="read"`, the subscription ID and `afterSequence=0`. For subsequent reads pass the previous `lastSequence`. Read does not consume changes. A future cursor is rejected.
+3. Use `action="stop"` with the same arguments to retrieve the final batch and remove the observer. An expired or stale subscription has no readable history. Closing the session also removes the observer.
+
+Each change gives its sequence, milliseconds since start and the effective value read in the framework callback. Repeated equal assignments can be silent, and reentrant changes may already be visible in a callback. Only the latest 64 callbacks are retained for up to 60 seconds from start. `missed` counts overwritten entries after your cursor. It cannot count writes that produced no callback. Changes of identity, visibility loss, unloading or replacing a selection can end observation early. In WPF a fresh tree or summary ends observation. STDIO clients retrieve batches explicitly.
+
 ## Request one binding update
 
 1. Start with a known non-sensitive development field. Use `get_bindings` with the exact `elementId` and `propertyName` and no recursion. A WPF `Width` query can offer a `toTargetId` or `toSourceId`, depending on the binding direction. For a WinUI SDK Slider selected via `sdkName`, query `Value`. Only an explicit TwoWay source update can be offered there. If the desired ID is absent, stop.

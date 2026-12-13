@@ -85,6 +85,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Image != null || reply.Command != null || reply.Reading != null || reply.Edited != null ||
                 reply.Updated != null || reply.Changed != null ||
                 reply.Invalidation != null || reply.LayoutInvalidation == false ||
+                reply.History != null || reply.PropertyWatches == false ||
                 reply.ModelCommands == false ||
                 reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
@@ -107,6 +108,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfExecution) capabilities = [.. capabilities, "executeCommand"];
             wpfInvalidation = reply.LayoutInvalidation == true;
             if (wpfInvalidation) capabilities = [.. capabilities, "invalidateLayout"];
+            wpfWatches = reply.PropertyWatches == true;
+            if (wpfWatches) capabilities = [.. capabilities, "watchDpChanges"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -198,10 +201,10 @@ internal sealed partial class PreviewSession : IDisposable
     private async Task<InspectionResponse> Exchange(string method, string? elementId, CancellationToken token,
         TreeQuery? query = null, PropertyQuery? property = null, int? highlightMilliseconds = null,
         CommandQuery? command = null, ModelReadRequest? read = null, ModelEditRequest? edit = null,
-        BindingUpdateRequest? update = null, PropertyChange? change = null)
+        BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null)
     {
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
-            highlightMilliseconds, command, read, edit, update, change);
+            highlightMilliseconds, command, read, edit, update, change, watch);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = method == "screenshot"
             ? await PipeFrame.ReadImageAsync(pipe!, token)
@@ -210,6 +213,7 @@ internal sealed partial class PreviewSession : IDisposable
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
+            reply.PropertyWatches != null || (method == "watchProperty") != (reply.History != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
@@ -272,6 +276,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpfModelCommands = false;
         wpfExecution = false;
         wpfInvalidation = false;
+        wpfWatches = false;
         commandPage = null;
         modelPage = null;
         modelRead = null;

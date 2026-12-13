@@ -217,6 +217,16 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 呼叫 `invalidate_layout(targetId, elementId)`。WPF 省略元素時作用於已連線視窗。WinUI 3 需要支援 `invalidateLayout` 的開發 SDK 及以 `sdkName` 選定的元素。工具只呼叫一次 `InvalidateMeasure`。收到 `Requested` 後，等待正常排版，再以 `get_layout_info` 查詢原元素。框架可能合併請求，重算後尺寸也可能相同。若收到 `LayoutInterrupted` 或失聯，請先核對畫面，勿自動重送。 WPF 版面要求可指定已載入且透明度為零的元素。
 
+## 監看數值屬性
+
+連線列出 `watchDpChanges` 時，可用 `watch_dp_changes` 監看單一元素。WPF 使用目前樹或摘要的元素代號。WinUI 3 以 `sdkName` 選取 SDK 內的具名元素。可選 `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight` 或 `Opacity`。自動尺寸會顯示為 `"NaN"`，無上限會顯示為 `"Infinity"`。
+
+1. 呼叫 `watch_dp_changes(targetId, elementId, propertyName="Width")`，保留回傳的 `subscriptionId` 及初始值 `initial`。同一視窗連線同時只保留一筆訂閱。
+2. 重現問題後，沿用相同目標、元素和屬性，帶入 `action="read"`、訂閱代號及 `afterSequence=0`。之後讀取可帶入上次的 `lastSequence`。讀取不會刪除紀錄，超前的序號會被拒絕。
+3. 改用 `action="stop"` 並帶入相同參數，取回最後一批紀錄並解除監看。過期或失效後不能再取回歷史。關閉連線也會解除監看。
+
+每筆紀錄包含順序、從開始經過的毫秒數、框架回呼當下的生效值。重複指定相同值可能不會產生通知，重入時也可能已讀到後續值。從開始起最多保留 60 秒內最新的 64 筆回呼。`missed` 只統計指定序號之後被覆蓋的筆數，無法計算未觸發通知的寫入。實例或資料身分改變、隱藏、卸載或重新選取都可能提早結束監看。WPF 重新查樹或摘要會停止監看。透過 STDIO 需主動讀取紀錄。
+
 ## 要求更新單一 Binding
 
 1. 僅用於確認不含敏感資料的開發欄位。以 `get_bindings` 指定 `elementId` 與 `propertyName`，不遞迴。WPF 查 `Width` 時依支援方向提供 `toTargetId` 或 `toSourceId`。WinUI SDK 以 `sdkName` 選取 Slider 後查 `Value`，只有明確指定觸發方式的 TwoWay 綁定可提供寫回代號。缺少所需方向的代號就停下。

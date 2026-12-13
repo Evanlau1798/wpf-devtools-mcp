@@ -40,6 +40,10 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
             throw new InvalidOperationException($"Expected {expected}.");
     }
 
+    internal Task<JsonElement> Watch(string elementId, string action = "start", string? subscriptionId = null,
+        int afterSequence = 0, string? error = null) => Call("watch_dp_changes",
+        new { targetId, elementId, action, propertyName = "Width", subscriptionId, afterSequence }, error);
+
     internal Task<JsonElement> Read(string name, string? elementId = null, bool stale = false) =>
         Call(name, elementId == null ? new { targetId } : new { targetId, elementId }, stale ? "StaleElement" : null);
 

@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 38 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 39 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -37,6 +37,7 @@ This development build exposes 38 tools over STDIO. Start with `connect`. If the
 | `set_dp_value` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue`, `value` | Set a WPF layout property's local value. Read that property for the ID and type. Can run application code. |
 | `override_style_setter` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue`, `action`, plus `value` for apply | Apply a WPF style variant to one element or restore its original style using the latest `styleAction`. |
 | `invalidate_layout` | `targetId`, `elementId` (optional on WPF) | Request one measure pass. Defaults to the connected WPF window. WinUI 3 requires a named SDK selection. Verify settled dimensions separately. |
+| `watch_dp_changes` | `targetId`, `elementId`, `propertyName`, optional `action`, `subscriptionId`, `afterSequence` | Start, read or stop a numeric property watch on WPF or WinUI 3 SDK. Up to 60 seconds and 64 callbacks. |
 | `clear_dp_value` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue` | Clear an observed WPF local value and check the resulting source. Never auto-retry or restore. |
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |
 | `get_binding` | `targetId`, `elementId` | Simple WPF TextBlock binding and, when available, target text. An unresolved source permits a single metadata read. |

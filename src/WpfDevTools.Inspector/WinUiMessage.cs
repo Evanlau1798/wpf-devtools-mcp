@@ -35,6 +35,9 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingUpdates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null)
 {
     internal const int Current = 1;
@@ -52,7 +55,8 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
 
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
-        bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false)
+        bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false,
+        bool watchesAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
@@ -62,6 +66,12 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (ModelCommands != null || CommandExecution != null || CommandResult != null) return false;
         if (LayoutInvalidation != null) return false;
         if (Reading != null || Edited != null || BindingUpdates != null || Updated != null) return false;
+        if (PropertyWatches != null || History != null) return false;
+        if (Method == "watchProperty")
+            return elementsAvailable && watchesAvailable && Generation > 0 && Duration == null && Command == null &&
+                RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
+                ModelRead == null && Edit == null && Update == null && Watch?.Valid() == true;
+        if (Watch != null) return false;
         if (Method == "updateBinding")
             return elementsAvailable && dataAvailable && updatesAvailable && Generation > 0 && Duration == null &&
                 Command == null && RootKey == null && ValidationKey == null && SdkName == null &&
@@ -136,6 +146,14 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (BindingUpdates != null && (Method != "connect" || BindingUpdates != true || DataInspection != true))
             return false;
         if (ModelRead != null || Edit != null || Update != null) return false;
+        if (Watch != null || PropertyWatches != null &&
+            (Method != "connect" || PropertyWatches != true || NamedElements != true)) return false;
+        if (Method == "watchProperty")
+            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
+                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
+                CommandResult == null && Reading == null && Edited == null && Updated == null &&
+                request.Watch != null && History?.Valid(request.Watch) == true;
+        if (History != null) return false;
         if (Method == "updateBinding")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&

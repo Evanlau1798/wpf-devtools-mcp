@@ -59,6 +59,11 @@ var options = new McpServerOptions
         Tool("element_screenshot", "Request one offscreen PNG of the selected WPF element and its rendered children. " +
             "The image may contain visible app data. Use only for an explicit pixel request. Desktop occlusion is unknown.",
             session.Screenshot, false),
+        Tool("watch_dp_changes", "Observe numeric Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight or " +
+            "Opacity on one current WPF element or WinUI SDK selection. Start by default. For action read or " +
+            "stop repeat the same IDs and propertyName with subscriptionId and optional afterSequence " +
+            "(exclusive, default 0). Last 64 callbacks, missed counts overwritten entries. Expires after 60 s. " +
+            "Read does not extend the window. No sampling or automatic retry.", session.WatchProperty, false),
         Tool("invalidate_layout", "Request one measure pass on a WPF element (omit elementId for its connected " +
             "window) or a WinUI SDK element selected with sdkName. Runs application layout code asynchronously. " +
             "Verify separately with get_layout_info after normal layout. Never auto-retry.",

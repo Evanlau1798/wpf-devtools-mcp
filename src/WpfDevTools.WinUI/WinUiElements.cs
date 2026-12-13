@@ -107,6 +107,19 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         }
 
         var active = selected;
+        if (request.Method == "watchProperty")
+        {
+            var reply = request with { Watch = null, History = new WatchReply("StaleElement") };
+            if (active == null || active.Session != request.Session || active.Generation != request.Generation ||
+                connected?.Invoke() != true) return reply;
+            if (active.Current())
+            {
+                var result = active.Observer.Execute(request.Watch!);
+                if (active.Current()) return reply with { History = result };
+            }
+            Release(request.Session);
+            return reply;
+        }
         var response = request with { PropertyName = null, ModelCursor = null };
         if (active == null || active.Session != request.Session || active.Generation != request.Generation)
             return response with { Error = "StaleElement" };
@@ -196,6 +209,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         private readonly DispatcherQueueTimer timer;
         private readonly List<(DependencyObject Node, DependencyProperty Property, long Token)> watches = [];
         internal readonly WinUiOutline Outline;
+        internal readonly WinUiWatch Observer;
         internal readonly Guid Session;
         internal readonly long Generation;
 
@@ -209,6 +223,8 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             Outline = new(element);
             timer = owner.queue.CreateTimer();
             context = new(owner.Root, [element], Invalidate);
+            Observer = new(element, () => ReferenceEquals(this, owner.selected) && owner.IsCurrent() &&
+                Environment.TickCount64 - started < Lifetime && context.Current() && owner.Visible(element));
             try
             {
                 Watch(element, FrameworkElement.NameProperty);
@@ -323,6 +339,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             foreach (var watch in watches)
                 watch.Node.UnregisterPropertyChangedCallback(watch.Property, watch.Token);
             watches.Clear();
+            Observer.Dispose();
             context.Dispose();
             Outline.Clear();
         }

@@ -325,6 +325,7 @@ internal sealed class Scenario
                 await CheckOutline(client);
             await CheckGeometry(client);
             await LayoutCounter.Verify(parent, client);
+            await WatchChecks.Verify(parent, client);
                 await CheckSources(client);
                 await CheckBindingUpdate(client);
                 await CheckModelPages(client);

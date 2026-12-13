@@ -74,6 +74,8 @@ public sealed partial class WindowInspection
 
             ClearHighlight();
             ClearWatch();
+            ClearDispatch();
+            ClearRoute();
             ClearLogicalTree();
             var root = TreeRoot(elementId);
             if (root == null || ResolveVisual(root) is not { } node)

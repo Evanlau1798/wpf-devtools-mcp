@@ -227,6 +227,29 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 每筆紀錄包含順序、從開始經過的毫秒數、框架回呼當下的生效值。重複指定相同值可能不會產生通知，重入時也可能已讀到後續值。從開始起最多保留 60 秒內最新的 64 筆回呼。`missed` 只統計指定序號之後被覆蓋的筆數，無法計算未觸發通知的寫入。實例或資料身分改變、隱藏、卸載或重新選取都可能提早結束監看。WPF 重新查樹或摘要會停止監看。透過 STDIO 需主動讀取紀錄。
 
+## 追蹤一種路由事件
+
+選取可見元素。WPF 連線須提供 `routedEvents`，可追蹤已註冊的事件。WinUI 3 須提供 `traceRoutedEvents` 並透過 SDK 按名稱選取元素。SDK 接受 `BringIntoViewRequested`、`Tapped`、`PreviewKeyDown`、`KeyDown`、`PreviewKeyUp` 或 `KeyUp`。只有原始來源正是選取實例的事件才會記錄，所以點到按鈕範本內的子元素時可能看不到紀錄。
+
+**重新查詢 WPF 視覺樹或摘要前，先停止追蹤並讀完最後一批紀錄。** 開始新的 `get_visual_tree` 查詢（含子樹）或呼叫 `get_ui_summary` 會結束追蹤並捨棄未讀紀錄。沿用舊 `subscriptionId` 會得到 `StaleSubscription`。這兩種查詢也會撤銷尚未使用的 `dispatchId`（`StaleDispatch`）。請重新選取元素，再呼叫 `get_event_handlers` 取得新代號。以有效游標接續讀取同一棵樹不會重設這些代號。
+
+1. 呼叫 `trace_routed_events(targetId, elementId, eventName)`。WPF 必要時補上登錄事件的 `ownerType`。保存 `subscriptionId` 並維持選取。
+2. 重現操作。以原參數加上訂閱代號、`action="read"` 和 `afterSequence=0` 讀取。下次沿用上次的 `lastSequence` 作為游標。以 `action="stop"` 取回最後一批並解除監聽。
+3. 按序閱讀 `visits`。每筆代表監聽節點的一次回呼，含已處理的事件。`distance` 是沿視覺樹向上幾層，選取元素為零。`handled` 是當下的處理狀態。不收集事件內容與按鍵值。
+
+一次只追蹤一種事件，最長 60 秒，保留最近 64 筆回呼。`missed` 計算游標之後已覆寫的筆數。同一路由可能分布在不同批次。紀錄沒有逐次派送的識別碼，也無法據此判定特定應用處理常式有執行。僅監聽視覺路徑上的 UI 元素。直接事件只監聽選取元素。選取消失、逾時或中斷連線可能使未讀紀錄失效。STDIO 用戶端須主動讀取。
+
+## 查 WPF 路由事件
+
+連線列出 `routedEvents` 時，選取可見的 WPF 元素。呼叫 `get_event_handlers(targetId, elementId, eventName="Click")` 查詢已註冊事件。同名事件不只一個時，另給登錄型別的完整 `ownerType`，例如 `System.Windows.Controls.Primitives.ButtonBase`。查詢不會觸發事件。
+
+- `handlers` 列出這個節點的註冊來源、類別、宣告型別、方法與 `handledEventsToo`。同一筆註冊可能含多個呼叫，重複註冊也會分列。分別查類別、實例、樣式、控制項模板及父模板。清單不含祖先、一般 CLR 事件及處理常式內部再呼叫的程式碼。
+- 請先看 `complete` 和 `unavailable`。目前依賴 .NET 10 WPF 內部結構，部分來源可能無法辨識，例如 ContentPresenter 的模板。註冊表忙碌或無法存取時可能回報錯誤，超過 48 筆則拒絕。部分清單即使空白也不能證明沒有註冊。無法從清單判斷實際執行者。
+- 使用者明確要求合成派送時，才能在 60 秒內沿用相同參數及取得的 `dispatchId` 呼叫 `fire_routed_event`。每次查詢都會取代上次的派送代號。只有清單完整且採用一般 `RoutedEventHandler` 的事件才可能提供代號。Loaded、Unloaded 和需要專用引數的事件不提供。
+- 工具以選定元素為來源呼叫一次 `RaiseEvent`，可執行應用處理常式及造成不可逆的影響。`Raised` 表示派送已返回，`handled` 為最後處理狀態。這項操作無法模擬真實輸入或證明命令執行。中斷後應另行查證，勿自動重送。
+
+本版 WinUI 3 未提供這兩項操作。
+
 ## 要求更新單一 Binding
 
 1. 僅用於確認不含敏感資料的開發欄位。以 `get_bindings` 指定 `elementId` 與 `propertyName`，不遞迴。WPF 查 `Width` 時依支援方向提供 `toTargetId` 或 `toSourceId`。WinUI SDK 以 `sdkName` 選取 Slider 後查 `Value`，只有明確指定觸發方式的 TwoWay 綁定可提供寫回代號。缺少所需方向的代號就停下。

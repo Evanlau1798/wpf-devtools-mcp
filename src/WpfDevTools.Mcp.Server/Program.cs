@@ -59,6 +59,19 @@ var options = new McpServerOptions
         Tool("element_screenshot", "Request one offscreen PNG of the selected WPF element and its rendered children. " +
             "The image may contain visible app data. Use only for an explicit pixel request. Desktop occlusion is unknown.",
             session.Screenshot, false),
+        Tool("trace_routed_events", "Observe a routed event whose OriginalSource is the selected element. WPF: " +
+            "use eventName and optional ownerType. WinUI SDK: BringIntoViewRequested, Tapped, KeyDown, KeyUp, " +
+            "PreviewKeyDown or PreviewKeyUp. Start by default. For read or stop repeat arguments with action, " +
+            "subscriptionId and optional exclusive afterSequence. Last 64 visual ancestor callbacks, up to 60 s. " +
+            "No key values or event payloads.", session.TraceRoute, false),
+        Tool("get_event_handlers", "Inspect WPF routed event registrations on one element using eventName and " +
+            "optionally the full registering ownerType. Includes class, instance, style and template layers. " +
+            "Check unavailable. Registration does not imply execution. Use the returned dispatchId only for " +
+            "an explicitly requested synthetic event.", session.Handlers, true),
+        Tool("fire_routed_event", "Raise a synthetic WPF event once on the same element using dispatchId within " +
+            "60 seconds of get_event_handlers. Repeat the original eventName and ownerType filter. Runs app " +
+            "handlers with possible irreversible effects. Does not emulate input. Never auto-retry.",
+            session.Raise, false, true),
         Tool("watch_dp_changes", "Observe numeric Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight or " +
             "Opacity on one current WPF element or WinUI SDK selection. Start by default. For action read or " +
             "stop repeat the same IDs and propertyName with subscriptionId and optional afterSequence " +

@@ -23,16 +23,17 @@ public sealed partial class McpProcessTests
         await client.Initialize();
         var listing = await client.Invoke("tools/list", new { });
         Assert.Equal(new[] { "clear_dp_value", "connect", "disconnect", "element_screenshot", "evaluate_commands", "execute_command",
+                "fire_routed_event",
                 "force_binding_update", "get_applied_styles", "get_binding",
                 "get_bindings", "get_clipping_info", "get_commands",
                 "get_dp_metadata",
-                "get_dp_value_source", "get_interaction_readiness", "get_layout_info", "get_logical_tree", "get_namescope", "get_processes",
+                "get_dp_value_source", "get_event_handlers", "get_interaction_readiness", "get_layout_info", "get_logical_tree", "get_namescope", "get_processes",
                 "get_resource_chain", "get_template_tree", "get_triggers", "get_ui_summary", "get_validation_errors", "get_viewmodel",
                 "get_visual_count",
                 "get_visual_tree", "highlight_element", "invalidate_layout", "modify_viewmodel",
                 "override_style_setter", "ping", "read_binding_number",
                 "read_viewmodel_property", "read_winui_field", "select_winui_field", "serialize_to_xaml", "set_dp_value",
-                "watch_dp_changes" },
+                "trace_routed_events", "watch_dp_changes" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
         var missing = await client.Tool("connect", new { }, success: false);

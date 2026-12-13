@@ -15,6 +15,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool LayoutGeometry { get; private set; }
     internal bool LayoutInvalidation { get; private set; }
     internal bool PropertyWatches { get; private set; }
+    internal bool EventTracing { get; private set; }
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
     internal bool CommandExecution { get; private set; }
@@ -39,6 +40,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.LayoutGeometry = hello.LayoutGeometry == true;
             client.LayoutInvalidation = hello.LayoutInvalidation == true;
             client.PropertyWatches = hello.PropertyWatches == true;
+            client.EventTracing = hello.EventTracing == true;
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
             client.CommandExecution = hello.CommandExecution == true;
@@ -101,6 +103,9 @@ internal sealed class WinUiSdkClient : IDisposable
         CancellationToken token) =>
         (await Exchange(method, token, generation: generation, command: query)).CommandResult!;
 
+    internal async Task<RouteReply> Trace(long generation, RouteRequest request, CancellationToken token) =>
+        (await Exchange("traceRoute", token, generation: generation, trace: request)).Route!;
+
     internal async Task<WatchReply> Watch(long generation, WatchRequest request, CancellationToken token) =>
         (await Exchange("watchProperty", token, generation: generation, watch: request)).History!;
 
@@ -108,15 +113,15 @@ internal sealed class WinUiSdkClient : IDisposable
         string? key = null, long? generation = null, string? rootKey = null, string? sdkName = null,
         int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
         ModelReadRequest? read = null, ModelEditRequest? edit = null, BindingUpdateRequest? update = null,
-        WatchRequest? watch = null)
+        WatchRequest? watch = null, RouteRequest? trace = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
             PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit, Update: update,
-            Watch: watch);
+            Watch: watch, Trace: trace);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
-            ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches))
+            ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches, EventTracing))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

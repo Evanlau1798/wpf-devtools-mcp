@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 39 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 42 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -38,6 +38,9 @@
 | `override_style_setter` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`action`，套用需另給 `value` | WPF 單一元素。依最新觀測的 `styleAction` 套用樣式變體或還原原樣式。 |
 | `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
 | `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一數值屬性的監看。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆回呼。 |
+| `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。最多 60 秒，保留 64 筆節點回呼。 |
+| `get_event_handlers` | `targetId`、`elementId`、`eventName`，可選 `ownerType` | 列出 WPF 單一元素的事件註冊。請查完整性與盲區。 |
+| `fire_routed_event` | 相同事件查詢參數及 `dispatchId` | 合成派送一次 WPF 路由事件。會執行應用程式碼，不能代替真實輸入。 |
 | `clear_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue` | 清除已觀測的 WPF 本機值，查明下一層生效來源。請勿自動重送或還原。 |
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |
 | `get_binding` | `targetId`、`elementId` | WPF TextBlock 的簡單綁定及可取得的目標文字。若無法確認來源，該代號僅能查詢一次綁定描述。 |

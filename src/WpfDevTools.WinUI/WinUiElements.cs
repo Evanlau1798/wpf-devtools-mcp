@@ -107,6 +107,19 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         }
 
         var active = selected;
+        if (request.Method == "traceRoute")
+        {
+            var reply = request with { Trace = null, Route = new RouteReply("StaleElement") };
+            if (active == null || active.Session != request.Session || active.Generation != request.Generation ||
+                connected?.Invoke() != true) return reply;
+            if (active.Current())
+            {
+                var result = active.Route.Execute(request.Trace!);
+                if (active.Current()) return reply with { Route = result };
+            }
+            Release(request.Session);
+            return reply;
+        }
         if (request.Method == "watchProperty")
         {
             var reply = request with { Watch = null, History = new WatchReply("StaleElement") };
@@ -210,6 +223,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         private readonly List<(DependencyObject Node, DependencyProperty Property, long Token)> watches = [];
         internal readonly WinUiOutline Outline;
         internal readonly WinUiWatch Observer;
+        internal readonly WinUiRoute Route;
         internal readonly Guid Session;
         internal readonly long Generation;
 
@@ -223,6 +237,11 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             Outline = new(element);
             timer = owner.queue.CreateTimer();
             context = new(owner.Root, [element], Invalidate);
+            // Name uniqueness and the complete path are checked on start/read/stop.
+            // During dispatch, use the exact source and the selection's invalidation
+            // callbacks. Searching unrelated subtrees here can stall every route node.
+            Route = new(element, owner.Root, () => ReferenceEquals(this, owner.selected) &&
+                Environment.TickCount64 - started < Lifetime && element.IsLoaded && owner.IsCurrent());
             Observer = new(element, () => ReferenceEquals(this, owner.selected) && owner.IsCurrent() &&
                 Environment.TickCount64 - started < Lifetime && context.Current() && owner.Visible(element));
             try
@@ -339,6 +358,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             foreach (var watch in watches)
                 watch.Node.UnregisterPropertyChangedCallback(watch.Property, watch.Token);
             watches.Clear();
+            Route.Dispose();
             Observer.Dispose();
             context.Dispose();
             Outline.Clear();

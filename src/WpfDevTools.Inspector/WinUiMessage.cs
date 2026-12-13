@@ -35,6 +35,9 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingUpdates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? EventTracing = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteRequest? Trace = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteReply? Route = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
@@ -56,7 +59,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
         bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false,
-        bool watchesAvailable = false)
+        bool watchesAvailable = false, bool tracingAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
@@ -67,6 +70,12 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (LayoutInvalidation != null) return false;
         if (Reading != null || Edited != null || BindingUpdates != null || Updated != null) return false;
         if (PropertyWatches != null || History != null) return false;
+        if (EventTracing != null || Route != null) return false;
+        if (Method == "traceRoute")
+            return elementsAvailable && tracingAvailable && Generation > 0 && Duration == null && Command == null &&
+                RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null && Watch == null &&
+                ModelRead == null && Edit == null && Update == null && Trace?.Valid() == true && Trace.SupportedBySdk();
+        if (Trace != null) return false;
         if (Method == "watchProperty")
             return elementsAvailable && watchesAvailable && Generation > 0 && Duration == null && Command == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
@@ -148,6 +157,14 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (ModelRead != null || Edit != null || Update != null) return false;
         if (Watch != null || PropertyWatches != null &&
             (Method != "connect" || PropertyWatches != true || NamedElements != true)) return false;
+        if (Trace != null || EventTracing != null &&
+            (Method != "connect" || EventTracing != true || NamedElements != true)) return false;
+        if (Method == "traceRoute")
+            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
+                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
+                CommandResult == null && Reading == null && Edited == null && Updated == null && History == null &&
+                request.Trace != null && Route?.Valid(request.Trace, true) == true;
+        if (Route != null) return false;
         if (Method == "watchProperty")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&

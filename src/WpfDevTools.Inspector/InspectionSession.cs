@@ -23,7 +23,7 @@ internal static class InspectionSession
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
             if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null,
-                    HighlightMilliseconds: null, Command: null, ModelRead: null, Edit: null, Update: null, Change: null, Watch: null } ||
+                    HighlightMilliseconds: null, Command: null, ModelRead: null, Edit: null, Update: null, Change: null, Watch: null, Routed: null, Trace: null } ||
                 hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
@@ -44,7 +44,8 @@ internal static class InspectionSession
             pending = ReceiveAsync();
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
-                ModelCommands: true, CommandExecution: true, LayoutInvalidation: true, PropertyWatches: true))
+                ModelCommands: true, CommandExecution: true, LayoutInvalidation: true, PropertyWatches: true,
+                RoutedEvents: true))
                 .ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
@@ -70,6 +71,10 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "eventHandlers" or "raiseEvent" => new InspectionResponse(id, targetId,
+                            Events: scope.Events(request.ElementId!, request.Routed!, isCurrentPeer, action.Token)),
+                        "traceRoute" => new InspectionResponse(id, targetId,
+                            Route: scope.TraceRoute(request.ElementId!, request.Trace!, action.Token)),
                         "watchProperty" => new InspectionResponse(id, targetId,
                             History: scope.WatchProperty(request.ElementId!, request.Watch!, action.Token)),
                         "invalidateLayout" => new InspectionResponse(id, targetId,
@@ -152,6 +157,16 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "traceRoute" => request.Tree == null && request.Property == null && request.Command == null &&
+            request.ModelRead == null && request.Edit == null && request.Update == null && request.Change == null &&
+            request.Watch == null && request.Routed == null && request.HighlightMilliseconds == null &&
+            ModelPages.Key(request.ElementId) && request.Trace?.Valid() == true,
+        _ when request.Trace != null => false,
+        "eventHandlers" or "raiseEvent" => request.Tree == null && request.Property == null && request.Command == null &&
+            request.ModelRead == null && request.Edit == null && request.Update == null && request.Change == null &&
+            request.Watch == null && request.HighlightMilliseconds == null && ModelPages.Key(request.ElementId) &&
+            request.Routed?.Valid(request.Method) == true,
+        _ when request.Routed != null => false,
         "watchProperty" => request.Tree == null && request.Property == null && request.Command == null &&
             request.ModelRead == null && request.Edit == null && request.Update == null && request.Change == null &&
             request.HighlightMilliseconds == null && ModelPages.Key(request.ElementId) && request.Watch?.Valid() == true,

@@ -24,6 +24,7 @@
     <Compile Include="../WpfDevTools.Inspector/LayoutPrimitives.cs" Link="Transport/LayoutPrimitives.cs" />
     <Compile Include="../WpfDevTools.Inspector/WinUiMessage.cs" Link="Transport/WinUiMessage.cs" />
     <Compile Include="../WpfDevTools.Inspector/WatchHistory.cs" Link="Transport/WatchHistory.cs" />
+    <Compile Include="../WpfDevTools.Inspector/RouteLog.cs" Link="Transport/RouteLog.cs" />
     <Compile Include="../WpfDevTools.Inspector/ModelProperty.cs" Link="Transport/ModelProperty.cs" />
     <Compile Include="../WpfDevTools.Inspector/ModelValueReader.cs" Link="Transport/ModelValueReader.cs" />
     <Compile Include="../WpfDevTools.Inspector/ModelEdit.cs" Link="Transport/ModelEdit.cs" />

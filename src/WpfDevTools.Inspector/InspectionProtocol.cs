@@ -18,7 +18,9 @@ internal sealed record InspectionRequest(long Id, string Method, Guid TargetId, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditRequest? Edit = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyChange? Change = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteRequest? Trace = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoutedQuery? Routed = null);
 
 internal sealed record TargetRuntime(string Framework, string Architecture);
 
@@ -39,8 +41,11 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyChanged? Changed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RoutedEvents = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoutedReport? Events = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteReply? Route = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invalidation = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
@@ -51,11 +56,12 @@ internal static class InspectionProtocol
     // Explicit command operations never authorize a binding getter read.
     internal static bool SupportsAttach(string method) =>
         IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands" or "executeCommand"
-            or "readModelProperty" or "editModelProperty" or "updateBinding" or "changeProperty" or "invalidateLayout" or "watchProperty";
+            or "readModelProperty" or "editModelProperty" or "updateBinding" or "changeProperty" or "invalidateLayout" or "watchProperty"
+            or "raiseEvent" or "traceRoute";
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
-            || method is "logical" or "listCommands" || IsPropertyRead(method);
+            || method is "logical" or "listCommands" or "eventHandlers" || IsPropertyRead(method);
 
     internal static bool IsPropertyRead(string method) =>
         method is "bindings" or "source" or "metadata" or "validation" or "viewModel" or "scope" or "xaml"

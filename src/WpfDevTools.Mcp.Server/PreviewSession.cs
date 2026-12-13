@@ -85,7 +85,8 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Image != null || reply.Command != null || reply.Reading != null || reply.Edited != null ||
                 reply.Updated != null || reply.Changed != null ||
                 reply.Invalidation != null || reply.LayoutInvalidation == false ||
-                reply.History != null || reply.PropertyWatches == false ||
+                reply.Route != null || reply.History != null || reply.PropertyWatches == false ||
+                reply.Events != null || reply.RoutedEvents == false ||
                 reply.ModelCommands == false ||
                 reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
@@ -110,6 +111,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfInvalidation) capabilities = [.. capabilities, "invalidateLayout"];
             wpfWatches = reply.PropertyWatches == true;
             if (wpfWatches) capabilities = [.. capabilities, "watchDpChanges"];
+            wpfEvents = reply.RoutedEvents == true;
+            if (wpfEvents) capabilities = [.. capabilities, "routedEvents"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -201,10 +204,11 @@ internal sealed partial class PreviewSession : IDisposable
     private async Task<InspectionResponse> Exchange(string method, string? elementId, CancellationToken token,
         TreeQuery? query = null, PropertyQuery? property = null, int? highlightMilliseconds = null,
         CommandQuery? command = null, ModelReadRequest? read = null, ModelEditRequest? edit = null,
-        BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null)
+        BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null,
+        RoutedQuery? routed = null, RouteRequest? trace = null)
     {
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
-            highlightMilliseconds, command, read, edit, update, change, watch);
+            highlightMilliseconds, command, read, edit, update, change, watch, Trace: trace, Routed: routed);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = method == "screenshot"
             ? await PipeFrame.ReadImageAsync(pipe!, token)
@@ -214,6 +218,8 @@ internal sealed partial class PreviewSession : IDisposable
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
             reply.PropertyWatches != null || (method == "watchProperty") != (reply.History != null) ||
+            (method == "traceRoute") != (reply.Route != null) ||
+            reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
@@ -277,6 +283,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpfExecution = false;
         wpfInvalidation = false;
         wpfWatches = false;
+        wpfEvents = false;
         commandPage = null;
         modelPage = null;
         modelRead = null;

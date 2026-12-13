@@ -63,6 +63,8 @@ public sealed partial class WindowInspection
             ClearModelRead();
             ForgetBindingUpdate();
             ForgetLocalSelection();
+            ClearDispatch();
+            ClearRoute();
         }
         if (window.Dispatcher.CheckAccess()) Clear();
         else if (!window.Dispatcher.HasShutdownStarted)
@@ -80,9 +82,11 @@ public sealed partial class WindowInspection
     {
         private readonly WeakReference<FrameworkElement> field;
         private bool invalid;
+        private readonly Action? invalidated;
 
-        internal DataContextWatch(FrameworkElement source)
+        internal DataContextWatch(FrameworkElement source, Action? invalidated = null)
         {
+            this.invalidated = invalidated;
             field = new(source);
             source.DataContextChanged += Changed;
             source.Unloaded += Unloaded;
@@ -91,8 +95,15 @@ public sealed partial class WindowInspection
         internal bool Matches(FrameworkElement target) =>
             !invalid && field.TryGetTarget(out var source) && ReferenceEquals(source, target);
 
-        private void Changed(object sender, DependencyPropertyChangedEventArgs args) => invalid = true;
-        private void Unloaded(object sender, RoutedEventArgs args) => invalid = true;
+        private void Changed(object sender, DependencyPropertyChangedEventArgs args) => Invalidate();
+        private void Unloaded(object sender, RoutedEventArgs args) => Invalidate();
+
+        private void Invalidate()
+        {
+            if (invalid) return;
+            invalid = true;
+            invalidated?.Invoke();
+        }
 
         public void Dispose()
         {

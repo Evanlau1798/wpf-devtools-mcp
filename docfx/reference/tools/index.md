@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 39 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 42 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -38,6 +38,9 @@ This development build exposes 39 tools over STDIO. Start with `connect`. If the
 | `override_style_setter` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue`, `action`, plus `value` for apply | Apply a WPF style variant to one element or restore its original style using the latest `styleAction`. |
 | `invalidate_layout` | `targetId`, `elementId` (optional on WPF) | Request one measure pass. Defaults to the connected WPF window. WinUI 3 requires a named SDK selection. Verify settled dimensions separately. |
 | `watch_dp_changes` | `targetId`, `elementId`, `propertyName`, optional `action`, `subscriptionId`, `afterSequence` | Start, read or stop a numeric property watch on WPF or WinUI 3 SDK. Up to 60 seconds and 64 callbacks. |
+| `trace_routed_events` | `targetId`, `elementId`, `eventName`, optional `ownerType` (WPF), `action`, `subscriptionId`, `afterSequence` | Trace routed events originating on the selection. Up to 60 seconds and 64 node visits. |
+| `get_event_handlers` | `targetId`, `elementId`, `eventName`, optional `ownerType` | Inspect WPF event registrations on one element. Check completeness and unavailable layers. |
+| `fire_routed_event` | Same event lookup arguments plus `dispatchId` | Raise one synthetic WPF event. Runs application code. Does not simulate input. |
 | `clear_dp_value` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue` | Clear an observed WPF local value and check the resulting source. Never auto-retry or restore. |
 | `get_dp_metadata` | `targetId`, `elementId`, `propertyName` | WPF property type, default, flags and owner for this control. |
 | `get_binding` | `targetId`, `elementId` | Simple WPF TextBlock binding and, when available, target text. An unresolved source permits a single metadata read. |

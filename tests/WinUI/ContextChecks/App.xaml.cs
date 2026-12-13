@@ -294,7 +294,8 @@ internal sealed class Scenario
                 throw new ArgumentException("Supply the absolute path of WpfDevTools.Mcp.Server.exe.");
             using var form = new WinUiValidation(window, ("Amount", box));
             using var states = new WinUiVisualStates(window, ("Panel", scene, group));
-            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            // This deadline covers the entire process suite, including the 11,200-sibling route.
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             Task listening = WinUiInspectionHost.ListenAsync(window, server, stop.Token, form, states);
             try
             {
@@ -326,6 +327,7 @@ internal sealed class Scenario
             await CheckGeometry(client);
             await LayoutCounter.Verify(parent, client);
             await WatchChecks.Verify(parent, client);
+            await RouteChecks.Verify(parent, client);
                 await CheckSources(client);
                 await CheckBindingUpdate(client);
                 await CheckModelPages(client);

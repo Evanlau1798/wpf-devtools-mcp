@@ -227,6 +227,29 @@ Use `watch_dp_changes` on one selected element with the `watchDpChanges` capabil
 
 Each change gives its sequence, milliseconds since start and the effective value read in the framework callback. Repeated equal assignments can be silent, and reentrant changes may already be visible in a callback. Only the latest 64 callbacks are retained for up to 60 seconds from start. `missed` counts overwritten entries after your cursor. It cannot count writes that produced no callback. Changes of identity, visibility loss, unloading or replacing a selection can end observation early. In WPF a fresh tree or summary ends observation. STDIO clients retrieve batches explicitly.
 
+## Trace one routed event
+
+Select a visible element. WPF advertises `routedEvents` for registered events. WinUI 3 requires `traceRoutedEvents` and an SDK selection by name. Use `BringIntoViewRequested`, `Tapped`, `PreviewKeyDown`, `KeyDown`, `PreviewKeyUp` or `KeyUp` with the SDK. Only events whose original source is the exact selection qualify. A tap on a child in a button template can therefore be absent.
+
+**Before refreshing the WPF tree or summary**, stop the trace and read its final batch. Starting a new `get_visual_tree` query (including a subtree) or calling `get_ui_summary` ends the trace and discards unread visits. The old `subscriptionId` returns `StaleSubscription`. Both queries also cancel any unused `dispatchId` (`StaleDispatch`). Select the element again and call `get_event_handlers` for a new ID. Continuing the same tree with a valid cursor does not reset these IDs.
+
+1. Start `trace_routed_events(targetId, elementId, eventName)`. In WPF add the registering `ownerType` if necessary. Keep the `subscriptionId` and leave the selection in place.
+2. Reproduce the action. Repeat the arguments with the subscription ID, `action="read"` and `afterSequence=0`. Use the previous `lastSequence` as the next cursor. Use `action="stop"` to read the final batch and detach.
+3. Read `visits` in sequence. Each is one callback at a monitored node, including handled events. `distance` counts visual parent steps from the selection (zero). `handled` is the value at that point in dispatch. No event payload or key value is collected.
+
+One trace runs for up to 60 seconds. The latest 64 visits are available. `missed` counts overwritten visits after your cursor. A route can cross a batch boundary. Visits do not identify individual dispatches or prove that a particular application handler ran. Only UI elements on the selected visual path are monitored. A direct event is monitored on the selection alone. Selection loss, expiry or disconnect can discard unread visits. STDIO clients read batches on demand.
+
+## Inspect WPF routed events
+
+Use a connection advertising `routedEvents` and a visible WPF element. `get_event_handlers(targetId, elementId, eventName="Click")` looks up an already registered event. If more than one event has that name, specify the full registering `ownerType`, for example `System.Windows.Controls.Primitives.ButtonBase`. This query does not raise the event.
+
+- Read `handlers` as registration metadata for this node. Check the registration source, class, declaring type, method and `handledEventsToo`. A registration can have several invocations. Identical registrations are preserved. Class, instance, style, control template and parent template registrations are separate. Ancestors, CLR events and code run inside a handler are outside this inventory.
+- Check `complete` and `unavailable`. The .NET 10 reader depends on WPF internals. A layer can be unavailable, for example on a content presenter. If the registry is busy or inaccessible, an error is possible. Over 48 entries are refused. An empty partial inventory cannot establish absence. The list cannot predict which handlers will run.
+- Only when explicitly requested, call `fire_routed_event` with the same arguments and the returned `dispatchId` within 60 seconds. Each lookup replaces the prior offer. A complete inventory for an event using the standard `RoutedEventHandler` can offer synthetic dispatch. Loaded, Unloaded and events requiring specialized arguments are excluded.
+- The application receives one `RaiseEvent` with the selected element as source. This can run arbitrary application handlers and have irreversible effects. `Raised` reports that dispatch returned and includes the final `handled` flag. It does not simulate input or prove that a command ran. On interruption, inspect the outcome and never auto-retry.
+
+WinUI 3 does not provide these operations in this build.
+
 ## Request one binding update
 
 1. Start with a known non-sensitive development field. Use `get_bindings` with the exact `elementId` and `propertyName` and no recursion. A WPF `Width` query can offer a `toTargetId` or `toSourceId`, depending on the binding direction. For a WinUI SDK Slider selected via `sdkName`, query `Value`. Only an explicit TwoWay source update can be offered there. If the desired ID is absent, stop.

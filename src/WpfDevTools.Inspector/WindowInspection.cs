@@ -29,6 +29,8 @@ public sealed partial class WindowInspection(Window window)
         window.VerifyAccess();
         ClearHighlight();
         ClearWatch();
+        ClearDispatch();
+        ClearRoute();
         selections.Clear();
         tree.Clear();
         ClearLogicalTree();

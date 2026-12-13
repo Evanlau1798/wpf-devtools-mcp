@@ -1,0 +1,60 @@
+using System.IO;
+using ModelContextProtocol.Protocol;
+using WpfDevTools.Inspector;
+
+namespace WpfDevTools.Mcp.Server;
+
+internal sealed partial class PreviewSession
+{
+    public Task<CallToolResult> TraceRoute(string targetId, string elementId, string eventName,
+        CancellationToken cancellationToken, string? ownerType = null, string action = "start",
+        string? subscriptionId = null, long afterSequence = 0) => ExecuteAsync(async token =>
+    {
+        if (targetId != address) return Stale();
+        var query = new RouteRequest(eventName, ownerType, action, subscriptionId, afterSequence);
+        if (!query.Valid())
+            return Failure("InvalidTrace", "Start with an event name. Read or stop using the subscriptionId and a nonnegative cursor.");
+        if (HasWinUi)
+        {
+            if (winSdk?.EventTracing != true || !query.SupportedBySdk())
+                return Failure("Unsupported", "Use an SDK trace event name without an owner filter.");
+            return await WithWinUiErrors(async limit =>
+            {
+                if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+                return Report(await winSdk.Trace(item.Generation, query, limit), true);
+            }, token, fromSdk: true);
+        }
+        if (!wpfEvents) return Failure("Unsupported", "Use an Inspector with routedEvents.");
+        if (!ModelPages.Key(elementId)) return Failure("InvalidElement", "Use a current element ID.");
+        if (pipe == null || selected?.IsCurrent() != true)
+        {
+            Reset();
+            return Stale();
+        }
+        var response = await Exchange("traceRoute", elementId, token, trace: query);
+        if (response is not { Runtime: null, Observation: null, Summary: null, Binding: null, Number: null })
+            throw new InvalidDataException();
+        return Report(response.Route!, false);
+
+        CallToolResult Report(RouteReply reply, bool sdk)
+        {
+            if (!reply.Valid(query, sdk)) throw new InvalidDataException();
+            if (reply.Visits == null) return Failure(reply.Status, reply.Status switch
+            {
+                "TraceActive" => "Stop the active route subscription or wait for expiry.",
+                "InvalidSequence" => "Use the previous lastSequence or zero.",
+                "TraceUnavailable" => "The current instance cannot trace the requested route.",
+                "AmbiguousEvent" => "Specify the full registering ownerType.",
+                "UnknownEvent" => "Check the exact registered event name and owner.",
+                _ => "Select a fresh instance and start a new route subscription."
+            });
+            return Result(new
+            {
+                success = true, source = sdk ? "sdk" : "inspector", targetId, elementId, eventName,
+                reply.OwnerType, reply.Strategy, reply.Status, reply.SubscriptionId,
+                reply.ElapsedMs, lifetimeMs = RouteLog.Lifetime, capacity = RouteLog.Capacity,
+                reply.LastSequence, reply.Missed, reply.Visits
+            });
+        }
+    }, TimeSpan.FromSeconds(10), cancellationToken);
+}

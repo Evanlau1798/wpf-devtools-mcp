@@ -227,6 +227,29 @@ Use `watch_dp_changes` on one selected element with the `watchDpChanges` capabil
 
 Each change gives its sequence, milliseconds since start and the effective value read in the framework callback. Repeated equal assignments can be silent, and reentrant changes may already be visible in a callback. Only the latest 64 callbacks are retained for up to 60 seconds from start. `missed` counts overwritten entries after your cursor. It cannot count writes that produced no callback. Changes of identity, visibility loss, unloading or replacing a selection can end observation early. In WPF a fresh tree or summary ends observation. STDIO clients retrieve batches explicitly.
 
+## Investigate binding retention
+
+Use `find_binding_leaks` when the selected control repeatedly receives a new binding on the same property. Check `bindingRetention` and select an element with a local WPF binding or a WinUI 3 SDK binding (`sdkName`). The source must be a reference type other than a string or password box. Keep its target, instance and data context stable. The monitor does not enumerate other controls or read source values.
+
+1. Start with `targetId`, `elementId` and `propertyName` (`Width`, `Height` or `Opacity`). Optionally supply the connected `processId` and `threshold` (1–512 distinct sources, default 100). Keep the returned `observationId`.
+2. Reproduce normal binding changes in the application. The monitor holds weak references and requests no collection. It samples about every 50 ms while the UI thread is available and once on each read or stop. Fast changes may be missed even if `skipped` is zero.
+3. Repeat the scope and threshold with the observation ID and `action="read"` or `action="stop"`. Only one observation may run at a time. Reading does not extend the 60-second lifetime. Reselecting or recycling the element ends the observation.
+4. In WPF, read and stop the observation **before** calling `get_ui_summary` or starting a new `get_visual_tree` query. Either refresh clears the observation. A later read or stop returns `StaleObservation` without `evidence`. Continuing an existing visual page with its cursor does not start a new query.
+
+Within `evidence`, `distinct` counts observed source instances. Reusing the same instance counts once. `ended` excludes the current source. It is split into sources no longer reachable through the weak reference after a full collection opportunity (`collected`), those awaiting a full collection after the observed end (`pending`) and those still alive afterwards (`surviving`). `expressions` counts surviving sources with a live expression. `associated` requires a live definition that explicitly named the source. A source in an application cache alone does not qualify.
+
+`potential` lists the observation-local source numbers in `candidates` when the associated count reaches the threshold. A later read may withdraw them. The result cannot identify a retaining root or prove a leak. `belowThreshold` covers only the observed sample. No ended relationships, pending collections, unreadable samples or exceeding 512 distinct sources yield `inconclusive`. Use a memory profiler to investigate why an object is still reachable.
+
+## Sample UI rendering callbacks
+
+On a connection with `renderStats`, call `get_render_stats(targetId)` once during a reproducible workload. The request attaches an observer for about one second and waits without blocking the UI. WPF uses `Rendering`. WinUI 3 needs its SDK and uses `Rendered`. Other windows on the same UI thread can affect this sample. The observer itself can change timing, especially when WPF is idle.
+
+- Compare `sampleMs`, `callbacks` and `callbackHz` for comparable workloads. `intervalMs` measures gaps between callbacks with a monotonic clock. Only WinUI 3 supplies `frameDurationMs`, the duration reported by the framework, which can exclude application work.
+- Each available distribution reports count, median, nearest-rank p95 and maximum. Only the most recent 512 callbacks are used for distributions. `dropped` counts earlier callbacks discarded from this buffer. It cannot count missed screen frames. A gap requires two observations. An idle sample with no callbacks has no frame duration.
+- After detaching, the tool counts visual nodes rooted at the selected WPF window or WinUI 3 window content. Check `countError` if no total is available.
+
+These measurements cannot determine GPU time, actual screen FPS or the cost of a specific element. Compare with an independent trace before attributing a slowdown.
+
 ## Trace one routed event
 
 Select a visible element. WPF advertises `routedEvents` for registered events. WinUI 3 requires `traceRoutedEvents` and an SDK selection by name. Use `BringIntoViewRequested`, `Tapped`, `PreviewKeyDown`, `KeyDown`, `PreviewKeyUp` or `KeyUp` with the SDK. Only events whose original source is the exact selection qualify. A tap on a child in a button template can therefore be absent.

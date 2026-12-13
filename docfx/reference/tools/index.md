@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 42 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 44 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 | Tool | Arguments | Result |
 |---|---|---|
@@ -22,6 +22,7 @@ This development build exposes 42 tools over STDIO. Start with `connect`. If the
 | `element_screenshot` | `targetId`, `elementId` | Request one offscreen PNG of a WPF element and its visible children. Use test data suitable for the host to receive. |
 | `highlight_element` | `targetId`, `elementId`, optional `duration` | Temporarily outline the WPF element or WinUI SDK `sdkName` selection for 2,000 ms by default, up to 30,000 ms. Pass 0 with the same ID to clear it early. |
 | `get_visual_count` | `targetId`, optional `elementId` | Counts realized nodes, including the root and template parts. Check `rootKind` for `wpf-window`, `winui-surface` or `element`. Returns `total` only for a complete count. |
+| `get_render_stats` | `targetId` | Observe WPF or WinUI 3 SDK rendering callbacks on the UI thread for about a second, then count visuals in the selected window. |
 | `get_ui_summary` | `targetId`, optional `kind` | WPF `buttons`, `commands` or `boundText`. Replaces all previous element IDs. |
 | `get_interaction_readiness` | `targetId`, `elementId` | Enabled state and ancestor constraints for WPF summary buttons and visible tree buttons. A command summary ID also provides command binding metadata without executing the command. |
 | `get_bindings` | `targetId`, optional `elementId`, `recursive` (default false), `propertyName` | Current WPF binding expressions, including MultiBinding and PriorityBinding. Defaults to the window itself. Check `unresolvedExpressions`. Specify one element and property without recursion for member path evidence and fallback status. WinUI SDK requires an `sdkName` ID and one property. Use `Text` on TextBlock, `Command` or `CommandParameter` on Button, `Value` on Slider with a compatible SDK, or `DataContext`. No recursion. `Unknown` can include `x:Bind`. |
@@ -37,6 +38,7 @@ This development build exposes 42 tools over STDIO. Start with `connect`. If the
 | `set_dp_value` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue`, `value` | Set a WPF layout property's local value. Read that property for the ID and type. Can run application code. |
 | `override_style_setter` | `targetId`, `elementId`, `propertyName`, `changeId`, `expectedValue`, `action`, plus `value` for apply | Apply a WPF style variant to one element or restore its original style using the latest `styleAction`. |
 | `invalidate_layout` | `targetId`, `elementId` (optional on WPF) | Request one measure pass. Defaults to the connected WPF window. WinUI 3 requires a named SDK selection. Verify settled dimensions separately. |
+| `find_binding_leaks` | `targetId`, `elementId`, `propertyName`, optional `action`, `observationId`, `threshold`, `processId` | Sample one WPF or WinUI 3 SDK binding for retained sources. Default threshold 100. Stop before refreshing the WPF summary or visual tree. |
 | `watch_dp_changes` | `targetId`, `elementId`, `propertyName`, optional `action`, `subscriptionId`, `afterSequence` | Start, read or stop a numeric property watch on WPF or WinUI 3 SDK. Up to 60 seconds and 64 callbacks. |
 | `trace_routed_events` | `targetId`, `elementId`, `eventName`, optional `ownerType` (WPF), `action`, `subscriptionId`, `afterSequence` | Trace routed events originating on the selection. Up to 60 seconds and 64 node visits. |
 | `get_event_handlers` | `targetId`, `elementId`, `eventName`, optional `ownerType` | Inspect WPF event registrations on one element. Check completeness and unavailable layers. |

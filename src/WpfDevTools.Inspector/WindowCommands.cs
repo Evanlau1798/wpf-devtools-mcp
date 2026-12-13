@@ -65,6 +65,7 @@ public sealed partial class WindowInspection
             ForgetLocalSelection();
             ClearDispatch();
             ClearRoute();
+            ClearRetention();
         }
         if (window.Dispatcher.CheckAccess()) Clear();
         else if (!window.Dispatcher.HasShutdownStarted)

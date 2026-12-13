@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 42 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 44 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -22,6 +22,7 @@
 | `element_screenshot` | `targetId`、`elementId` | 明確要求一個 WPF 元素及其可見子項的離屏 PNG。影像可能包含應用資料，僅使用可供宿主處理的測試內容。 |
 | `highlight_element` | `targetId`、`elementId`，選填 `duration` | 暫時標示所選 WPF 元素或以 `sdkName` 選取的 WinUI SDK 元素。預設 2,000 毫秒，上限 30,000 毫秒。以原代號傳 0 可提前清除。 |
 | `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 |
+| `get_render_stats` | `targetId` | 監聽 WPF 或 WinUI 3 SDK 的 UI 執行緒繪製回呼約一秒，並計算所選視窗的視覺節點。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。 |
 | `get_bindings` | `targetId`，可選 `elementId`、`recursive`（預設 false）、`propertyName` | 查詢當下 WPF 綁定運算式，涵蓋 MultiBinding 與 PriorityBinding。預設只查視窗本身。 請檢查 `unresolvedExpressions`。 同時指定元素和屬性且不遞迴時，簡單路徑可查分段證據和替代值旗標。 WinUI SDK 限單一 `sdkName` 代號與指定屬性，支援 TextBlock 的 `Text`、Button 的 `Command`、`CommandParameter`、相容 SDK 的 Slider `Value` 及所選元素的 `DataContext`。不遞迴，`Unknown` 含可能的 `x:Bind`。 |
@@ -37,6 +38,7 @@
 | `set_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`value` | 設定 WPF 版面屬性的本機值。先查同一屬性取得代號與型別。可能執行應用程式碼。 |
 | `override_style_setter` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`action`，套用需另給 `value` | WPF 單一元素。依最新觀測的 `styleAction` 套用樣式變體或還原原樣式。 |
 | `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
+| `find_binding_leaks` | `targetId`、`elementId`、`propertyName`，可選 `action`、`observationId`、`threshold`、`processId` | 取樣指定 WPF 或 WinUI 3 SDK 綁定的來源留存情況，預設門檻 100 個。刷新 WPF 摘要或視覺樹前請先停止觀察。 |
 | `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一數值屬性的監看。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆回呼。 |
 | `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。最多 60 秒，保留 64 筆節點回呼。 |
 | `get_event_handlers` | `targetId`、`elementId`、`eventName`，可選 `ownerType` | 列出 WPF 單一元素的事件註冊。請查完整性與盲區。 |

@@ -35,6 +35,11 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingUpdates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingRetention = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionRequest? Retention = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionReply? Cohort = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RenderStats = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FrameReport? Frames = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? EventTracing = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteRequest? Trace = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteReply? Route = null,
@@ -59,7 +64,8 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
         bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false,
-        bool watchesAvailable = false, bool tracingAvailable = false)
+        bool watchesAvailable = false, bool tracingAvailable = false, bool framesAvailable = false,
+        bool retentionAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
@@ -70,7 +76,13 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (LayoutInvalidation != null) return false;
         if (Reading != null || Edited != null || BindingUpdates != null || Updated != null) return false;
         if (PropertyWatches != null || History != null) return false;
-        if (EventTracing != null || Route != null) return false;
+        if (EventTracing != null || Route != null || RenderStats != null || Frames != null) return false;
+        if (BindingRetention != null || Cohort != null) return false;
+        if (Method == "retention")
+            return elementsAvailable && retentionAvailable && Generation > 0 && Duration == null && Command == null &&
+                RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null && Watch == null &&
+                ModelRead == null && Edit == null && Update == null && Trace == null && Retention?.Valid() == true;
+        if (Retention != null) return false;
         if (Method == "traceRoute")
             return elementsAvailable && tracingAvailable && Generation > 0 && Duration == null && Command == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null && Watch == null &&
@@ -130,6 +142,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         return Method switch
         {
             "clearRoot" => statesAvailable && ValidationKey == null && Generation == null,
+            "renderStats" => framesAvailable && ValidationKey == null && Generation == null,
             "connect" or "ping" => ValidationKey == null && Generation == null,
             "selectField" => available && ValidKey(ValidationKey) && Generation == null,
             "validation" => available && (ValidationKey == null ? Generation == null :
@@ -157,8 +170,18 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (ModelRead != null || Edit != null || Update != null) return false;
         if (Watch != null || PropertyWatches != null &&
             (Method != "connect" || PropertyWatches != true || NamedElements != true)) return false;
+        if (RenderStats != null && (Method != "connect" || RenderStats != true || NamedElements != true) ||
+            (Method == "renderStats") != (Frames != null)) return false;
         if (Trace != null || EventTracing != null &&
             (Method != "connect" || EventTracing != true || NamedElements != true)) return false;
+        if (Retention != null || BindingRetention != null &&
+            (Method != "connect" || BindingRetention != true || NamedElements != true)) return false;
+        if (Method == "retention")
+            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
+                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
+                CommandResult == null && Reading == null && Edited == null && Updated == null &&
+                History == null && Route == null && request.Retention != null && Cohort?.Valid(request.Retention) == true;
+        if (Cohort != null) return false;
         if (Method == "traceRoute")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
@@ -247,6 +270,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             };
         return Method switch
         {
+            "renderStats" => Generation == null && Validation == null && Frames?.Valid(true) == true,
             "connect" or "ping" or "clearRoot" => Generation == null && Validation == null,
             "selectField" => Generation > 0 && Validation == null,
             "validation" => Generation == null && Validation?.Valid(request) == true,

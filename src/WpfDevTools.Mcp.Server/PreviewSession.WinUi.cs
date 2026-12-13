@@ -90,6 +90,8 @@ internal sealed partial class PreviewSession
             if (winSdk.LayoutInvalidation) sdk.Add("invalidateLayout");
             if (winSdk.PropertyWatches) sdk.Add("watchDpChanges");
             if (winSdk.EventTracing) sdk.Add("traceRoutedEvents");
+            if (winSdk.RenderStats) sdk.Add("renderStats");
+            if (winSdk.BindingRetention) sdk.Add("bindingRetention");
             if (winSdk.NamedElements) sdk.AddRange(["namedElements", "highlightElement"]);
         }
         var providers = new List<object>();

@@ -37,6 +37,9 @@ var options = new McpServerOptions
             "to append the visual tree and pair the same instances using relation.otherIndex. Structural rows only. " +
             "Use depth, filter, compact and pageSize as in get_visual_tree. Resume with only targetId and cursor. " +
             "Check skippedBranches and depthLimited before inferring absence.", session.LogicalTree, true),
+        Tool("get_render_stats", "Observe one second of UI-thread rendering callbacks on the selected window's thread. " +
+            "Other windows can share the thread. Monitoring can change timing. Count the selected visual tree at the end. " +
+            "Does not measure screen FPS or GPU time.", session.RenderStats, false),
         Tool("get_visual_count", "Count realized visual nodes including the root and template parts. " +
             "By default rootKind is wpf-window or winui-surface. WinUI excludes ancestors above the DevTools surface. " +
             "Supply a current elementId to count a subtree. Unrealized data items do not contribute.",
@@ -72,6 +75,11 @@ var options = new McpServerOptions
             "60 seconds of get_event_handlers. Repeat the original eventName and ownerType filter. Runs app " +
             "handlers with possible irreversible effects. Does not emulate input. Never auto-retry.",
             session.Raise, false, true),
+        Tool("find_binding_leaks", "Sample binding retention on one selected element and property. Start by " +
+            "default. For action read or stop, repeat the same arguments with observationId. Optional " +
+            "processId must match the target. Threshold counts distinct sources with surviving binding " +
+            "evidence after a full collection (default 100). Candidates are not proof of a leak.",
+            session.FindBindingLeaks, false),
         Tool("watch_dp_changes", "Observe numeric Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight or " +
             "Opacity on one current WPF element or WinUI SDK selection. Start by default. For action read or " +
             "stop repeat the same IDs and propertyName with subscriptionId and optional afterSequence " +

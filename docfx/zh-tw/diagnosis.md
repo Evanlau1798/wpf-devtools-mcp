@@ -227,6 +227,29 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 每筆紀錄包含順序、從開始經過的毫秒數、框架回呼當下的生效值。重複指定相同值可能不會產生通知，重入時也可能已讀到後續值。從開始起最多保留 60 秒內最新的 64 筆回呼。`missed` 只統計指定序號之後被覆蓋的筆數，無法計算未觸發通知的寫入。實例或資料身分改變、隱藏、卸載或重新選取都可能提早結束監看。WPF 重新查樹或摘要會停止監看。透過 STDIO 需主動讀取紀錄。
 
+## 調查綁定來源留存
+
+如果同一控制項的同一屬性會反覆換綁定，請在提供 `bindingRetention` 的連線上，選定一個使用 WPF 本機綁定或 WinUI 3 SDK 綁定（`sdkName`）的元素。來源須為參考型別，排除字串與密碼框。呼叫 `find_binding_leaks`。維持同一目標、實例及 `DataContext`。監測不列舉其他控制項，也不讀取來源欄位值。
+
+1. 傳入 `targetId`、`elementId` 和 `propertyName`（`Width`、`Height` 或 `Opacity`）。可附上相符的 `processId` 和 `threshold`（1 至 512 個相異來源，預設 100）。保留回傳的 `observationId`。
+2. 在應用程式正常操作下重現換綁定的情境。工具以弱參照記錄，不主動觸發垃圾回收。UI 執行緒可用時約每 50 毫秒採樣一次，讀取或停止時也會取樣。即使 `skipped` 為零，快速切換仍可能漏記。
+3. 重複相同範圍與門檻，附上觀察代號及 `action="read"` 或 `action="stop"`。同一時間只能有一個觀察。讀取不會延長 60 秒期限，重新選取或控制項換列會結束觀察。
+4. 在 WPF 呼叫 `get_ui_summary` 或開始新的 `get_visual_tree` 查詢前，請先讀取並停止觀察。這兩種刷新都會清除觀察。之後用原代號讀取或停止只會收到 `StaleObservation`，不含 `evidence`。沿用現有視覺樹游標續頁不會開始新查詢。
+
+`evidence` 中的 `distinct` 是觀測到的相異來源數，同一實例重複出現只計一次。`ended` 排除當前來源，分為出現完整回收機會後弱參照已找不到對象的 `collected`、觀測到關係結束後尚待完整回收機會的 `pending`，以及之後仍存活的 `surviving`。`expressions` 計算仍有運算式存活的來源。`associated` 還要求曾明確指定該來源的綁定定義仍存活。只有應用程式快取來源不列入。
+
+關聯數達門檻時，`potential` 在 `candidates` 列出本次觀察的來源序號。再次讀取可能撤回候選，無法據此判定持有者或證實永久洩漏。`belowThreshold` 只涵蓋此次樣本。尚無關係結束、仍待回收、無法辨識樣本或超過 512 個相異來源時會回傳 `inconclusive`。要定位持有物件的原因，請以記憶體分析工具複查。
+
+## 量測 UI 繪製回呼
+
+在提供 `renderStats` 的連線上，重現工作負載時呼叫一次 `get_render_stats(targetId)`。工具會監聽約一秒，等待期間 UI 仍可運作。WPF 使用 `Rendering`，WinUI 3 須透過 SDK 使用 `Rendered`。同一 UI 執行緒的其他視窗可能影響結果。監聽本身也會改變排程，尤其是 WPF 閒置時。
+
+- 在相同負載下比較 `sampleMs`、`callbacks`、`callbackHz`。`intervalMs` 用單調時鐘量測回呼間隔。只有 WinUI 3 提供框架回報的 `frameDurationMs`，可能未涵蓋應用程式本身的工作。
+- 每組可用的分布提供樣本數、中位數、以最近排名法計算的第 95 百分位數與最大值。分布取最近 512 筆回呼。`dropped` 只計算緩衝區淘汰的筆數，不能據此計算漏掉的顯示幀。兩筆回呼才有間隔。閒置期間若沒有回呼，也就沒有幀耗時資料。
+- 解除監聽後，工具再從選取的 WPF 視窗或 WinUI 3 視窗內容根節點計算視覺節點數。沒有總數時請查 `countError`。
+
+這些量測無法判定 GPU 耗時、畫面實際顯示的幀率或特定元素的成本。判斷變慢原因前請用獨立追蹤資料核對。
+
 ## 追蹤一種路由事件
 
 選取可見元素。WPF 連線須提供 `routedEvents`，可追蹤已註冊的事件。WinUI 3 須提供 `traceRoutedEvents` 並透過 SDK 按名稱選取元素。SDK 接受 `BringIntoViewRequested`、`Tapped`、`PreviewKeyDown`、`KeyDown`、`PreviewKeyUp` 或 `KeyUp`。只有原始來源正是選取實例的事件才會記錄，所以點到按鈕範本內的子元素時可能看不到紀錄。

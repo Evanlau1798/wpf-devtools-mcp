@@ -23,7 +23,7 @@ internal static class InspectionSession
             var hello = await ReceiveAsync().ConfigureAwait(false);
             if (hello == null) return;
             if (hello is not { Method: "connect", Id: 1, ElementId: null, Tree: null, Property: null,
-                    HighlightMilliseconds: null, Command: null, ModelRead: null, Edit: null, Update: null, Change: null, Watch: null, Routed: null, Trace: null } ||
+                    HighlightMilliseconds: null, Command: null, ModelRead: null, Edit: null, Update: null, Change: null, Watch: null, Routed: null, Trace: null, Retention: null } ||
                 hello.TargetId != Guid.Empty)
             {
                 await ReplyAsync(new(hello.Id, Guid.Empty, "InvalidHandshake")).ConfigureAwait(false);
@@ -45,7 +45,7 @@ internal static class InspectionSession
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
                 ModelCommands: true, CommandExecution: true, LayoutInvalidation: true, PropertyWatches: true,
-                RoutedEvents: true))
+                RoutedEvents: true, RenderStats: true, BindingRetention: true))
                 .ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
@@ -66,6 +66,15 @@ internal static class InspectionSession
                 }
                 using var action = CancellationTokenSource.CreateLinkedTokenSource(token);
                 action.CancelAfter(TimeSpan.FromSeconds(5));
+                if (request.Method == "renderStats")
+                {
+                    var frames = await new WindowFrameSampler(window, scope, isCurrentPeer)
+                        .Observe(action.Token).ConfigureAwait(false);
+                    if (frames == null || !frames.Valid(false)) return;
+                    await InspectionProtocol.WriteAsync(pipe,
+                        new InspectionResponse(id, targetId, Frames: frames), action.Token).ConfigureAwait(false);
+                    continue;
+                }
                 var response = await window.Dispatcher.InvokeAsync(() =>
                 {
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
@@ -73,6 +82,8 @@ internal static class InspectionSession
                     {
                         "eventHandlers" or "raiseEvent" => new InspectionResponse(id, targetId,
                             Events: scope.Events(request.ElementId!, request.Routed!, isCurrentPeer, action.Token)),
+                        "retention" => new InspectionResponse(id, targetId,
+                            Retention: scope.ObserveRetention(request.ElementId!, request.Retention!, token)),
                         "traceRoute" => new InspectionResponse(id, targetId,
                             Route: scope.TraceRoute(request.ElementId!, request.Trace!, action.Token)),
                         "watchProperty" => new InspectionResponse(id, targetId,
@@ -157,6 +168,11 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
+        "retention" => request.Tree == null && request.Property == null && request.Command == null &&
+            request.ModelRead == null && request.Edit == null && request.Update == null && request.Change == null &&
+            request.Watch == null && request.Routed == null && request.HighlightMilliseconds == null &&
+            request.Trace == null && ModelPages.Key(request.ElementId) && request.Retention?.Valid() == true,
+        _ when request.Retention != null => false,
         "traceRoute" => request.Tree == null && request.Property == null && request.Command == null &&
             request.ModelRead == null && request.Edit == null && request.Update == null && request.Change == null &&
             request.Watch == null && request.Routed == null && request.HighlightMilliseconds == null &&
@@ -200,7 +216,7 @@ internal static class InspectionSession
         "tree" or "logical" => request.Tree?.Valid(request.ElementId, request.Method == "logical") == true,
         _ when request.Tree != null => false,
         "invalidateLayout" => request.ElementId == null || ModelPages.Key(request.ElementId),
-        "summary" or "fields" or "commands" or "ping" => request.ElementId == null,
+        "summary" or "fields" or "commands" or "ping" or "renderStats" => request.ElementId == null,
         "count" when request.ElementId == null => true,
         "inspect" or "binding" or "number" or "count" or "screenshot" =>
             request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),

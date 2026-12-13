@@ -16,6 +16,8 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool LayoutInvalidation { get; private set; }
     internal bool PropertyWatches { get; private set; }
     internal bool EventTracing { get; private set; }
+    internal bool RenderStats { get; private set; }
+    internal bool BindingRetention { get; private set; }
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
     internal bool CommandExecution { get; private set; }
@@ -41,6 +43,8 @@ internal sealed class WinUiSdkClient : IDisposable
             client.LayoutInvalidation = hello.LayoutInvalidation == true;
             client.PropertyWatches = hello.PropertyWatches == true;
             client.EventTracing = hello.EventTracing == true;
+            client.RenderStats = hello.RenderStats == true;
+            client.BindingRetention = hello.BindingRetention == true;
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
             client.CommandExecution = hello.CommandExecution == true;
@@ -103,6 +107,12 @@ internal sealed class WinUiSdkClient : IDisposable
         CancellationToken token) =>
         (await Exchange(method, token, generation: generation, command: query)).CommandResult!;
 
+    internal async Task<FrameReport> Frames(CancellationToken token) =>
+        (await Exchange("renderStats", token)).Frames!;
+
+    internal async Task<RetentionReply> Observe(long generation, RetentionRequest request, CancellationToken token) =>
+        (await Exchange("retention", token, generation: generation, retention: request)).Cohort!;
+
     internal async Task<RouteReply> Trace(long generation, RouteRequest request, CancellationToken token) =>
         (await Exchange("traceRoute", token, generation: generation, trace: request)).Route!;
 
@@ -113,15 +123,16 @@ internal sealed class WinUiSdkClient : IDisposable
         string? key = null, long? generation = null, string? rootKey = null, string? sdkName = null,
         int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
         ModelReadRequest? read = null, ModelEditRequest? edit = null, BindingUpdateRequest? update = null,
-        WatchRequest? watch = null, RouteRequest? trace = null)
+        WatchRequest? watch = null, RouteRequest? trace = null, RetentionRequest? retention = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
             PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit, Update: update,
-            Watch: watch, Trace: trace);
+            Watch: watch, Trace: trace, Retention: retention);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
-            ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches, EventTracing))
+            ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches, EventTracing, RenderStats,
+            BindingRetention))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

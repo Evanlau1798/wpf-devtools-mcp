@@ -87,6 +87,8 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Invalidation != null || reply.LayoutInvalidation == false ||
                 reply.Route != null || reply.History != null || reply.PropertyWatches == false ||
                 reply.Events != null || reply.RoutedEvents == false ||
+                reply.Frames != null || reply.RenderStats == false ||
+                reply.Retention != null || reply.BindingRetention == false ||
                 reply.ModelCommands == false ||
                 reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
@@ -113,6 +115,10 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfWatches) capabilities = [.. capabilities, "watchDpChanges"];
             wpfEvents = reply.RoutedEvents == true;
             if (wpfEvents) capabilities = [.. capabilities, "routedEvents"];
+            wpfFrames = reply.RenderStats == true;
+            if (wpfFrames) capabilities = [.. capabilities, "renderStats"];
+            wpfRetention = reply.BindingRetention == true;
+            if (wpfRetention) capabilities = [.. capabilities, "bindingRetention"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -205,10 +211,10 @@ internal sealed partial class PreviewSession : IDisposable
         TreeQuery? query = null, PropertyQuery? property = null, int? highlightMilliseconds = null,
         CommandQuery? command = null, ModelReadRequest? read = null, ModelEditRequest? edit = null,
         BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null,
-        RoutedQuery? routed = null, RouteRequest? trace = null)
+        RoutedQuery? routed = null, RouteRequest? trace = null, RetentionRequest? retention = null)
     {
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
-            highlightMilliseconds, command, read, edit, update, change, watch, Trace: trace, Routed: routed);
+            highlightMilliseconds, command, read, edit, update, change, watch, Trace: trace, Routed: routed, Retention: retention);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = method == "screenshot"
             ? await PipeFrame.ReadImageAsync(pipe!, token)
@@ -219,6 +225,8 @@ internal sealed partial class PreviewSession : IDisposable
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
             reply.PropertyWatches != null || (method == "watchProperty") != (reply.History != null) ||
             (method == "traceRoute") != (reply.Route != null) ||
+            reply.RenderStats != null || (method == "renderStats") != (reply.Frames != null) ||
+            reply.BindingRetention != null || (method == "retention") != (reply.Retention != null) ||
             reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null ||
             CommandQuery.Method(method) != (reply.Command != null) ||
@@ -284,6 +292,8 @@ internal sealed partial class PreviewSession : IDisposable
         wpfInvalidation = false;
         wpfWatches = false;
         wpfEvents = false;
+        wpfFrames = false;
+        wpfRetention = false;
         commandPage = null;
         modelPage = null;
         modelRead = null;

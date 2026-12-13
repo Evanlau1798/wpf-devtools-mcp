@@ -40,6 +40,13 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
             throw new InvalidOperationException($"Expected {expected}.");
     }
 
+    internal Task<JsonElement> Retention(string elementId, string action = "start", string? observationId = null,
+        string? error = null) => Call("find_binding_leaks",
+        new { targetId, elementId, action, propertyName = "Width", threshold = 1, observationId,
+            processId = Environment.ProcessId }, error);
+
+    internal Task<JsonElement> RenderStats() => Call("get_render_stats", new { targetId });
+
     internal Task<JsonElement> Trace(string elementId, string action = "start", string? subscriptionId = null,
         int afterSequence = 0, string? error = null) => Call("trace_routed_events",
         new { targetId, elementId, action, eventName = "BringIntoViewRequested", subscriptionId, afterSequence }, error);

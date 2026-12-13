@@ -328,6 +328,8 @@ internal sealed class Scenario
             await LayoutCounter.Verify(parent, client);
             await WatchChecks.Verify(parent, client);
             await RouteChecks.Verify(parent, client);
+            await RenderChecks.Verify(parent, client);
+            await RetentionChecks.Verify(parent, client);
                 await CheckSources(client);
                 await CheckBindingUpdate(client);
                 await CheckModelPages(client);

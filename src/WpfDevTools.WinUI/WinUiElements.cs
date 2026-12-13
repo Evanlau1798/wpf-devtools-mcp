@@ -13,6 +13,9 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
     private Selection? selected;
     private long generation;
 
+    internal Task<FrameReport?> MeasureFrames(Func<bool> connected, CancellationToken token) =>
+        new WinUiFrameSampler(queue, root, current, connected).Observe(token);
+
     // All selection state and all visual changes belong to the window thread.
     // A delayed disconnect can only release the session that issued it.
     internal void Release(Guid? session = null)
@@ -107,6 +110,19 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         }
 
         var active = selected;
+        if (request.Method == "retention")
+        {
+            var reply = request with { Retention = null, Cohort = new RetentionReply("StaleElement") };
+            if (active == null || active.Session != request.Session || active.Generation != request.Generation ||
+                connected?.Invoke() != true) return reply;
+            if (active.CurrentInstance())
+            {
+                var result = active.Retention.Execute(request.Retention!);
+                if (active.CurrentInstance()) return reply with { Cohort = result };
+            }
+            if (ReferenceEquals(selected, active)) Release(request.Session);
+            return reply;
+        }
         if (request.Method == "traceRoute")
         {
             var reply = request with { Trace = null, Route = new RouteReply("StaleElement") };
@@ -224,6 +240,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         internal readonly WinUiOutline Outline;
         internal readonly WinUiWatch Observer;
         internal readonly WinUiRoute Route;
+        internal readonly WinUiRetention Retention;
         internal readonly Guid Session;
         internal readonly long Generation;
 
@@ -242,8 +259,8 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             // callbacks. Searching unrelated subtrees here can stall every route node.
             Route = new(element, owner.Root, () => ReferenceEquals(this, owner.selected) &&
                 Environment.TickCount64 - started < Lifetime && element.IsLoaded && owner.IsCurrent());
-            Observer = new(element, () => ReferenceEquals(this, owner.selected) && owner.IsCurrent() &&
-                Environment.TickCount64 - started < Lifetime && context.Current() && owner.Visible(element));
+            Observer = new(element, CurrentInstance);
+            Retention = new(element, CurrentInstance);
             try
             {
                 Watch(element, FrameworkElement.NameProperty);
@@ -347,9 +364,12 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
 
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 
-        internal bool Current() => ReferenceEquals(this, owner.selected) && Environment.TickCount64 - started < Lifetime &&
-            owner.IsCurrent() && context.Current() && owner.Visible(element) &&
-            ReferenceEquals(owner.Find(name).Element, element);
+        // The ID identifies the selected instance. Retention never resolves another name.
+        internal bool CurrentInstance() => ReferenceEquals(this, owner.selected) &&
+            Environment.TickCount64 - started < Lifetime && owner.IsCurrent() &&
+            element.Name == name && context.Current() && owner.Visible(element);
+
+        internal bool Current() => CurrentInstance() && ReferenceEquals(owner.Find(name).Element, element);
 
         public void Dispose()
         {
@@ -359,6 +379,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
                 watch.Node.UnregisterPropertyChangedCallback(watch.Property, watch.Token);
             watches.Clear();
             Route.Dispose();
+            Retention.Dispose();
             Observer.Dispose();
             context.Dispose();
             Outline.Clear();

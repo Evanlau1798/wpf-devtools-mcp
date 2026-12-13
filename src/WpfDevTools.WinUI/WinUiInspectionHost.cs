@@ -104,9 +104,16 @@ public static class WinUiInspectionHost
                     !request.ValidRequest(validation != null, visualStates != null, elementsAvailable: true,
                         geometryAvailable: true, dataAvailable: true, commandsAvailable: true, executionAvailable: true,
                         updatesAvailable: true, invalidationAvailable: true, watchesAvailable: true,
-                        tracingAvailable: true) ||
+                        tracingAvailable: true, framesAvailable: true, retentionAvailable: true) ||
                     !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
+                if (request.Method == "renderStats")
+                {
+                    var frames = await elements.MeasureFrames(ClientConnected, bound.Token).ConfigureAwait(false);
+                    if (frames == null || !frames.Valid(true) || !ValidPeer()) return;
+                    await (request with { Frames = frames }).Write(pipe, bound.Token).ConfigureAwait(false);
+                    continue;
+                }
                 var reply = await Dispatch(queue, current, validation, visualStates, elements, request with { Session = session },
                         ClientConnected, bound.Token)
                     .ConfigureAwait(false);
@@ -149,9 +156,10 @@ public static class WinUiInspectionHost
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
-                        LayoutInvalidation = true, PropertyWatches = true, EventTracing = true,
+                        LayoutInvalidation = true, PropertyWatches = true, EventTracing = true, RenderStats = true,
+                        BindingRetention = true,
                         DataInspection = true, ModelCommands = true, CommandExecution = true, BindingUpdates = true },
-                    "traceRoute" or "watchProperty" or "invalidateLayout" =>
+                    "retention" or "traceRoute" or "watchProperty" or "invalidateLayout" =>
                         elements.Inspect(request, () => !token.IsCancellationRequested && clientConnected()),
                     "updateBinding" =>
                         elements.UpdateBinding(request, () => !token.IsCancellationRequested && clientConnected()),

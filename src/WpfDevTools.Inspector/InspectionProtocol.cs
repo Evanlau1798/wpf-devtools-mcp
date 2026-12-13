@@ -20,7 +20,8 @@ internal sealed record InspectionRequest(long Id, string Method, Guid TargetId, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyChange? Change = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteRequest? Trace = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoutedQuery? Routed = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoutedQuery? Routed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionRequest? Retention = null);
 
 internal sealed record TargetRuntime(string Framework, string Architecture);
 
@@ -41,6 +42,10 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyChanged? Changed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingRetention = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionReply? Retention = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RenderStats = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FrameReport? Frames = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RoutedEvents = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoutedReport? Events = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
@@ -57,7 +62,7 @@ internal static class InspectionProtocol
     internal static bool SupportsAttach(string method) =>
         IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands" or "executeCommand"
             or "readModelProperty" or "editModelProperty" or "updateBinding" or "changeProperty" or "invalidateLayout" or "watchProperty"
-            or "raiseEvent" or "traceRoute";
+            or "raiseEvent" or "traceRoute" or "renderStats" or "retention";
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"

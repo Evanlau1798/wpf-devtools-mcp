@@ -87,7 +87,7 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
         }
     }
 
-    internal WinUiMessage Inspect(WinUiMessage request)
+    internal WinUiMessage Inspect(WinUiMessage request, Func<bool>? connected = null)
     {
         if (request.Method == "clearElement")
         {
@@ -121,6 +121,12 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
             if (active.Current()) return facts;
             Release();
             return response with { Error = "StaleElement" };
+        }
+        if (request.Method == "invalidateLayout")
+        {
+            if (connected?.Invoke() != true) return request with { Error = "StaleElement" };
+            active.RequestLayout();
+            return request with { Status = "Requested" };
         }
         if (request.Method == "geometry")
         {
@@ -301,6 +307,8 @@ internal sealed class WinUiElements(FrameworkElement root, Func<bool> current)
                 return request.Report(failure);
             }
         }
+
+        internal void RequestLayout() => element.InvalidateMeasure();
 
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 

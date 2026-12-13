@@ -87,6 +87,7 @@ internal sealed partial class PreviewSession
             if (winSdk.DataInspection) sdk.AddRange(["bindings", "viewModel"]);
             if (winSdk.ModelCommands) sdk.AddRange(["modelCommands", "evaluateCommands"]);
             if (winSdk.CommandExecution) sdk.Add("executeCommand");
+            if (winSdk.LayoutInvalidation) sdk.Add("invalidateLayout");
             if (winSdk.NamedElements) sdk.AddRange(["namedElements", "highlightElement"]);
         }
         var providers = new List<object>();

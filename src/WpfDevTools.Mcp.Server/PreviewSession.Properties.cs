@@ -305,16 +305,16 @@ internal sealed partial class PreviewSession
         {
             if (source.ChangeId != null)
             {
-                if (!ModelPages.Key(source.ChangeId) || source is not { IsAnimated: false, IsExpression: false,
-                        IsCurrent: false, IsCoerced: false, PropertyType: { } type, Value: { } value } ||
-                    LocalValues.Parse(type, value) == null) throw new InvalidDataException();
+                if (!ModelPages.Key(source.ChangeId) || source.StyleAction is not (null or "apply" or "restore") ||
+                    !LocalValues.Allows(source, source.StyleAction) || source.PropertyType is not { } type ||
+                    !LocalValues.ValidReadback(source, type)) throw new InvalidDataException();
                 localSelection = (elementId!, query.PropertyName!, source);
             }
             return Result(new
             {
                 success = true, targetId, elementId, source.Owner, source.PropertyName, source.BaseSource,
                 source.IsExpression, source.IsAnimated, source.IsCoerced, source.IsCurrent, source.ValueState,
-                source.Value, source.PropertyType, source.ChangeId, sourceEvaluated = false
+                source.Value, source.PropertyType, source.ChangeId, source.StyleAction, sourceEvaluated = false
             });
         }
         if (method == "metadata" && result is { Metadata: { } metadata, Scan: null, Source: null })

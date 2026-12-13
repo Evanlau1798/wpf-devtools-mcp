@@ -84,6 +84,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null || reply.Highlight != null ||
                 reply.Image != null || reply.Command != null || reply.Reading != null || reply.Edited != null ||
                 reply.Updated != null || reply.Changed != null ||
+                reply.Invalidation != null || reply.LayoutInvalidation == false ||
                 reply.ModelCommands == false ||
                 reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
@@ -104,6 +105,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfModelCommands) capabilities = [.. capabilities, "modelCommands", "evaluateCommands"];
             wpfExecution = reply.CommandExecution == true;
             if (wpfExecution) capabilities = [.. capabilities, "executeCommand"];
+            wpfInvalidation = reply.LayoutInvalidation == true;
+            if (wpfInvalidation) capabilities = [.. capabilities, "invalidateLayout"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -206,6 +209,7 @@ internal sealed partial class PreviewSession : IDisposable
         if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
+            reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
@@ -267,6 +271,7 @@ internal sealed partial class PreviewSession : IDisposable
         grant = default;
         wpfModelCommands = false;
         wpfExecution = false;
+        wpfInvalidation = false;
         commandPage = null;
         modelPage = null;
         modelRead = null;

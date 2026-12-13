@@ -13,6 +13,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool VisualStates { get; private set; }
     internal bool NamedElements { get; private set; }
     internal bool LayoutGeometry { get; private set; }
+    internal bool LayoutInvalidation { get; private set; }
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
     internal bool CommandExecution { get; private set; }
@@ -35,6 +36,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.VisualStates = hello.VisualStates == true;
             client.NamedElements = hello.NamedElements == true;
             client.LayoutGeometry = hello.LayoutGeometry == true;
+            client.LayoutInvalidation = hello.LayoutInvalidation == true;
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
             client.CommandExecution = hello.CommandExecution == true;
@@ -71,6 +73,9 @@ internal sealed class WinUiSdkClient : IDisposable
     internal Task<WinUiMessage> Highlight(long generation, int duration, CancellationToken token) =>
         Exchange("highlight", token, generation: generation, duration: duration);
 
+    internal Task<WinUiMessage> InvalidateLayout(long generation, CancellationToken token) =>
+        Exchange("invalidateLayout", token, generation: generation);
+
     internal Task<WinUiMessage> Geometry(long generation, CancellationToken token) =>
         Exchange("geometry", token, generation: generation);
 
@@ -104,7 +109,7 @@ internal sealed class WinUiSdkClient : IDisposable
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
             PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit, Update: update);
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
-            ModelCommands, CommandExecution, BindingUpdates))
+            ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

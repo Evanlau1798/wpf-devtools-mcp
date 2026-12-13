@@ -103,7 +103,7 @@ public static class WinUiInspectionHost
                     request.Session != session || (id == 1) != (request.Method == "connect") ||
                     !request.ValidRequest(validation != null, visualStates != null, elementsAvailable: true,
                         geometryAvailable: true, dataAvailable: true, commandsAvailable: true, executionAvailable: true,
-                        updatesAvailable: true) ||
+                        updatesAvailable: true, invalidationAvailable: true) ||
                     !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
                 var reply = await Dispatch(queue, current, validation, visualStates, elements, request with { Session = session },
@@ -148,7 +148,10 @@ public static class WinUiInspectionHost
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
+                        LayoutInvalidation = true,
                         DataInspection = true, ModelCommands = true, CommandExecution = true, BindingUpdates = true },
+                    "invalidateLayout" =>
+                        elements.Inspect(request, () => !token.IsCancellationRequested && clientConnected()),
                     "updateBinding" =>
                         elements.UpdateBinding(request, () => !token.IsCancellationRequested && clientConnected()),
                     "readModelProperty" or "editModelProperty" =>

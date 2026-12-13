@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 36 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 38 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 | 工具 | 參數 | 結果 |
 |---|---|---|
@@ -35,6 +35,8 @@
 | `get_validation_errors` | `targetId`，可選 `elementId` | WPF 視窗已建立的視覺節點或指定元素。`errors` 列出當下已公布的錯誤。`bindingIssues` 分列路徑、更新失敗和待更新狀態。省略錯誤訊息，無法確認背景驗證是否結束。WinUI `customValidation` 只查登錄的 TextBox。核對 `state`，單欄須用 `validationKey` 選取的代號。 |
 | `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 可修改時另提供一次性 `changeId` 和 `propertyType`。 WinUI 3 可查 Width 與 Visibility 的生效來源和值。 Button 的 Style 和 Template 僅回來源。 Button 另支援本機 Height 及來源為 Animation 的 Width。 |
 | `set_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`value` | 設定 WPF 版面屬性的本機值。先查同一屬性取得代號與型別。可能執行應用程式碼。 |
+| `override_style_setter` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`action`，套用需另給 `value` | WPF 單一元素。依最新觀測的 `styleAction` 套用樣式變體或還原原樣式。 |
+| `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
 | `clear_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue` | 清除已觀測的 WPF 本機值，查明下一層生效來源。請勿自動重送或還原。 |
 | `get_dp_metadata` | `targetId`、`elementId`、`propertyName` | 該控制項的 WPF 屬性型別、預設值、旗標與擁有者。 |
 | `get_binding` | `targetId`、`elementId` | WPF TextBlock 的簡單綁定及可取得的目標文字。若無法確認來源，該代號僅能查詢一次綁定描述。 |

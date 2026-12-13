@@ -34,6 +34,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelEditResult? Edited = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingUpdates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdateRequest? Update = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null)
 {
     internal const int Current = 1;
@@ -51,7 +52,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
 
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
-        bool executionAvailable = false, bool updatesAvailable = false)
+        bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false)
     {
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
@@ -59,6 +60,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             return false;
         if (ModelCursor != null && (Method != "viewModel" || !ModelPages.Key(ModelCursor))) return false;
         if (ModelCommands != null || CommandExecution != null || CommandResult != null) return false;
+        if (LayoutInvalidation != null) return false;
         if (Reading != null || Edited != null || BindingUpdates != null || Updated != null) return false;
         if (Method == "updateBinding")
             return elementsAvailable && dataAvailable && updatesAvailable && Generation > 0 && Duration == null &&
@@ -87,8 +89,9 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
                 ValidationKey == null && SdkName == null && Duration == null &&
                 (Method == "binding" ? PublishedBinding.Supported(PropertyName) : PublishedModel.Filter(PropertyName));
         if (PropertyName != null) return false;
-        if (Method == "geometry")
-            return elementsAvailable && geometryAvailable && Generation > 0 && RootKey == null &&
+        if (Method is "geometry" or "invalidateLayout")
+            return elementsAvailable && geometryAvailable && (Method == "geometry" || invalidationAvailable) &&
+                Generation > 0 && RootKey == null &&
                 ValidationKey == null && SdkName == null && Duration == null;
         if (Method is "selectElement" or "clearElement" or "highlight")
         {
@@ -124,6 +127,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (RootKey != null || VisualStates != null && (Method != "connect" || VisualStates != true)) return false;
         if (SdkName != null || NamedElements != null && (Method != "connect" || NamedElements != true)) return false;
         if (LayoutGeometry != null && (Method != "connect" || LayoutGeometry != true || NamedElements != true)) return false;
+        if (LayoutInvalidation != null && (Method != "connect" || LayoutInvalidation != true || LayoutGeometry != true)) return false;
         if (DataInspection != null && (Method != "connect" || DataInspection != true || NamedElements != true)) return false;
         if (CommandExecution != null && (Method != "connect" || CommandExecution != true || ModelCommands != true))
             return false;
@@ -173,6 +177,9 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
                 Geometry == null && Generation == request.Generation && Error is "StaleElement" or "GeometryUnavailable";
         }
         if (Geometry != null) return false;
+        if (Method == "invalidateLayout")
+            return Validation == null && StateGroups == null && Duration == null && Generation == request.Generation &&
+                (Error == null ? Status == "Requested" : Error == "StaleElement" && Status == null);
         if (Method is "selectElement" or "clearElement" or "highlight")
         {
             if (Validation != null || StateGroups != null) return false;

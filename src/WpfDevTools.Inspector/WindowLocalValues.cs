@@ -7,7 +7,7 @@ namespace WpfDevTools.Inspector;
 public sealed partial class WindowInspection
 {
     private sealed record LocalSelection(string Element, string Name, WpfProperty Property, PropertySource Before,
-        DataContextWatch Watch, long Started);
+        DataContextWatch Watch, long Started, WeakReference<Style>? Style);
     private LocalSelection? localSelection;
 
     private void ForgetLocalSelection()
@@ -20,17 +20,18 @@ public sealed partial class WindowInspection
     {
         var reading = property.Observe(node);
         if (node is not FrameworkElement field || field is PasswordBox || !LocalValues.Supports(property.Id) ||
-            RequiresCustomChildren(id) || !Editable(reading) || TreeRoot(id) is not { } root ||
+            RequiresCustomChildren(id) || reading.Value == null || TreeRoot(id) is not { } root ||
             !ReferenceEquals(ResolveVisual(root, visible: true), field)) return reading;
         var type = property.Id.PropertyType.Name;
         if (LocalValues.Parse(type, reading.Value!.Value) == null) return reading;
-        reading = reading with { ChangeId = Guid.NewGuid().ToString("N"), PropertyType = type };
-        localSelection = new(id, name, property, reading, new(field), Environment.TickCount64);
+        var style = LocalStyle(field);
+        var action = StyleOperation(field, style, property.Id, reading);
+        if (!LocalValues.Allows(reading, action)) return reading;
+        reading = reading with { ChangeId = Guid.NewGuid().ToString("N"), PropertyType = type, StyleAction = action };
+        localSelection = new(id, name, property, reading, new(field), Environment.TickCount64,
+            action != null && style != null ? new(style) : null);
         return reading;
     }
-
-    private static bool Editable(PropertySource value) =>
-        value is { IsExpression: false, IsAnimated: false, IsCoerced: false, IsCurrent: false, Value: not null };
 
     internal PropertyChanged ChangeProperty(string id, PropertyChange request, Func<bool> peer, CancellationToken token)
     {
@@ -57,24 +58,34 @@ public sealed partial class WindowInspection
             var type = before.PropertyType!;
             var value = request.Value is { } input ? LocalValues.Parse(type, input) : null;
             if (LocalValues.Parse(type, request.ExpectedValue) == null ||
-                !request.Clear && (value == null || !dp.IsValidValue(value)))
+                !request.Clear && request.StyleAction != "restore" && (value == null || !dp.IsValidValue(value)))
                 return request.Report("InvalidPropertyValue");
 
             var live = scope.Property.Observe(field);
-            if (!Editable(live) || live.BaseSource != before.BaseSource ||
+            if (!LocalValues.Allows(before, request.StyleAction) || !LocalValues.Allows(live, request.StyleAction) ||
+                live.BaseSource != before.BaseSource || live.IsExpression != before.IsExpression ||
+                live.IsAnimated != before.IsAnimated || live.IsCoerced != before.IsCoerced || live.IsCurrent != before.IsCurrent ||
                 !JsonElement.DeepEquals(request.ExpectedValue, before.Value!.Value) ||
                 !JsonElement.DeepEquals(request.ExpectedValue, live.Value!.Value) ||
                 !Current() || Environment.TickCount64 - scope.Started >= 60_000) return stale;
             if (request.Clear && live.BaseSource != "Local") return request.Report("NoLocalValue");
 
+            Style? replacement = null;
+            if (request.StyleAction is { } action)
+            {
+                replacement = PrepareStyle(field, scope, action, live, value);
+                if (replacement == null || !Current()) return stale;
+            }
             failure = request.Report("ChangeThrew");
-            if (request.Clear) field.ClearValue(dp);
+            if (replacement != null) field.SetValue(FrameworkElement.StyleProperty, replacement);
+            else if (request.Clear) field.ClearValue(dp);
             else field.SetValue(dp, value);
             failure = request.Report("ChangeInterrupted");
             if (!Current()) return failure;
             var after = scope.Property.Observe(field);
             if (!Current()) return failure;
-            return request.Matches(after) ? new(request, "Matched", after) : request.Report("ChangedDuringEdit");
+            return (replacement == null || ReferenceEquals(replacement, LocalStyle(field))) && request.Matches(after)
+                ? new(request, "Matched", after) : request.Report("ChangedDuringEdit");
         }
         catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException))
         {

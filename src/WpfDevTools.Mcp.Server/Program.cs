@@ -59,6 +59,10 @@ var options = new McpServerOptions
         Tool("element_screenshot", "Request one offscreen PNG of the selected WPF element and its rendered children. " +
             "The image may contain visible app data. Use only for an explicit pixel request. Desktop occlusion is unknown.",
             session.Screenshot, false),
+        Tool("invalidate_layout", "Request one measure pass on a WPF element (omit elementId for its connected " +
+            "window) or a WinUI SDK element selected with sdkName. Runs application layout code asynchronously. " +
+            "Verify separately with get_layout_info after normal layout. Never auto-retry.",
+            session.InvalidateLayout, false, appCode: true),
         Tool("highlight_element", "Outline a WPF element or a WinUI SDK selection made with sdkName. Duration is in milliseconds " +
             "(default 2000, maximum 30000). Use duration 0 with the same ID to clear it. Added confirms the " +
             "outline was installed. Occlusion can still hide it.", session.Highlight, false),
@@ -119,6 +123,10 @@ var options = new McpServerOptions
             "Decimal type. Use {\"decimal\":\"12.30\"} for Decimal values and preserve scale. " +
             "External effects are possible. No atomic version guarantee. Do not automatically retry or undo.",
             session.ModifyViewModel, false, appCode: true),
+        Tool("override_style_setter", "Change a WPF style for one element. Pass action=apply with value or " +
+            "action=restore without value, as offered by get_dp_value_source (styleAction, changeId, expectedValue " +
+            "from value). Replaces the element's style and may run application code. Never auto-retry or undo.",
+            session.OverrideStyleSetter, false, appCode: true),
         Tool("set_dp_value", "Set a WPF local layout property once using changeId and expectedValue from " +
             "get_dp_value_source. Match propertyType, reuse the exact property name. May run application code " +
             "and affect other elements. Check layout afterwards. Never auto-retry or undo.",
@@ -128,7 +136,8 @@ var options = new McpServerOptions
             "affect other elements. Check layout afterwards. Never auto-retry or undo.",
             session.ClearLocalValue, false, appCode: true),
         Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
-            "WPF may provide a changeId and propertyType for set_dp_value or clear_dp_value. " +
+            "WPF may provide changeId and propertyType for local edits. If expression, animated, coerced or " +
+            "current, any changeId is for style restoration only. " +
             "WinUI supports Width and Visibility. WinUI Button adds local Height and animated Width. " +
             "Style and Template on a WinUI Button return only the DP source. " +
             "Default Style does not rule out an implicit style. WPF also reports expression, animation " +

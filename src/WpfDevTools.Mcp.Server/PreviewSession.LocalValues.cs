@@ -17,6 +17,12 @@ internal sealed partial class PreviewSession
         JsonElement expectedValue, CancellationToken cancellationToken) =>
         ChangeLocal(targetId, elementId, new(propertyName, changeId, expectedValue, true, null), cancellationToken);
 
+    public Task<CallToolResult> OverrideStyleSetter(string targetId, string elementId, string propertyName,
+        string changeId, JsonElement expectedValue, string action, CancellationToken cancellationToken,
+        JsonElement? value = null) =>
+        ChangeLocal(targetId, elementId, new(propertyName, changeId, expectedValue, false,
+            value is { ValueKind: JsonValueKind.Null } ? null : value, action ?? ""), cancellationToken);
+
     private async Task<CallToolResult> ChangeLocal(string targetId, string elementId, PropertyChange change,
         CancellationToken cancellationToken)
     {
@@ -30,6 +36,9 @@ internal sealed partial class PreviewSession
                 previous.Name != change.PropertyName || previous.Element != elementId)
                 return Failure("StaleChange", "Read the same property first. The latest changeId can be used once.");
             localSelection = null;
+            if (!LocalValues.Allows(previous.Before, change.StyleAction) ||
+                change.StyleAction != null && change.StyleAction != previous.Before.StyleAction)
+                return Failure("StaleChange", "Use only the styleAction offered by the latest property read.");
             if (!change.Valid()) return Failure("InvalidPropertyValue", "Use only the observed scalar type.");
             if (pipe == null || selected?.IsCurrent() != true)
             {
@@ -57,7 +66,7 @@ internal sealed partial class PreviewSession
             {
                 success = true, targetId, elementId, change.PropertyName, previous.Before.PropertyType,
                 after.Owner, after.BaseSource, after.ValueState, after.Value, after.IsExpression,
-                after.IsAnimated, after.IsCoerced, after.IsCurrent,
+                after.IsAnimated, after.IsCoerced, after.IsCurrent, change.StyleAction,
                 next = "Immediate readback only. Check layout and other effects separately. Never auto-retry or undo."
             });
         }, TimeSpan.FromSeconds(20), cancellationToken);

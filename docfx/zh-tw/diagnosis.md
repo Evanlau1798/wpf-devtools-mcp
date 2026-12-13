@@ -205,7 +205,17 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 2. 例如本機寬度 125 要改成 145，呼叫 `set_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=125, value=145)`。再次查詢後，使用新代號呼叫 `clear_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=145)`。若樣式提供 135，結果會顯示 `Style` 和 135。沒有本機值時回報 `NoLocalValue`。
 3. 這兩項操作可執行應用程式碼，也可能影響其他元素。另查排版與實際畫面。若要還原，先重新查值和來源，確認沒有其他變更。原來是本機值才寫回原值，原本沒有本機值則明確清除覆寫。代號無法證明中間沒有變更。`ChangeThrew`、`ChangedDuringEdit`、`ChangeInterrupted` 或斷線時仍可能已生效，請勿自動重送或還原。
 
-支援寬高、最小與最大寬高（DIP）、水平與垂直對齊、`Grid.Row`、`Grid.Column`、兩者的 Span、`Panel.ZIndex`、`ClipToBounds`、`SnapsToDevicePixels` 和 `UseLayoutRounding`。布林與數字使用 JSON 原生型別，列舉使用精確名稱。自動尺寸與無上限分別用 `"NaN"`、`"PositiveInfinity"`。綁定、資源運算式、動畫、強制轉值、目前值覆寫或無法確認的原值均不提供代號。WinUI 3 暫不支援這兩項修改。
+支援寬高、最小與最大寬高（DIP）、水平與垂直對齊、`Grid.Row`、`Grid.Column`、兩者的 Span、`Panel.ZIndex`、`ClipToBounds`、`SnapsToDevicePixels` 和 `UseLayoutRounding`。布林與數字使用 JSON 原生型別，列舉使用精確名稱。自動尺寸與無上限分別用 `"NaN"`、`"PositiveInfinity"`。綁定、資源運算式、動畫、強制轉值、目前值覆寫或無法確認的原值均不可直接設定或清除。WinUI 3 暫不支援這兩項修改。
+
+## 暫改單一元素的 WPF 樣式
+
+1. 使用 `get_dp_value_source` 精確查詢版面屬性。只有 `styleAction="apply"` 時才可套用。起始範圍限本機明確指定的樣式，且有一個直接宣告、目前生效的常數 setter。隱式、動態、重複及被遮蔽的 setter 不提供套用動作。
+2. 例如從樣式寬度 135 改成 165，呼叫 `override_style_setter(targetId, elementId, propertyName="Width", changeId=..., expectedValue=135, action="apply", value=165)`。選定元素使用以原樣式為 `BasedOn` 的新樣式。共用樣式本身保持不變，原有觸發器或本機值仍可能優先生效。更換樣式可能執行應用程式碼、重建模板或影響子項。
+3. 還原時再查同一屬性，取得 `styleAction="restore"` 及新代號。指定 `action="restore"` 和當下生效的 `expectedValue`，省略 `value`。工具會核對該元素和變體的身分，再還原原始樣式參考。若期間加上本機寬度 152，它仍會覆蓋樣式。應用換掉樣式或來源已不可核實時，請停止並重新診斷。代號期限同本機值操作。斷線不自動還原。 若後來的綁定或動態資源遮蔽了 setter，仍可用當前可讀的純量還原樣式。此代號不能改寫或清除該運算式。
+
+## 要求重新排版
+
+呼叫 `invalidate_layout(targetId, elementId)`。WPF 省略元素時作用於已連線視窗。WinUI 3 需要支援 `invalidateLayout` 的開發 SDK 及以 `sdkName` 選定的元素。工具只呼叫一次 `InvalidateMeasure`。收到 `Requested` 後，等待正常排版，再以 `get_layout_info` 查詢原元素。框架可能合併請求，重算後尺寸也可能相同。若收到 `LayoutInterrupted` 或失聯，請先核對畫面，勿自動重送。 WPF 版面要求可指定已載入且透明度為零的元素。
 
 ## 要求更新單一 Binding
 

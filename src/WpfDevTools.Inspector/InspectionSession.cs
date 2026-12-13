@@ -44,7 +44,7 @@ internal static class InspectionSession
             pending = ReceiveAsync();
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
-                ModelCommands: true, CommandExecution: true))
+                ModelCommands: true, CommandExecution: true, LayoutInvalidation: true))
                 .ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
@@ -70,6 +70,8 @@ internal static class InspectionSession
                     if (!isCurrentPeer()) return new InspectionResponse(id, Guid.Empty, "Denied");
                     return request.Method switch
                     {
+                        "invalidateLayout" => new InspectionResponse(id, targetId,
+                            Invalidation: scope.InvalidateLayout(request.ElementId, isCurrentPeer, action.Token)),
                         "changeProperty" => new InspectionResponse(id, targetId,
                             Changed: scope.ChangeProperty(request.ElementId!, request.Change!, isCurrentPeer, action.Token)),
                         "updateBinding" => new InspectionResponse(id, targetId,
@@ -175,6 +177,7 @@ internal static class InspectionSession
         _ when request.Property != null => false,
         "tree" or "logical" => request.Tree?.Valid(request.ElementId, request.Method == "logical") == true,
         _ when request.Tree != null => false,
+        "invalidateLayout" => request.ElementId == null || ModelPages.Key(request.ElementId),
         "summary" or "fields" or "commands" or "ping" => request.ElementId == null,
         "count" when request.ElementId == null => true,
         "inspect" or "binding" or "number" or "count" or "screenshot" =>

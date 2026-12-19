@@ -39,7 +39,7 @@ internal sealed partial class PreviewSession
             if (!LocalValues.Allows(previous.Before, change.StyleAction) ||
                 change.StyleAction != null && change.StyleAction != previous.Before.StyleAction)
                 return Failure("StaleChange", "Use only the styleAction offered by the latest property read.");
-            if (!change.Valid()) return Failure("InvalidPropertyValue", "Use only the observed scalar type.");
+            if (!change.Valid()) return Failure("InvalidPropertyValue", "Match the observed type. Thickness uses four finite numbers in left, top, right, bottom order.");
             if (pipe == null || selected?.IsCurrent() != true)
             {
                 Reset();

@@ -15,6 +15,17 @@ internal sealed class WinUiRoute(FrameworkElement field, FrameworkElement root, 
     private RoutedEvent? signal;
     private object? callback;
 
+    internal static RoutedEvent Signal(string eventName) => eventName switch
+    {
+        "Tapped" => UIElement.TappedEvent,
+        "BringIntoViewRequested" => UIElement.BringIntoViewRequestedEvent,
+        "KeyDown" => UIElement.KeyDownEvent,
+        "KeyUp" => UIElement.KeyUpEvent,
+        "PreviewKeyDown" => UIElement.PreviewKeyDownEvent,
+        "PreviewKeyUp" => UIElement.PreviewKeyUpEvent,
+        _ => throw new InvalidOperationException()
+    };
+
     internal RouteReply Execute(RouteRequest request)
     {
         if (log?.Expired == true) Dispose();
@@ -29,16 +40,7 @@ internal sealed class WinUiRoute(FrameworkElement field, FrameworkElement root, 
         if (!request.SupportedBySdk()) return new("UnknownEvent");
         try
         {
-            signal = request.EventName switch
-            {
-                "Tapped" => UIElement.TappedEvent,
-                "BringIntoViewRequested" => UIElement.BringIntoViewRequestedEvent,
-                "KeyDown" => UIElement.KeyDownEvent,
-                "KeyUp" => UIElement.KeyUpEvent,
-                "PreviewKeyDown" => UIElement.PreviewKeyDownEvent,
-                "PreviewKeyUp" => UIElement.PreviewKeyUpEvent,
-                _ => throw new InvalidOperationException()
-            };
+            signal = Signal(request.EventName);
             callback = request.EventName switch
             {
                 "Tapped" => new TappedEventHandler((sender, e) => Visit(sender, e.OriginalSource, e.Handled)),

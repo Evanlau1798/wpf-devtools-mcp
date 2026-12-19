@@ -66,6 +66,7 @@ public sealed partial class WindowInspection
             ClearDispatch();
             ClearRoute();
             ClearRetention();
+            rowObservation = null;
         }
         if (window.Dispatcher.CheckAccess()) Clear();
         else if (!window.Dispatcher.HasShutdownStarted)

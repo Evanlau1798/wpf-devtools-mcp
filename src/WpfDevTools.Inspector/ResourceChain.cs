@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -9,7 +10,9 @@ namespace WpfDevTools.Inspector;
 
 internal sealed record ResourceLayer(string DictionaryId, string Layer, int? Distance, int? StyleDepth,
     int? ParentIndex, int? MergedIndex, bool ContainsKey);
-internal sealed record ResourceChain(string Reference, string Boundary, List<ResourceLayer> Chain)
+internal sealed record ResourceChain(string Reference, string Boundary, List<ResourceLayer> Chain,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ResourceReport? ReportedResolution = null)
 {
     internal const int MaxDictionaries = 128;
 }
@@ -70,7 +73,11 @@ public sealed partial class WindowInspection
             else boundary ??= "NoApplication";
         }
         var reference = property == null ? "NotRequested" : ResourceStorage.Reference(start, property, key);
-        return new(Resources: new(reference, boundary, chain));
+        var report = !IncludeResourceReports || property == null ? null :
+            StaticResourceReports.Find(window, start, property, key, dictionary =>
+                dictionaryIds.TryGetValue(dictionary, out var identity) &&
+                chain.Any(row => row.DictionaryId == identity.Id) ? identity.Id : null);
+        return new(Resources: new(reference, boundary, chain, report));
 
         static string StopAt(InheritanceBehavior behavior) => behavior switch
         {

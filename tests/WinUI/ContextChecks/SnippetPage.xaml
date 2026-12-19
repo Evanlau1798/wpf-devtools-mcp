@@ -1,0 +1,9 @@
+<Page x:Class="ContextChecks.SnippetPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel x:Name="DeferredRoot">
+        <Border x:Name="Shown" Height="2" Width="{x:Bind CompiledWidth}" />
+        <Border x:Name="Fixed" Height="2" Width="41.5" />
+        <Border x:Name="Dormant" x:Load="False" Loading="Awoke" />
+    </StackPanel>
+</Page>

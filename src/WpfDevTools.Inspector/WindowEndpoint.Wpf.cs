@@ -1,3 +1,4 @@
+using System.IO;
 using System.IO.Pipes;
 using System.Windows;
 using System.Windows.Interop;
@@ -6,6 +7,25 @@ namespace WpfDevTools.Inspector;
 
 internal sealed partial record WindowEndpoint
 {
+    // Keep the v1 data pipe unchanged for old clients. This second name is a lifetime
+    // marker only: neither discovery nor selection ever connects to it.
+    private string RegistrationPrefix => $"WpfDevTools.WpfChoice.v1.{Owner.Id}.{Handle}.{SelectedServer ?? 0}.";
+
+    internal Guid? Registration()
+    {
+        string prefix = RegistrationPrefix;
+        Guid? found = null;
+        foreach (string path in Directory.EnumerateFiles(@"\\.\pipe\", prefix + "*"))
+        {
+            string name = Path.GetFileName(path);
+            if (!name.StartsWith(prefix, StringComparison.Ordinal) ||
+                !Guid.TryParseExact(name[prefix.Length..], "N", out var value) || value == Guid.Empty || found.HasValue)
+                throw new InvalidDataException("Ambiguous WPF window registration.");
+            found = value;
+        }
+        return found;
+    }
+
     internal static async Task ListenAsync(Window window,
         string serverExecutable, CancellationToken stop, bool debugLaunch = false,
         ProjectSelection? selection = null)
@@ -22,6 +42,9 @@ internal sealed partial record WindowEndpoint
         window.Closed += OnClosed;
         try
         {
+            // Reserve the marker before offering the listener, release it after the listener.
+            using var marker = new NamedPipeServerStream(endpoint.RegistrationPrefix + Guid.NewGuid().ToString("N"),
+                PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
             // Discovery uses the pipe name. Keep the name reserved between sessions.
             using var pipe = new NamedPipeServerStream(endpoint.PipeName, PipeDirection.InOut, 1,
                 PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly |

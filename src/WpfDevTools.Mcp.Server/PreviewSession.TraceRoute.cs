@@ -1,5 +1,6 @@
 using System.IO;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using WpfDevTools.Inspector;
 
 namespace WpfDevTools.Mcp.Server;
@@ -8,10 +9,12 @@ internal sealed partial class PreviewSession
 {
     public Task<CallToolResult> TraceRoute(string targetId, string elementId, string eventName,
         CancellationToken cancellationToken, string? ownerType = null, string action = "start",
-        string? subscriptionId = null, long afterSequence = 0) => ExecuteAsync(async token =>
+        string? subscriptionId = null, long afterSequence = 0, McpServer? server = null) =>
+        Subscription(action, afterSequence, "notifications/wpf-devtools/visits", server, cancellationToken,
+            async (operation, cursor, token) =>
     {
         if (targetId != address) return Stale();
-        var query = new RouteRequest(eventName, ownerType, action, subscriptionId, afterSequence);
+        var query = new RouteRequest(eventName, ownerType, operation, subscriptionId, cursor);
         if (!query.Valid())
             return Failure("InvalidTrace", "Start with an event name. Read or stop using the subscriptionId and a nonnegative cursor.");
         if (HasWinUi)
@@ -56,5 +59,5 @@ internal sealed partial class PreviewSession
                 reply.LastSequence, reply.Missed, reply.Visits
             });
         }
-    }, TimeSpan.FromSeconds(10), cancellationToken);
+    });
 }

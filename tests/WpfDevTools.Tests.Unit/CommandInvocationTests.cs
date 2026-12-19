@@ -48,6 +48,65 @@ public sealed partial class McpProcessTests
         }
     }
 
+    [WpfFact]
+    public async Task DecimalCommandRetainsScaleAndUsesOneBoxForCheckAndInvocation()
+    {
+        var row = new Submission();
+        var panel = new StackPanel { DataContext = row };
+        await WithPropertyTarget(panel, async (client, targetId, elementId) =>
+        {
+            const string commandName = "Save";
+            var parameter = new { @decimal = "12.30" };
+            var page = await client.Tool("get_commands", new { targetId, elementId, commandName });
+            var evaluation = new { targetId, elementId, evaluationId = page.GetProperty("evaluationId").GetString(),
+                commandNames = new[] { commandName }, parameter };
+            var response = await client.Tool("evaluate_commands", evaluation);
+            Assert.Equal("Allowed", Assert.Single(response.GetProperty("commands").EnumerateArray()).GetProperty("state").GetString());
+            Assert.Equal(decimal.GetBits(12.30m), decimal.GetBits(Assert.IsType<decimal>(row.Argument)));
+            Assert.Equal((1, 1, 0), (row.Reads, row.Checked, row.Started));
+            var used = await client.Tool("evaluate_commands", evaluation, false);
+            Assert.Equal("StaleEvaluation", used.GetProperty("code").GetString());
+
+            page = await client.Tool("get_commands", new { targetId, elementId, commandName });
+            var executionId = page.GetProperty("executionId").GetString();
+            foreach (object invalid in new object[] { 12.3, new { @decimal = "12.3e0" }, new { @decimal = "12.30", extra = 1 } })
+            {
+                var error = await client.Tool("execute_command", new { targetId, elementId, executionId, commandName,
+                    parameter = invalid }, false);
+                Assert.Equal("InvalidCommandRequest", error.GetProperty("code").GetString());
+            }
+            Assert.Equal((1, 1, 0), (row.Reads, row.Checked, row.Started));
+            var action = new { targetId, elementId, executionId, commandName, parameter };
+            var result = await client.Tool("execute_command", action);
+            Assert.Equal("Returned", result.GetProperty("status").GetString());
+            Assert.Equal("Unknown", result.GetProperty("effect").GetString());
+            Assert.Equal(decimal.GetBits(12.30m), decimal.GetBits(Assert.IsType<decimal>(row.Argument)));
+            Assert.DoesNotContain("12.30", result.GetRawText());
+            var retry = await client.Tool("execute_command", action, false);
+            Assert.Equal("StaleExecution", retry.GetProperty("code").GetString());
+            Assert.Equal((2, 2, 1, 1), (row.Reads, row.Checked, row.Started, row.Saved));
+        });
+    }
+
+    [Theory]
+    [InlineData("{\"decimal\":\"12.300\"}", "12.300")]
+    [InlineData("{\"decimal\":\"-0.00\"}", "-0.00")]
+    [InlineData("{\"decimal\":\"79228162514264337593543950335\"}", "79228162514264337593543950335")]
+    [InlineData("{\"decimal\":\"79228162514264337593543950336\"}", null)]
+    [InlineData("{\"decimal\":\"0.00000000000000000000000000001\"}", null)]
+    [InlineData("{\"decimal\":\"12.30\",\"decimal\":\"99\"}", null)]
+    [InlineData("{\"decimal\":\"012.3\"}", null)]
+    [InlineData("{\"decimal\":12.30}", null)]
+    [InlineData("{\"Decimal\":\"12.30\"}", null)]
+    public void DecimalCommandAcceptsOnlyOneExactTag(string json, string? expected)
+    {
+        using var document = JsonDocument.Parse(json);
+        var query = new CommandQuery("Save", Parameter: document.RootElement, ExecutionId: Guid.NewGuid().ToString("N"));
+        Assert.Equal(expected != null, query.Valid("executeCommand"));
+        if (expected != null)
+            Assert.Equal(expected, ModelDecimal.Format(Assert.IsType<decimal>(query.Argument())));
+    }
+
     [Fact]
     public void CommandInvocationOffersADistinctSingleMemberOperation()
     {

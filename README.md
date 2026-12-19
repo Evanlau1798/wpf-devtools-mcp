@@ -5,34 +5,37 @@ A Windows desktop debugger for agents and developers. The first question we are 
 This repository is a fresh implementation. There is no installable release here yet. Earlier beta installers and environment variables do not apply to this tree.
 
 - **WPF** — the source build can inspect named buttons in a debug window. It reports effective `IsEnabled` and ancestor values without evaluating commands. Request `kind="boundText"` in the summary to inspect a named TextBlock with `get_binding`. This can return target text, so use appropriate development data.
-- **WPF property diagnostics** — choose an element from `get_visual_tree`. Use `get_bindings` for a control or subtree, `get_dp_value_source` for the winning source and `get_dp_metadata` for the actual control type. All three WPF modes can inspect [registered properties](https://wpf-mcptools.evanlau1798.com/reference/tools/). On .NET 10, reuse `qualifiedProperty` to distinguish custom properties with the same name. A nonrecursive query for a single element and property can show stored `pathSegments` without calling the source getters.
+- **WPF property diagnostics** — choose an element from `get_visual_tree`. Use `get_bindings` for a control or subtree, `get_dp_value_source` for the winning source and `get_dp_metadata` for the actual control type. All three WPF modes can inspect [registered properties](https://wpf-mcptools.evanlau1798.com/reference/tools/). On .NET 10, reuse `qualifiedProperty` to distinguish custom properties with the same name. A nonrecursive query for a single element and property can show stored `pathSegments` without calling the source getters. After a WPF style trigger switches, check `unresolvedExpressions` even when both alternatives display the same text.
 - **WPF trees** — use `get_logical_tree` with `compareVisual=true` to find a control's content owner, pair duplicate names by object identity and see the template parts on the visual path.
 - **WPF XAML** — `get_namescope` checks actual name registrations, including aliases and realized template instances. `serialize_to_xaml` reconstructs a bounded layout fragment. Read the omissions for protected content, dynamic values and custom control types.
 - **WPF appearance** — check the applied style, theme and BasedOn layers with `get_applied_styles`. Use `get_template_tree` on the owning control to inspect realized parts and distinguish them from application content. `get_triggers` separates stored condition matches from the effect of each setter.
-- **WPF resources** — `get_resource_chain` shows the current lookup order for a string key and can verify a local `DynamicResource` on a selected property. Compare it with the effective value. The first matching dictionary can differ from the one used earlier.
+- **WPF resources** — `get_resource_chain` shows the current lookup order for a string key and can verify a local `DynamicResource` on a selected property. Compare it with the effective value. The first matching dictionary can differ from the one used earlier. With `reportedStaticResources`, the WPF SDK can also identify the dictionary your app reported for a Button’s Width or Height during startup. A report is not proof of its current value source.
+- **Scrolling** — `scroll_to_element` checks one viewport by default. For a WPF or WinUI 3 SDK selection inside exactly two ScrollViewers, look for `nestedScroll` and pass `nested=true`. Check both the inner and outer bounds. The request can run application code.
 - **Layout** — call `get_layout_info` on a WPF or WinApp tree element to compare requested and reported sizes. On WPF, check `pathValid`, then use `get_clipping_info` to locate an ancestor clip or a scroll viewport. Other elements can still cover the result.
 - **Highlight** — use `highlight_element` to outline a WPF element or a named WinUI SDK element for two seconds. Reuse its ID with `duration=0` to clear the outline early.
 - **WPF element image** — when you need the pixels of one control, request `element_screenshot` with its current ID. The host receives an offscreen PNG that can include visible child content. Use development data you can share. Check [image limits](https://wpf-mcptools.evanlau1798.com/diagnosis.html#capture-a-wpf-element) before requesting a large subtree.
 - **WPF DataContext** — use `get_viewmodel` on a selected element to follow inheritance and local overrides to the window. Check public property declarations without running getters or commands.
 - **WPF layout changes** — use `set_dp_value` or `clear_dp_value` on an observed property with a fresh `changeId` and `expectedValue`. Read the winning source again before restoring. Changes can run application code and affect layout beyond the selected element.
-- **Style and layout** — `override_style_setter` applies a WPF style variant to a single element or restores its original style. `invalidate_layout` requests one measure pass for WPF or a selected WinUI 3 SDK element. Check the settled size using `get_layout_info`.
-- **Observe changes** — `watch_dp_changes` records a selected numeric property on WPF or WinUI 3 SDK for up to one minute. Read ordered changes with a cursor and check for overwritten entries.
-- **Routed events** — `trace_routed_events` observes visits from one selected WPF or WinUI 3 SDK element. `get_event_handlers` lists WPF registrations for a selected element. When requested, `fire_routed_event` can raise one synthetic event. Check application effects independently.
-- **Binding retention** — `find_binding_leaks` samples one selected property for up to 60 seconds. Check `bindingRetention` first. A surviving source and explicit definition are evidence to investigate, never proof of a leak.
+- **Style and layout** — Use `[left, top, right, bottom]` for WPF margin, padding and border thickness edits. `override_style_setter` applies a WPF style variant to a single element or restores its original style. `invalidate_layout` requests one measure pass for WPF or a selected WinUI 3 SDK element. Check the settled size using `get_layout_info`.
+- **Observe changes** — `watch_dp_changes` records a selected numeric property on WPF or WinUI 3 SDK for up to one minute. Read ordered changes with a cursor and check for overwritten entries. If your STDIO client handles custom notifications, use `action="follow"` on this watch or a routed-event trace to receive batches during a brief request.
+- **Routed events** — `trace_routed_events` observes visits from one selected WPF or WinUI 3 SDK element. `get_event_handlers` lists WPF registrations, or just the app’s `WinUiRoutedHandler` subscriptions on WinUI. A WinUI list is always partial. With WinApp `eventDeclaration`, `declarationOnly=true` checks a selected TextBlock’s `BringIntoViewRequested` attribute. A handler wired in XAML may already have been removed. A handler added in code may never have appeared in XAML. When requested, `fire_routed_event` can raise one synthetic WPF event. Check application effects independently.
+- **Binding retention** — `find_binding_leaks` samples one selected property for up to 60 seconds. Check `bindingRetention` first. If WPF or the WinUI 3 SDK advertises `bindingRows`, repeat `sampleRows=true` on each call and reselect the same visual after changing rows. This mode samples on request only. For WinUI, reselect the same `sdkName` directly. Selecting a different field ends the observation. Generated list rows are not eligible. A surviving source and explicit definition are evidence to investigate, never proof of a leak.
 - **Rendering** — `get_render_stats` samples UI-thread callbacks for one second and counts visuals in the selected window. Monitoring can change scheduling. Screen frame rate remains unknown.
 - **Binding updates** — use `force_binding_update` only when an exact `get_bindings` query offers the intended direction. This can execute application code and affect other fields. Check both endpoints independently. Never auto-retry.
 - **Model properties** — follow `nextCursor` with `get_viewmodel` on a WPF selection or a WinUI SDK named element. For one known non-sensitive Int32, Boolean or Decimal field, an exact query may offer a single-use `readId` for `read_viewmodel_property`. This runs application code with possible side effects.
 - **Model changes** — only use `modify_viewmodel` for an explicitly intended edit. Supply the latest `writeId` from a single-field read, its expected value and a replacement of the same type. Check storage, notifications and UI independently. Never repeat or undo automatically.
-- **ViewModel commands** — with `modelCommands`, use `get_commands` on a WPF tree element or WinUI SDK `sdkName` selection. It lists public ICommand declarations, including commands without buttons. Request `evaluate_commands` only when you intend to run application code. It calls named getters and CanExecute on the UI thread, which can have side effects. It never calls Execute.
+- **ViewModel commands** — with `modelCommands`, use `get_commands` on a WPF tree element or WinUI SDK `sdkName` selection. It lists public ICommand declarations, including commands without buttons. Request `evaluate_commands` only when you intend to run application code. It calls named getters and CanExecute on the UI thread, which can have side effects. It never calls Execute. For both evaluation and execution, a `decimalCommandParameter` connection accepts `parameter={"decimal":"12.30"}`. A bare `"12.30"` remains a string. Update the server before rebuilding apps with the new SDK.
 - **Command execution** — when `connect` advertises `executeCommand`, request an exact command name with `get_commands`. Only an explicitly intended action should use its one-time `executionId` with `execute_command`. It can cause irreversible changes. Check the app outcome independently and never auto-retry.
-- **WPF validation** — use `get_validation_errors` for one element or the realized window. Check `errors` for published validation failures and `bindingIssues` for pending reads, uncommitted edits and path or update failures. The tool omits messages and leaves validation to the app.
-- **WinUI 3** — the same server supports a fixed TextBlock and two containers in an unpackaged debug app launched with Microsoft WinApp 0.8.0. Use `get_dp_value_source` on one selected tree node or field for Width or Visibility. It reports the current value and winning source (Default, Style or Local). Button also supports a local Height and a Width reported as Animation. For a Button, request Style or Template for the source alone. A default Style property can coexist with an implicit style. On visible text, `textBinding` can confirm an ordinary binding. A compiled `x:Bind` and a literal can both report `Unknown`.
+- **WPF validation** — use `get_validation_errors` for one element or the realized window. Check `errors` for published validation failures and `bindingIssues` for pending reads, uncommitted edits and path or update failures. For a single element, `observe=true` takes six snapshots with a 200 ms pause between them. Check `samples` for intermittent issues and `current` for the last read. The tool omits messages and leaves validation to the app.
+- **WinUI 3** — the same server supports a fixed TextBlock and two containers in an unpackaged debug app launched with Microsoft WinApp 0.8.0. Use `get_dp_value_source` on one selected tree node or field for Width or Visibility. It reports the current value and source (Default, Style or Local). On TextBlock.Width it can also confirm an ordinary Binding. Local alone cannot distinguish a literal, a resource or a compiled binding. With `widthDeclaration`, use `get_resource_chain` on a selected TextBlock with `propertyName="Width"` and a simple key. The result compares a verified XAML declaration, not the dictionary order or the active source. For just the binding evidence, look for `widthBinding`. Use `name` and `automationId` to select the field, then call `get_bindings` for `Width`. With `bindingDeclaration`, add `declarationOnly=true` for `Width` or `Text`. This compares the built TextBlock’s XAML with the selected instance. It reports a literal, `Binding` or `x:Bind` and an explicit mode, never whether updates still arrive. Button also supports a local Height and a Width reported as Animation. For a Button, request Style or Template for the source alone. A default Style property can coexist with an implicit style. On visible text, `textBinding` can confirm an ordinary binding. A compiled `x:Bind` and a literal can both report `Unknown`.
 
 Read the [documentation](https://wpf-mcptools.evanlau1798.com/) or [繁體中文文件](https://wpf-mcptools.evanlau1798.com/zh-tw/).
 
 Use `get_visual_tree(targetId)` to locate repeated controls by their parents. Follow `nextCursor` with only `targetId` and `cursor`. WinUI tree IDs identify visuals only. A visual can keep its handle across a data change.
 
 Use `get_visual_count(targetId)` for a WPF window or a WinUI DevTools surface. Supply a current `elementId` to measure a subtree. The count includes the root and realized template parts. Virtualized items without a visual do not contribute.
+
+**Need HTTP for a single debugging session?** The [optional local event transport](docfx/reference/tools/index.md#local-event-transport) serves seven tools for one Host-selected window. Use a private owner pipe and a fresh in-memory key. Use Streamable HTTP (`2025-11-25` or `2025-06-18`) or legacy SSE (`2024-11-05`). The full STDIO catalog remains the default.
 
 ## Try the WPF source build
 
@@ -50,7 +53,7 @@ The project must have one running instance, one C# project with `UseWPF`, an uno
 
 The fixed Inspector from this installation runs in the app and may remain loaded until exit. Stopping the selection job, closing the window or ending the selected MCP server revokes access. The selection lasts at most 30 minutes. Disconnect ends one conversation with the window. Reconnecting in the same job returns a new target ID.
 
-**Starting a new debugging run?** Launch your own framework-dependent .NET 10 WPF debug build from PowerShell 7.2 or later.
+**Starting a new debugging run?** Launch your own framework-dependent .NET 10 WPF debug build from PowerShell 7.2 or later. Keep the matching `.runtimeconfig.json` next to the executable. If it is missing or unreadable, use the original build output. Copying that file from a different app cannot make a .NET Framework 4.8 executable compatible.
 
 ```powershell
 ./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Start-WpfDebugApp.ps1 -ApplicationPath 'C:\dev\Orders\bin\Debug\net10.0-windows\Orders.exe'
@@ -64,7 +67,9 @@ An SDK app can mark a fast, side-effect-free public `int` or `decimal` property 
 
 Your host manages tool approvals. DevTools opens no confirmation or selection window. The SDK checks the connecting process path in the same Windows user session. Anyone able to run that server under your account can use the enabled endpoint. Keep the installation and the account trusted.
 
-Use `get_processes()` for WPF or `get_processes(framework="winui")` to list advertised debug windows without selecting one. Use `ping(targetId)` to check an existing connection when needed. WPF answers on the target Dispatcher. WinUI checks the connected WinApp surface, SDK Dispatcher or both.
+Use `get_processes()` for WPF or `get_processes(framework="winui")` to list advertised debug windows without selecting one. Use `ping(targetId)` to check an existing connection when needed. WPF answers on the target Dispatcher. WinUI checks the connected WinApp surface, SDK Dispatcher or both. With both connected, `elapsedMs` includes a Dispatcher check on each side of the surface probe. `processStartMs` measures the return of `Process.Start`, not CLI readiness. It is part of `cliElapsedMs`, which is part of `surfaceElapsedMs`. Do not add them.
+
+If WPF lists more than one window, use the known window's `choiceId` within one minute. A new inspection registration invalidates the old choice even when the window stays open. On `StaleChoice`, ask for a fresh list. Older WPF hosts cannot identify their registration; connect with the known `processId` and `windowHandle` together. Never guess from the title.
 
 Use `connect()`, then `get_ui_summary(targetId)` and `get_interaction_readiness(targetId, elementId)`. If the task names a specific process or window, pass its known `processId` or `windowHandle` to `connect` in either framework. Preserve these constraints on retries. A target that has not enabled diagnostics will not be selected. If the button has no name or looks enabled but does nothing, run `get_ui_summary(targetId, kind="commands")`. Use the control type and location to identify the right entry, then repeat the readiness check with its new ID. End with `disconnect(targetId)`. See the [diagnosis guide](https://wpf-mcptools.evanlau1798.com/diagnosis.html) for ambiguous targets and limits.
 
@@ -72,13 +77,27 @@ Use `connect()`, then `get_ui_summary(targetId)` and `get_interaction_readiness(
 
 A normally started development window can opt into `WpfDevTools.WinUI`. Call `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form)` after the window loads. Supply a `WinUiValidation` form with registered TextBoxes and publish results from the app's own validator. See the [SDK setup and example](https://wpf-mcptools.evanlau1798.com/diagnosis.html). No WinApp installation is needed for this path.
 
+If the WinUI SDK advertises `buttonState`, select a built-in `Button` by `sdkName` and call `get_interaction_readiness`. A disabled hit-test flag on an ancestor can explain why an enabled button ignores the pointer. This does not check for overlays or send input.
+
 With just `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken)`, you can locate a control by name. Call `connect(framework="winui")` and check for `namedElements` and `highlightElement`. Call `select_winui_field(targetId, sdkName="SaveButton")`, then `highlight_element(targetId, elementId)` with the returned ID. Use the same ID with `get_layout_info` or `get_clipping_info` when the SDK advertises `layoutInfo` or `clippingInfo`. Use a unique, loaded name outside text input and item containers. This requires no per-control registration.
 
-If the SDK advertises `bindings` and `viewModel`, reuse that selection. For a Button, ask `get_bindings(targetId, elementId, propertyName="Command")`. If it shows a DataContext binding to `Save`, check the declaration with `get_viewmodel(targetId, elementId, propertyName="Save")`. These two queries do not evaluate the command. A missing Binding expression leaves the origin unknown, including possible `x:Bind`.
+If the app already holds references to named template members, it can declare a `WinUiNameMap` after loading. Select the owner by `sdkName` and use `get_namescope(targetId, elementId)` when the SDK advertises `declaredNames`. This reports only the app's declarations. It does not invoke `FindName` or prove native registration.
 
-For a registered form, check `providers` for `customValidation`. Read the form with `get_validation_errors(targetId)`, or use `select_winui_field(targetId, validationKey="Amount")` and request just that field. Check `state` and registration coverage before drawing conclusions. WinApp and the SDK share one window ID when used together. Their element IDs are separate.
+For a built-in SDK selection with `propertyMetadata`, try `get_dp_metadata(targetId, elementId, propertyName="Grid.Row")`. A default of 0 is independent of the row that the element currently occupies. WPF-specific flags stay null. With `layoutBindings`, query `get_bindings` for a writable layout property such as `Width` or `Visibility`. The absence of an ordinary expression does not rule out `x:Bind`.
 
-To distinguish states with the same effective value, register a layout root and one group already held by your app using `WinUiVisualStates`. With the `visualStates` capability, call `select_winui_field(targetId, rootKey="Main")` and pass its `elementId` to `get_triggers`. The current state alone cannot prove which setter won.
+If a list loads but the wrong item is selected, check for `listBindings`. Call `select_winui_field(targetId, listName="Orders")`, then `get_bindings` on that ID for `ItemsSource`, `SelectedItem` or `SelectedIndex`, one at a time. This works on a named ListView, ListBox or ComboBox without returning any rows or the current selection.
+
+With `layoutValues`, `get_dp_value_source` on a built-in SDK selection separates the current value, animation base, local slot and ordinary binding evidence. For example, the current width can be 81.5 while its base remains 41.5 and the binding is still present. The SDK does not identify the winning source or offer an edit.
+
+With `explicitStyles`, call `get_applied_styles(targetId, elementId)` on the SDK selection to compare the explicitly assigned Style and its BasedOn chain. An implicit style can affect a control even when this list is empty. With `templateBindings`, `get_template_tree` can show connected template parts whose existing `TemplatedParent` binding refers to that exact control. It never applies a template to obtain parts.
+
+If the SDK advertises `serializeToXaml`, call `serialize_to_xaml(targetId, elementId)` with the ID from `sdkName`. The fragment shows supported content and observed layout, not source XAML. Check `nodes[].omissions`: a missing width can mean a detected binding, while a number can still come from `x:Bind`.
+
+If the SDK advertises `bindings` and `viewModel`, reuse that selection. For a Button, ask `get_bindings(targetId, elementId, propertyName="Command")`. If it shows a DataContext binding to `Save`, check the declaration with `get_viewmodel(targetId, elementId, propertyName="Save")`. These two queries do not evaluate the command. For a path such as `Row.Amunt`, `clrPath.publicGetters=[true,false]` points to a missing public getter on the declared row type. Check the spelling before investigating notifications. A missing Binding expression leaves the origin unknown, including possible `x:Bind`.
+
+For a registered form, check `providers` for `customValidation`. Read the form with `get_validation_errors(targetId)`, or use `select_winui_field(targetId, validationKey="Amount")` and request just that field. For a problem that clears before you can inspect it, call `get_validation_errors` with that field's ID and `observe=true`. Compare the six `samples` with `current`. A pending or canceled check isn't a clean validation result. Only the app's published issues are visible, not native binding failures. WinApp and the SDK share one window ID when used together. Their element IDs are separate.
+
+To distinguish states with the same effective value, register a layout root and one group already held by your app using `WinUiVisualStates`. With the `visualStates` capability, call `select_winui_field(targetId, rootKey="Main")` and pass its `elementId` to `get_triggers`. Compare `setterPaths` in declaration order, for example `["Width"]` versus `["Width", "Height"]`. A path does not identify the target or prove which setter won. An older SDK may not report these paths.
 
 The SDK tracks inherited data changes even if a parent handles the notification. Reselect a field or state root after a data or local source change. Call `Invalidate()` if the same objects start representing a different record without an observable change.
 
@@ -89,6 +108,8 @@ dotnet restore tests/WinUI/ContextChecks --locked-mode
 dotnet build tests/WinUI/ContextChecks --no-restore
 $server = (Get-Item -LiteralPath ./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe).FullName
 dotnet run --no-build --project tests/WinUI/ContextChecks -- $server
+dotnet run --no-build --project tests/WinUI/ContextChecks -- $server --state-check
+dotnet run --no-build --project tests/WinUI/ContextChecks -- $server --path-check
 ```
 
 ### Use WinApp for visual and text queries
@@ -106,6 +127,20 @@ To check a dedicated test installation, build and launch the [unchanged unpackag
 ```powershell
 ./tests/WinUI/CheckSample.ps1 -ServerPath './src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe'
 ```
+
+## Compare private Release builds
+
+From the repository root, use PowerShell 7.4+ on Windows x64 with the .NET 10 SDK. Finish the build before staging. This copies the server, launchers and SDK assemblies to `tmp/preview/slot-first` without registering a host or installing runtimes.
+
+```powershell
+dotnet restore --locked-mode
+dotnet build --no-restore -c Release
+$preview = ./scripts/ci/Invoke-PreviewLayout.ps1 -Stage -Name first
+$preview.ManifestHash
+./scripts/ci/Invoke-PreviewLayout.ps1 -Name first -VerifyHash $preview.ManifestHash
+```
+
+Keep the hash separately. Use `$preview.Server` for STDIO and the SDK listener. For another build choose another name. To switch back, verify the original slot, disconnect the current target and start a fresh session with the original paths. [How to switch builds](https://wpf-mcptools.evanlau1798.com/reference/tools/#private-builds)
 
 ## Build the documentation
 

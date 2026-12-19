@@ -2,13 +2,69 @@ using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
+internal sealed record PublishedIssue(int Id, string Rule, string Kind, int[] Fields);
+
+internal sealed record PublishedValidation(long Generation, long Revision, string State,
+    string[] Registered, PublishedIssue[] Errors, int? Unregistered = null, int? ProtectedBranches = null)
+{
+    internal bool Valid(WinUiMessage request)
+    {
+        bool focused = request.ValidationKey != null;
+        if (Generation <= 0 || Revision < 0 || State is not ("Unobserved" or "Pending" or "Published") ||
+            State != "Unobserved" && Revision == 0 || State != "Published" && Errors.Length != 0 ||
+            Registered.Length is 0 or > 64 || Registered.Any(key => !WinUiMessage.ValidKey(key)) ||
+            Registered.Distinct().Count() != Registered.Length || Errors.Length > 64) return false;
+        if (focused)
+        {
+            if (Generation != request.Generation || Registered.Length != 1 || Registered[0] != request.ValidationKey ||
+                Unregistered != null || ProtectedBranches != null) return false;
+        }
+        else if (Unregistered is not (>= 0 and <= 12000) || ProtectedBranches is not (>= 0 and <= 12000) ||
+            Unregistered + ProtectedBranches + Registered.Length > 12000) return false;
+
+        var seen = new HashSet<int>();
+        foreach (var item in Errors)
+        {
+            if (item == null || item.Id <= 0 || !seen.Add(item.Id) ||
+                item.Rule is not ("Required" or "Range" or "Cross" or "Other") ||
+                item.Fields.Length > Registered.Length || item.Fields.Any(i => i < 0 || i >= Registered.Length) ||
+                item.Fields.Distinct().Count() != item.Fields.Length) return false;
+            if (!(item.Kind switch
+            {
+                "Field" => item.Fields.Length == 1,
+                "Shared" => focused ? item.Fields.Length == 1 : item.Fields.Length >= 2,
+                "Form" or "Unassigned" => !focused && item.Fields.Length == 0,
+                _ => false
+            })) return false;
+        }
+        return true;
+    }
+}
+
+internal sealed record PublishedButton(
+    [property: JsonRequired] bool IsEnabled,
+    [property: JsonRequired] bool IsHitTestVisible,
+    [property: JsonRequired] int? HitTestBlockedDepth,
+    [property: JsonRequired] string FocusState,
+    [property: JsonRequired] bool IsTabStop,
+    [property: JsonRequired] bool AllowFocusOnInteraction,
+    [property: JsonRequired] bool IsPressed)
+{
+    internal bool Valid() => FocusState is "Unfocused" or "Pointer" or "Keyboard" or "Programmatic" &&
+        (IsHitTestVisible ? HitTestBlockedDepth is null or (> 0 and < 128) : HitTestBlockedDepth == 0);
+}
+
 internal sealed record PublishedBinding(long Generation, string PropertyName, string Kind,
     string? SourceKind = null, string? Path = null, string? Mode = null, string? Item = null,
     bool? HasConverter = null, string? ElementName = null, string? RelativeSource = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingDirections? Update = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingDirections? Update = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WinUiClrPath? ClrPath = null)
 {
-    internal static bool Supported(string? property) =>
-        property is "Text" or "Command" or "CommandParameter" or "DataContext" or "Value";
+    internal static bool ListProperty(string? property) => property is "ItemsSource" or "SelectedItem" or "SelectedIndex";
+
+    internal static bool Supported(string? property, bool layoutBindings = true, bool listBindings = false) =>
+        property is "Text" or "Command" or "CommandParameter" or "DataContext" or "Value" ||
+        listBindings && ListProperty(property) || layoutBindings && WinUiDefinition.Writable(property);
 
     internal static bool Simple(string? path) => path is { Length: > 0 and <= 256 } &&
         path.Split('.').All(WinUiMessage.ValidName);
@@ -16,6 +72,8 @@ internal sealed record PublishedBinding(long Generation, string PropertyName, st
     internal bool Valid(WinUiMessage request)
     {
         if (Generation != request.Generation || PropertyName != request.PropertyName) return false;
+        if (ClrPath != null && (Kind != "Binding" || SourceKind != "DataContext" || Item != "SameAsContext" ||
+            !ClrPath.Valid(Path))) return false;
         if (Update != null && (Kind != "Binding" || PropertyName != "Value" || Mode != "TwoWay" ||
             Item != "SameAsContext" || SourceKind != "DataContext" || !WinUiMessage.ValidName(Path) ||
             !Update.Valid(false, true))) return false;
@@ -32,6 +90,21 @@ internal sealed record PublishedBinding(long Generation, string PropertyName, st
             "RelativeSource" => ElementName == null && RelativeSource is "Self" or "TemplatedParent",
             _ => false
         };
+    }
+}
+
+internal sealed record WinUiClrPath(bool?[] PublicGetters)
+{
+    internal const int MaxDepth = 16;
+
+    internal bool Valid(string? path)
+    {
+        if (!PublishedBinding.Simple(path) || PublicGetters is not { Length: > 0 and <= MaxDepth } ||
+            PublicGetters[0] == null || PublicGetters.Length != path!.Split('.').Length) return false;
+        // A missing or inconclusive member cannot supply a type for any subsequent step.
+        for (int i = 1; i < PublicGetters.Length; i++)
+            if (PublicGetters[i - 1] != true && PublicGetters[i] != null) return false;
+        return true;
     }
 }
 

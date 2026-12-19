@@ -13,7 +13,23 @@ public sealed partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Environment.ExitCode = 1;
-        try { new Scenario().Start(); }
+        try
+        {
+            if (Environment.GetCommandLineArgs() is [_, "--verify-xaml-fixture"])
+            {
+                XamlChecks.ParseKnown();
+                Environment.ExitCode = 0;
+                Exit();
+            }
+            else if (Environment.GetCommandLineArgs() is [_, var states, var mode] && mode is "--state-check" or "--state-legacy")
+                new StateProbe().Start(states, mode == "--state-legacy");
+            else if (Environment.GetCommandLineArgs() is [_, var path, var check] && check is "--path-check" or "--path-legacy")
+                new PathProbe().Start(path, check == "--path-legacy");
+            else if (Environment.GetCommandLineArgs() is [_, var server, "--host-check"])
+                new ExternalHostCheck(server).Start();
+            else
+                new Scenario().Start();
+        }
         catch (Exception e)
         {
             Console.Error.WriteLine(e);
@@ -289,7 +305,9 @@ internal sealed class Scenario
         parent.Loaded -= Check;
         try
         {
-            if (Environment.GetCommandLineArgs() is not [_, var server] || !Path.IsPathFullyQualified(server) ||
+            string[] input = Environment.GetCommandLineArgs();
+            bool prior = input is [_, _, "--verify-previous-sdk"];
+            if (input is not [_, var server, ..] || input.Length != 2 && !prior || !Path.IsPathFullyQualified(server) ||
                 !File.Exists(server) || Path.GetFileName(server) != "WpfDevTools.Mcp.Server.exe")
                 throw new ArgumentException("Supply the absolute path of WpfDevTools.Mcp.Server.exe.");
             using var form = new WinUiValidation(window, ("Amount", box));
@@ -302,6 +320,37 @@ internal sealed class Scenario
                 if (listening.IsCompleted) await listening;
                 await using var client = new Client(server, stop.Token);
                 await client.Connect(WinRT.Interop.WindowNative.GetWindowHandle(window));
+                if (prior)
+                {
+                    if (client.CanReconstruct) throw new InvalidOperationException("Expected a pre-projection SDK.");
+                    var id = await client.Select("sdkName", scene.Name);
+                    await client.RejectList("BoundChoices", "Unsupported");
+                    id = await client.Select("sdkName", scene.Name);
+                    await client.RejectXaml(id, "Unsupported");
+                    await client.Scope(id, "Amount", "Unsupported");
+                    await client.Inspect("get_dp_metadata", id, "Width", "Unsupported");
+                    await client.Inspect("get_dp_value_source", id, "Width", "Unsupported");
+                    await client.RejectStyle(id, "Unsupported");
+                    await client.RejectTemplate(id, "Unsupported");
+                    await client.Handlers(id, "Unsupported");
+                    await client.Inspect("get_bindings", id, "Width", "Unsupported");
+                    await client.Tree(id);
+                    Console.WriteLine("Previous SDK: reconstruction unsupported and logical tree still usable.");
+                }
+                else
+                {
+                    await ButtonChecks.Verify(parent, client);
+                    await ListBindingChecks.Verify(client, parent);
+                    await HandlerChecks.Verify(parent, client);
+                    await RepeaterChecks.Verify(parent, client);
+                    await ResourcePage.Verify(parent, client);
+                    await TemplatePage.Verify(parent, client);
+                    await XamlChecks.Verify(parent, client);
+                    await NameMapPage.Verify(parent, client);
+                    await MetadataChecks.Verify(parent, client);
+                    await StyleChecks.Verify(parent, client);
+                }
+                await ValidationSnapshots.Verify(client, form, SwitchRecord);
                 foreach (bool nested in new[] { false, true })
                 {
                     restoreInsideHandler = nested;
@@ -322,15 +371,14 @@ internal sealed class Scenario
                     Require(batch.GetProperty("state").GetString() == "Unobserved" &&
                         batch.GetProperty("errors").GetArrayLength() == 0, "The old batch survived.");
                 }
-
                 await CheckOutline(client);
             await CheckGeometry(client);
             await LayoutCounter.Verify(parent, client);
             await WatchChecks.Verify(parent, client);
             await RouteChecks.Verify(parent, client);
             await RenderChecks.Verify(parent, client);
-            await RetentionChecks.Verify(parent, client);
-            await ScrollChecks.Verify(parent, client);
+            await RetentionChecks.Verify(parent, client, prior);
+            await ScrollChecks.Verify(parent, client, prior);
             await ContentTreeChecks.Verify(parent, client);
                 await CheckSources(client);
                 await CheckBindingUpdate(client);

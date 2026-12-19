@@ -22,7 +22,7 @@ internal sealed partial class WinAppClient
         return result;
     }
 
-    internal Task<WinUiLayout> Layout(string id, FieldPath? field, CancellationToken token) =>
+    internal Task<WinUiLayout?> Layout(string id, FieldPath? field, CancellationToken token) =>
         InspectVisual(id, field, async current =>
         {
             string handle = current.Node.Handle;
@@ -30,7 +30,7 @@ internal sealed partial class WinAppClient
             return WinUiLayout.Read(doc.RootElement.GetProperty("result"), handle);
         }, token);
 
-    internal Task<WinUiValue> ValueSource(string id, FieldPath? field, string property, CancellationToken token) =>
+    internal Task<WinUiValue?> ValueSource(string id, FieldPath? field, string property, CancellationToken token) =>
         InspectVisual(id, field, async current =>
         {
             if (property is "Height" or "Style" or "Template" && current.Node.Type != "Microsoft.UI.Xaml.Controls.Button")
@@ -50,11 +50,23 @@ internal sealed partial class WinAppClient
             return WinUiResponse.Property(doc.RootElement.GetProperty("result"), current.Node, parent, property);
         }, token);
 
-    private async Task<T> InspectVisual<T>(string id, FieldPath? field, Func<WinVisual, Task<T>> inspect,
-        CancellationToken token)
+    internal Task<T?> Declaration<T>(string id, FieldPath field, Func<System.Text.Json.JsonElement, T> parse,
+        CancellationToken token) where T : class =>
+        InspectVisual(id, field, async current =>
+        {
+            if (current.Node != field.Field || current.Parent?.Node.Handle != field.Parent.Handle ||
+                current.Node.Type != "Microsoft.UI.Xaml.Controls.TextBlock")
+                throw new WinUiFault("StaleElement");
+            using var doc = await Call("Source.get", ["root=" + field.Parent.Handle, "handle=" + field.Field.Handle], token);
+            return parse(doc.RootElement.GetProperty("result"));
+        }, token);
+
+    private async Task<T?> InspectVisual<T>(string id, FieldPath? field, Func<WinVisual, Task<T>> inspect,
+        CancellationToken token) where T : class
     {
         var prior = field == null ? tree.Find(id) : null;
-        if (field == null && prior == null) throw new WinUiFault("StaleElement");
+        // No live object was checked. A retired ID says nothing about the active field.
+        if (field == null && prior == null) return null;
         try
         {
             var before = await ReadStructure(token);

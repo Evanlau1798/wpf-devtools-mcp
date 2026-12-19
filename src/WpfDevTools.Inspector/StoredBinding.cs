@@ -12,7 +12,7 @@ namespace WpfDevTools.Inspector;
 internal static class StoredBinding
 {
     internal static bool TryRead(DependencyObject target, DependencyProperty property,
-        out BindingExpressionBase? binding)
+        out BindingExpressionBase? binding, bool inspectTriggers = false)
     {
         binding = null;
         var source = DependencyPropertyHelper.GetValueSource(target, property);
@@ -37,13 +37,16 @@ internal static class StoredBinding
                 _ => (null, null)
             };
             if (owner == null || read?.Invoke(owner) is not { Length: > 0 and <= 8 } groups) return false;
+            Style? style = null;
             HashSet<BindingBase>? declarations = null;
             if (source.BaseValueSource is BaseValueSource.Style or BaseValueSource.StyleTrigger)
             {
-                declarations = ReadLayer(element.Style, property, source.BaseValueSource == BaseValueSource.StyleTrigger);
+                style = element.Style;
+                declarations = ReadLayer(style, property, source.BaseValueSource == BaseValueSource.StyleTrigger);
                 if (declarations == null) return false;
             }
             BindingExpressionBase? found = null;
+            Dictionary<BindingBase, BindingExpressionBase>? retained = null;
             int remaining = 2048;
             foreach (var group in groups)
             {
@@ -57,9 +60,23 @@ internal static class StoredBinding
                         !ReferenceEquals(candidate.Target, target) ||
                         !ReferenceEquals(candidate.TargetProperty, property)) continue;
                     if (declarations != null && !declarations.Contains(candidate.ParentBindingBase)) continue;
-                    if (found != null && !ReferenceEquals(found, candidate)) return false;
+                    if (found != null && !ReferenceEquals(found, candidate))
+                    {
+                        if (!inspectTriggers || source.BaseValueSource != BaseValueSource.StyleTrigger ||
+                            source.IsCurrent || source.IsAnimated || source.IsCoerced) return false;
+                        retained ??= new(ReferenceEqualityComparer.Instance) { [found.ParentBindingBase] = found };
+                        if (!retained.TryAdd(candidate.ParentBindingBase, candidate)) return false;
+                    }
                     found = candidate;
                 }
+            }
+            if (retained != null)
+            {
+                // Only get_bindings can narrow an ambiguous layer. Do not infer the
+                // winner by comparing transferred values or issue update tickets.
+                var unique = ReadLayer(style, property, true, new ConditionReader(element, "Style", null, default));
+                if (unique?.Count != 1 || !retained.TryGetValue(unique.Single(), out found) ||
+                    found.Status != BindingStatus.Active) return false;
             }
             binding = found;
             return found != null;
@@ -73,12 +90,15 @@ internal static class StoredBinding
 
     // A setter and a trigger can both retain an Active expression for the same DP.
     // Match the winning layer by binding identity. Never read Setter.Value, which
-    // can realize a deferred resource. Multiple matches remain unresolved.
-    private static HashSet<BindingBase>? ReadLayer(Style? style, DependencyProperty property, bool trigger)
+    // can realize a deferred resource. A second pass is limited to direct
+    // property conditions with exactly one demonstrably active binding.
+    private static HashSet<BindingBase>? ReadLayer(Style? style, DependencyProperty property, bool trigger,
+        ConditionReader? reader = null)
     {
         if (style == null || Storage.SetterValue is not { } valueField) return null;
         var declarations = new HashSet<BindingBase>(ReferenceEqualityComparer.Instance);
-        int remaining = 2048;
+        HashSet<BindingBase>? seen = reader == null ? null : new(ReferenceEqualityComparer.Instance);
+        int remaining = reader == null ? 2048 : 512;
         for (; style != null; style = style.BasedOn)
         {
             if (!style.IsSealed || --remaining < 0) return null;
@@ -98,18 +118,27 @@ internal static class StoredBinding
                     MultiDataTrigger t => t.Setters,
                     _ => null
                 };
-                if (setters != null && !Collect(setters)) return null;
+                if (setters != null && !Collect(setters, condition)) return null;
             }
         }
         return declarations;
 
-        bool Collect(SetterBaseCollection setters)
+        bool Collect(SetterBaseCollection setters, TriggerBase? condition = null)
         {
             foreach (var item in setters)
             {
                 if (--remaining < 0) return false;
-                if (item is Setter setter && ReferenceEquals(setter.Property, property) &&
-                    valueField.GetValue(setter) is BindingBase binding) declarations.Add(binding);
+                if (item is not Setter setter || !ReferenceEquals(setter.Property, property)) continue;
+                var binding = valueField.GetValue(setter) as BindingBase;
+                if (reader != null)
+                {
+                    if (condition is not (Trigger or MultiTrigger) || !condition.IsSealed ||
+                        setter.TargetName != null || binding is not Binding || !seen!.Add(binding)) return false;
+                    var tests = reader.Read(condition, ref remaining);
+                    if (tests == null || tests.Any(t => t.SourceName != null || t.Match == "Unknown")) return false;
+                    if (tests.Any(t => t.Match == "Unmatched")) continue;
+                }
+                if (binding != null) declarations.Add(binding);
             }
             return true;
         }

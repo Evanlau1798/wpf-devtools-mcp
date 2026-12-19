@@ -81,7 +81,11 @@ try {
     $probe = Invoke-SampleTool 'ping' @{ targetId = $target }
     if ($probe.probe -cne 'winui-surface' -or $probe.targetId -cne $target -or
         $probe.windowHandle -ne $lease.Window -or $probe.processId -ne $app.Id -or
-        $null -eq $probe.elapsedMs -or $probe.elapsedMs -le 0) { throw 'Unexpected WinUI surface probe.' }
+        $probe.processStartMs -le 0 -or $probe.cliElapsedMs -lt $probe.processStartMs -or
+        $probe.surfaceElapsedMs -lt $probe.cliElapsedMs -or $probe.elapsedMs -lt $probe.surfaceElapsedMs -or
+        $null -ne $probe.dispatcherElapsedMs -or $null -ne $probe.dispatcherRecheckMs) {
+        throw 'Unexpected WinUI surface probe.'
+    }
     $request = @{ targetId = $target; elementId = $element; field = 'text' }
     foreach ($field in 'regionVisibility', 'parentVisibility', 'visibility', 'text',
         'regionVisibilitySource', 'parentVisibilitySource', 'visibilitySource') {

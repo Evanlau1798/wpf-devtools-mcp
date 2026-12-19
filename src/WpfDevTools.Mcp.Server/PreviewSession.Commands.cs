@@ -9,6 +9,7 @@ internal sealed partial class PreviewSession
 {
     private bool wpfModelCommands;
     private bool wpfExecution;
+    private bool wpfCommandDecimal;
     private (string Element, CommandReport Report)? commandPage;
 
     public Task<CallToolResult> GetCommands(string targetId, string elementId, CancellationToken cancellationToken,
@@ -39,6 +40,9 @@ internal sealed partial class PreviewSession
                 return Failure("InvalidCommandRequest", "Use a valid selection, page or explicit command names and scalar parameter.");
             if (HasWinUi ? winSdk?.ModelCommands != true : !wpfModelCommands)
                 return Failure("Unsupported", "Connect to an app with modelCommands support.");
+            if (query.Parameter?.ValueKind == JsonValueKind.Object &&
+                !(HasWinUi ? winSdk!.DecimalCommandParameter : wpfCommandDecimal))
+                return Failure("Unsupported", "Connect to an app with decimalCommandParameter support.");
             bool canExecute = HasWinUi ? winSdk!.CommandExecution : wpfExecution;
             if (execute && !canExecute)
                 return Failure("Unsupported", "Connect to an app with executeCommand support.");

@@ -1,0 +1,20 @@
+<UserControl x:Class="ContextChecks.PathProbe"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ContextChecks">
+    <UserControl.Resources>
+        <local:PathConverter x:Key="Constant" />
+    </UserControl.Resources>
+    <StackPanel x:Name="Labels">
+        <TextBlock x:Name="Good" Text="{Binding Row.Amount, Mode=OneWay, FallbackValue=125}" />
+        <TextBlock x:Name="Broken" Text="{Binding Row.Amunt, Mode=OneWay, FallbackValue=125}" />
+        <TextBlock x:Name="LegalNull" Text="{Binding Row.Blank, Mode=OneWay, TargetNullValue=125, FallbackValue=bad}" />
+        <TextBlock x:Name="Converted" Text="{Binding Row.Amount, Mode=OneWay, Converter={StaticResource Constant}}" />
+        <TextBlock x:Name="Once" Text="{x:Bind Model.Row.Amount, Mode=OneTime}" />
+        <TextBlock x:Name="Live" Text="{x:Bind Model.Row.Amount, Mode=OneWay}" />
+        <TextBlock x:Name="Silent" Text="{x:Bind Other.Row.Amount, Mode=OneWay}" />
+        <TextBlock x:Name="Literal" Text="125" />
+        <TextBlock x:Name="MissingRoot" Text="{Binding Missed.Amount, Mode=OneWay, FallbackValue=125}" />
+        <TextBlock x:Name="Runtime" Text="{Binding DynamicRow.Amount, Mode=OneWay, FallbackValue=125}" />
+    </StackPanel>
+</UserControl>

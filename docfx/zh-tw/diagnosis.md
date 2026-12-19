@@ -10,7 +10,7 @@
 
 使用 `wpf-attach` 時可在原視窗查具名按鈕、命令綁定及具名 TextBlock 的文字綁定。在 `get_ui_summary` 選擇 `buttons`、`commands` 或 `boundText`，再依下方相應步驟查詢。即使屬性有標記，事後接入也會回報 `sourceReadAvailable=false`，並拒絕 `read_binding_number`。選取工作最多持續 30 分鐘，停止工作、關閉視窗或 Server 退出都會撤銷存取。檢查器可能留到應用程式結束。同一工作內重連會保留接入方式並回報 `reusedExistingHost`，請重新取得目標及元素代號。
 
-開始新的偵錯工作時，也可用 `Start-WpfDebugApp.ps1` 啟動程式，或在指定視窗啟用 SDK。偵錯啟動會在子程序載入檢查器，只開放主視窗。
+開始新的偵錯工作時，也可用 `Start-WpfDebugApp.ps1` 啟動程式，或在指定視窗啟用 SDK。偵錯啟動會在子程序載入檢查器，只開放主視窗。請使用依賴共用執行階段的 .NET 10 WPF 完整建置輸出，執行檔旁須有同一次建置的 `.runtimeconfig.json`。檔案遺漏或無法讀取時，請重新建置。這個啟動器無法讓 .NET Framework 4.8 專案使用目前的檢查器。
 
 工具是否需要確認由 MCP 主機決定，DevTools 不會另外彈窗。SDK 會核對實際 Server 執行檔路徑。兩個框架都核對 Windows 使用者 SID、完整性 SID 與 Windows 工作階段（Process.SessionId）。請使用同一互動桌面。未驗證同一工作階段內不同登入身分之間的隔離。能以您的身分執行該 Server 的其他用戶端，也能查詢已啟用的視窗。
 
@@ -24,7 +24,7 @@
 
 1. 自動探索時呼叫 `connect()`。一個視窗直接取得 `targetId`。收到 `AmbiguousTarget` 時，依已知的程序 ID 和視窗控制代碼比對，60 秒內用 `connect(choiceId)` 指定。無法分辨就停止。候選不包含視窗標題或程式路徑。
 2. 呼叫 `get_ui_summary(targetId)`，依按鈕名稱與位置區分同名項目。每次重新取得摘要，舊元素代號就會失效。摘要若被截斷，無法斷言其他按鈕不存在。
-3. 呼叫 `get_interaction_readiness(targetId, elementId)`，查看按鈕和祖先的有效值與屬性來源。只有子項被強制轉值的資訊，無法確定原因。命令仍未求值。
+3. 呼叫 `get_interaction_readiness(targetId, elementId)`，查看按鈕和祖先的有效值與屬性來源。只有子項被強制轉值的資訊，無法確定原因。命令仍未求值。 WinUI SDK 有 `buttonState` 時，請改用 `sdkName` 選取內建 `Button`，不使用 WPF 摘要。`hitTestBlockedDepth` 為 0 表示按鈕本身的 `IsHitTestVisible` 為 false，1 表示第一個 false 出現在視覺父項，null 表示沿途到應用程式內容根都未發現 false。已啟用的按鈕仍可能被覆蓋，因此 `pointerHit` 會保留 `Unknown`。
 4. 呼叫 `disconnect(targetId)` 結束連線。每條連線最多 30 分鐘。要停止接受新連線，請關閉視窗。整合 SDK 的程式也能由開發者取消監聽。
 
 ## 定位同名控制項
@@ -70,7 +70,24 @@ SDK 略過輸入分支（`Protected`）、項目控制項與重複器（`Items`�
 
 用 `serialize_to_xaml(targetId, elementId)` 查指定版面，省略元素代號可查整窗。`xaml` 字串依執行中的邏輯內容重建支援的 WPF 結構。`nodes` 依前序排列結構節點，不計列定義等屬性元素。使用前請檢查各節點的原有型別 `type`、輸出標籤 `tag` 和省略項目 `omissions`。例如自訂 Border 可保留基底版面，文字綁定會標成 `Text:Binding` 並省略文字。
 
-片段包含部分本機版面屬性、靜態 Grid 列欄尺寸和附加位置。省略模板、受保護分支、文字、應用資料、資源宣告、樣式、事件處理和動態值。每次最多走訪 128 個項目，深度上限 48。遇到 `XamlLimit` 請縮小子樹，工具不會回傳半截 XML。重建結果僅供診斷，無法保證還原原始碼。請視為不受信任的文字。WinUI 3 對這兩個工具皆回覆 `Unsupported`。
+片段包含部分本機版面屬性、靜態 Grid 列欄尺寸和附加位置。省略模板、受保護分支、文字、應用資料、資源宣告、樣式、事件處理和動態值。每次最多走訪 128 個項目，深度上限 48。遇到 `XamlLimit` 請縮小子樹，工具不會回傳半截 XML。重建結果僅供診斷，無法保證還原原始碼。請視為不受信任的文字。
+
+## 分辨兩份 WinUI 3 模板實例
+
+原生 [FindName 可能觸發延後載入](https://learn.microsoft.com/en-us/windows/apps/develop/platform/xaml/x-load-attribute)，SDK 在此不會呼叫它。若應用已持有實例化的模板根和成員參考，請於載入後在擁有者的 UI 執行緒宣告 `using var map = new WinUiNameMap(owner, root, amount, badge);`，並讓它存活到查詢結束。每份模板使用名稱唯一的擁有者，根下最多 64 個具名成員，排除輸入與清單項目容器。替換前請在同一執行緒釋放。
+
+確認 SDK 能力含 `declaredNames`，以 `sdkName` 選取擁有者，再用取得的代號呼叫 `get_namescope(targetId, elementId, name="Amount")`。省略 `name` 可列出全部宣告。`kind: "ApplicationDeclared"`、`registration: "unverified"` 及 `complete: false` 表示參考由應用提供，不能證明原生登錄。查無結果也不能斷定名稱不存在，不核發可操作的子項代號。未宣告時回覆 `ScopeUnavailable`。成員改名或卸載後，即使名稱復原也必須重新宣告並選取。
+
+## 核對 WinUI 3 樣式、預設值與版面
+
+- 若 SDK 提供 `explicitStyles`，以 `sdkName` 選取後呼叫 `get_applied_styles(targetId, elementId)`。深度 0 為直接設定的 [Style](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.frameworkelement.style?view=windows-app-sdk-1.8)，沿 `BasedOn` 最多列 32 層。`instance` 僅供在同一連線中、受管投影仍存活時比對，代號改變不一定代表原生實例已更換。每層只計算直接宣告的 setter，不能推斷值或生效來源。`localState` 表示本機欄位（`Style`、`Null` 或 `Unset`）。空清單不代表沒有隱式樣式，主題、模板及視覺狀態來源仍未知。
+- 若 SDK 提供 `templateBindings`，對選取的控制項呼叫 `get_template_tree(targetId, elementId)`。每個列出的節點都在 Width、Height、Opacity 或 Visibility 上有既存的 `RelativeSource TemplatedParent` 綁定，且[來源物件](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.data.bindingexpression.dataitem?view=windows-app-sdk-1.8)正是選取的控制項。從 `nodes[0]` 依 `parentIndex` 看父子關係。只列證據連續的子樹，`skippedBranches` 在首次無法證明或受保護的節點計一次。名稱未核實登錄；只有 `TemplateBinding` 或同名不足以證明歸屬。`TemplateUnavailable` 不代表沒有模板。
+- 對以 `sdkName` 選取的 WinUI 3 內建元素，先確認有 `propertyMetadata`，再以 `get_dp_metadata(targetId, elementId, propertyName="Width")` 查[該型別的預設值](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.dependencyproperty.getmetadata?view=windows-app-sdk-1.8)，不是目前生效值。支援 Width、Height（含 Actual、Min、Max）、HorizontalAlignment、VerticalAlignment、Opacity、Visibility、StackPanel.Orientation，以及 Grid 的 Row、Column、RowSpan、ColumnSpan。Grid 屬性必須加上 `Grid.`。SDK 回報識別項的擁有者，不推斷登錄歷史。原始登錄型別與 WPF 專屬旗標為 null，不支援自訂目標或屬性。若 SDK 另有 `layoutBindings`，除唯讀的 ActualWidth 和 ActualHeight 外，同一批屬性都可用 `get_bindings` 查詢。例如三個相同的寬度可以分別來自常數、`x:Bind` 或一般 Binding。只有最後一個有一般綁定運算式，`Unknown` 不能代表常數。有 `layoutValues` 時可對相同的可寫屬性呼叫 `get_dp_value_source`，比較 `value` 和[動畫基準值 `animationBase`](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.dependencyobject.getanimationbasevalue?view=windows-app-sdk-1.8)。例如綁定的寬度仍以 41.5 為基準，動畫期間顯示 81.5。兩者相同也不能排除動畫。`localState` 只表示是否有本機值，`bindingExpression` 只表示能否觀察到一般綁定。SDK 回 `baseSource: "Unknown"`，不提供修改代號。
+- 先確認 SDK 能力含 `serializeToXaml`。用 `select_winui_field(targetId, sdkName="SaveButton")` 選取名稱唯一、已載入的元素，再呼叫 `serialize_to_xaml(targetId, elementId)`。WinApp 的代號、回收清單項目或單獨的視窗代號都不能指定這棵子樹。SDK 未提供這項能力時，工具回覆 `Unsupported`。
+
+這是執行期觀察結果（`source: "sdk"`、`projection: "runtimeReconstruction"`）。按前序走訪輸出的 XML，依索引和父節點核對 `nodes`。SDK 只沿已確認歸屬的內容重建，不跟隨模板的視覺包裝層。支援 Grid、StackPanel、Border、ContentControl、Button、CheckBox、RadioButton、ToggleButton、TextBlock 與 Image。自訂型別可用受支援的基底代替。Grid 列欄定義、模板、輸入分支、文字與未確認歸屬的內容都會省略，請查看每個節點的 `omissions`。
+
+`observed` 只列片段中實際輸出的佈局屬性，每種只列一次。Width、Height 和 StackPanel 的 Orientation 可顯示當下的本機值，來源仍未知（`layoutSource: "unknown"`、`sourceXaml: "unavailable"`）。例如 `Dynamic:Width` 表示偵測到綁定而省略寬度；看到 41.5 也無法排除 `x:Bind`。請勿把片段當成可信任的標記載入。元素被替換時請重新選取（`StaleElement`），遇到 `XamlUnavailable` 請選支援的根元素，遇到 `XamlLimit` 請縮小子樹（最多走訪 128 個節點，深度上限 48）。
 
 ## 比對 WPF 按鈕的樣式與模板
 
@@ -81,7 +98,7 @@ SDK 略過輸入分支（`Protected`）、項目控制項與重複器（`Items`�
 3. 呼叫 `get_template_tree(targetId, elementId)`。先檢查 `state`。可能未指定模板（`NoTemplate`）、已有模板但尚無根（`NotRealized`）或已產生實例（`Realized`）。查詢不會要求套用模板。
 4. `nodes` 的 `parentIndex` 以本次陣列的零起算位置為準。只沿同一控制項的 TemplatedParent 關係往下。外部內容、巢狀模板、受保護分支與自訂視覺子項會計入 `skippedBranches`。只有核實登錄表後才提供模板名稱。`hasPartPrefix` 表示名稱以 PART_ 開頭。這不能證明控制項宣告了同名必要部件。只沿用仍有效的視覺代號，重建後請重新定位。
 
-.NET 10 WPF 的樣式查詢上限為共 64 層和 512 個 setter。ControlTemplate 支援最多 256 筆、檢查 512 個節點，不支援文字輸入控制項及自訂視覺存取路徑。超限回覆 `StyleLimit` 或 `TemplateLimit`，不提供不完整清單。WinUI 3 對這兩個工具回覆 `Unsupported`。
+.NET 10 WPF 的樣式查詢上限為共 64 層和 512 個 setter。ControlTemplate 支援最多 256 筆、檢查 512 個節點，不支援文字輸入控制項及自訂視覺存取路徑。超限回覆 `StyleLimit` 或 `TemplateLimit`，不提供不完整清單。WinUI 3 請分別檢查 SDK 的 `explicitStyles` 和 `templateBindings`。只用 WinApp 時不支援這兩項。
 
 ## 判讀 WPF 觸發條件與生效項目
 
@@ -93,15 +110,15 @@ SDK 略過輸入分支（`Protected`）、項目控制項與重複器（`Items`�
 
 ## 找出含有指定鍵的資源字典
 
-呼叫 `get_resource_chain(targetId, elementId, resourceKey)`，指定最多 256 個 UTF-16 碼元、區分大小寫的完整字串鍵。空字串和空白字串各自精確比對。可加上 `propertyName`，例如 `MinWidth`，核對本機資源運算式。同名屬性請附註冊擁有者。
+呼叫 `get_resource_chain(targetId, elementId, resourceKey)`，指定最多 256 個 UTF-16 碼元、區分大小寫的完整字串鍵。空字串和空白字串各自精確比對。可加上 `propertyName`，例如 `MinWidth`，核對本機資源運算式。同名屬性請附註冊擁有者。WinUI 3 的字典走訪仍回 `Unsupported`：測試中，呼叫 `ContainsKey` 或只列舉 `Keys` 都會建立原本[延遲載入的資源](https://learn.microsoft.com/en-us/windows/apps/develop/performance/optimize-xaml-loading#optimize-resources-and-resource-dictionaries)。數值吻合不能證明是哪個鍵供值。
 
-- 按查找順序讀取 `chain`。每一列對應一份已存在的字典。`distance` 從所選元素開始計算框架父層數，Application 列沒有距離。依序檢查元素、樣式及 BasedOn 鏈、模板、主題樣式，再往上查祖先和應用程式。會考慮屬性本身的排除規則與繼承邊界。未查系統資源。
-- 先查字典自身，再按加入順序反向走訪合併字典。`parentIndex` 對應本次陣列中從零起算的上層字典列，`mergedIndex` 是合併集合中的原始索引。`dictionaryId` 只適用於目前連線內的比對。
+- **限制。** .NET 10 WPF 最多走訪 64 個元素、128 個樣式、128 次字典和 16,384 個項目。超限回 `ResourceLimit` 且不回傳部分結果。無法驗證視窗路徑或儲存方式時可能回 `ResourcesUnavailable`。
+- 按查找順序讀取 `chain`。每一列對應一份已存在的字典。`distance` 從所選元素開始計算框架父層數，Application 列沒有距離。依序檢查元素、樣式及 BasedOn 鏈、模板、主題樣式，再往上查祖先和應用程式。會考慮屬性本身的排除規則與繼承邊界。未查系統資源。先查字典自身，再按加入順序反向走訪合併字典。`parentIndex` 對應本次陣列中從零起算的上層字典列，`mergedIndex` 是合併集合中的原始索引。`dictionaryId` 只適用於目前連線內的比對。
 - 在 .NET 10，查找進入父層時會套用該層的 `Skip…Now`。若直接從該元素起查，仍可能查到自身和外層的鍵。`Skip…Next` 會先查自身再跳轉。`SkipToApp` 表示查找轉向應用程式，即使當時沒有 Application 物件也保留此資訊。
 - `firstMatchId` 指向第一份含有相同字串鍵的字典。若為 null，代表在 `boundary` 所示範圍內找不到此鍵。查詢不展開資源值或延遲項，也無法還原先前的解析結果。實測停用主題時，重新查找得到 160，控制項仍使用 207。請另以 `get_dp_value_source` 核對實際值。
-- `reference` 可核實本機 `DynamicResource`，或以 `DifferentKey` 表示使用了其他鍵，保留其他鍵的內容。無法確認時回 `Unknown`，省略屬性時回 `NotRequested`。常數與已解析的靜態引用可能完全相同。指定屬性時，原始宣告 `declaration` 與實際解析 `resolution` 仍為未知。
-
-限 .NET 10 WPF。最多走訪 64 個元素、128 個樣式、128 次字典和 16,384 個項目。超限回 `ResourceLimit` 且不回傳部分結果。無法驗證視窗路徑或儲存方式時可能回 `ResourcesUnavailable`。WinUI 3 回 `Unsupported`。
+- `reference` 可核實本機 `DynamicResource`，或以 `DifferentKey` 表示使用了其他鍵，保留其他鍵的內容。無法確認時回 `Unknown`，省略屬性時回 `NotRequested`。常數與已解析的靜態引用可能完全相同。指定屬性時，原始宣告 `declaration` 仍為未知。沒有應用程式提供的記錄時，`resolution` 也為 `Unknown`。
+- **WPF SDK 的歷史記錄。** 若開發版已在視窗初始化時接收 [StaticResourceResolved](https://learn.microsoft.com/en-us/dotnet/api/system.windows.diagnostics.resourcedictionarydiagnostics.staticresourceresolved)，請在原處理常式中，僅對這個視窗且已確認不含敏感資訊的事件同步呼叫 `WpfInspectionHost.RecordStaticResource(this, e)`。只支援視窗的 Dispatcher 上、`Initialized` 之前的內建 Button `Width` 和 `Height`。請使用配套的 SDK 與 Server。SDK 不會啟用全域診斷、註冊事件或重播查找。
+- 有 `reportedStaticResources` 時，指定屬性和正確的鍵。若 `resolution=ApplicationReported`，`reportedResolution.dictionaryId` 是應用程式記錄的原字典。例如初次解析得到 140，之後在按鈕加上同鍵 207，`firstMatchId` 會改變，記錄的字典不變。`sequence` 和 `reportedAtUnixMs` 是回報順序和時間，並非獨立驗證的解析時間。這不能證明目前仍由該字典供值。同一實例與屬性有多筆記錄、原字典已離開查找鏈或視窗超過 128 筆時不採用該記錄。
 
 ## 擷取單一 WPF 元素
 
@@ -127,7 +144,7 @@ SDK 略過輸入分支（`Protected`）、項目控制項與重複器（`Items`�
 2. 用 `connect(framework="winui")` 連入目標視窗。確認 SDK 來源有 `namedElements` 和 `highlightElement`。只連入 WinApp 或舊 SDK 未宣告能力時會回覆 `Unsupported`。
 3. 呼叫 `select_winui_field(targetId, sdkName="SaveButton")`。僅傳入專案中的確切名稱作為選取條件。將回傳的 `elementId` 交給 `highlight_element`。WinApp 樹代號、驗證欄位與狀態根的代號不能用來標示。
 
-SDK 搜尋視窗內已載入的內容，保留延遲載入，除下述捲動用的 ListViewItem 外，略過 TextBox、PasswordBox、RichEditBox、NumberBox、AutoSuggestBox、ItemsControl 和 ItemsRepeater 分支。在這個範圍內名稱須唯一，最多 128 個字母、數字或底線，開頭限字母或底線。同名會回覆 `AmbiguousElement`。搜尋上限為 12,000 個節點，選取路徑最多檢查 128 層。
+SDK 搜尋視窗內已載入的內容，保留延遲載入，除下述僅供捲動的列元素外，略過 TextBox、PasswordBox、RichEditBox、NumberBox、AutoSuggestBox、ItemsControl 和 ItemsRepeater 分支。在這個範圍內名稱須唯一，最多 128 個字母、數字或底線，開頭限字母或底線。同名會回覆 `AmbiguousElement`。搜尋上限為 12,000 個節點，選取路徑最多檢查 128 層。
 
 選擇可見、至少 8 × 8 DIP 的元素。應用已占用合成子視覺位置時會回覆 `HighlightUnavailable`。若應用在標示期間換上自己的視覺，清除時會保留它。應用自行擷取的影像可能包含線框。重選、隱藏、卸載、資料切換、斷線或停止監聽時會清除標示。選取兩分鐘後失效，再次標示不會延長期限。換資料或收到 `StaleElement` 後請重新選取。
 
@@ -171,7 +188,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 綁定模式與更新時機依宣告呈現，`Default` 交由 WPF 決定。`sourceKind` 可辨認現存的指定來源、ElementName 或 RelativeSource。`ImplicitOrUnknown` 包含顯式指定 null。只顯示簡單成員路徑。這三項查詢不回傳輸入文字、物件值、轉換參數或驗證訊息。可取回布林、數字及支援的列舉值。請查看 `valueState` 或 `defaultState`，區分 `Value`、`Null`、`NonFinite` 和 `Withheld`。
 
-判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。若無法辨認儲存格式、同一層有多個候選，或遇到資源運算式，該屬性可能無法解析。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
+判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。例如標籤從 `Morning` 切換到 `Evening`，畫面可能仍顯示 125。`get_bindings` 會核對 `Trigger` 或 `MultiTrigger` 既有的屬性條件。若能確認符合的一般綁定只有一個，就能辨認它，不靠顯示文字猜測。條件同時符合、需自訂比較或涉及資源運算式時，仍可能無法解析。更新和摘要不採用這項額外判斷。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
 
 若要定位解析失敗的地方，請在 `get_bindings` 同時提供 `elementId` 與 `propertyName`，並維持 `recursive=false`。檢查每個簡單綁定的 `parts`。在可辨識的 .NET 10 內部結構上，`resolutionState="Stored"` 表示讀到了 WPF 保留的路徑資料。`pathSegments` 按成員順序排列。
 
@@ -215,7 +232,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 2. 例如本機寬度 125 要改成 145，呼叫 `set_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=125, value=145)`。再次查詢後，使用新代號呼叫 `clear_dp_value(targetId, elementId, propertyName="Width", changeId=..., expectedValue=145)`。若樣式提供 135，結果會顯示 `Style` 和 135。沒有本機值時回報 `NoLocalValue`。
 3. 這兩項操作可執行應用程式碼，也可能影響其他元素。另查排版與實際畫面。若要還原，先重新查值和來源，確認沒有其他變更。原來是本機值才寫回原值，原本沒有本機值則明確清除覆寫。代號無法證明中間沒有變更。`ChangeThrew`、`ChangedDuringEdit`、`ChangeInterrupted` 或斷線時仍可能已生效，請勿自動重送或還原。
 
-支援寬高、最小與最大寬高（DIP）、水平與垂直對齊、`Grid.Row`、`Grid.Column`、兩者的 Span、`Panel.ZIndex`、`ClipToBounds`、`SnapsToDevicePixels` 和 `UseLayoutRounding`。布林與數字使用 JSON 原生型別，列舉使用精確名稱。自動尺寸與無上限分別用 `"NaN"`、`"PositiveInfinity"`。綁定、資源運算式、動畫、強制轉值、目前值覆寫或無法確認的原值均不可直接設定或清除。WinUI 3 暫不支援這兩項修改。
+支援寬高、最小與最大寬高（DIP）、水平與垂直對齊、`Grid.Row`、`Grid.Column`、兩者的 Span、`Panel.ZIndex`、`ClipToBounds`、`SnapsToDevicePixels` 和 `UseLayoutRounding`。設定 `Margin` 或 Border、Control 的 `Padding` 和 `BorderThickness` 時，`Thickness` 的預期值與新值都用 `[左, 上, 右, 下]` 四個有限的 DIP 數字，例如 `[1,2.75,5,6]`。只有外距允許負數。若控制項原本的本機內距為負，因工具無法還原，可查值但不提供本機編輯。布林與數字使用 JSON 原生型別，列舉使用精確名稱。自動尺寸與無上限分別用 `"NaN"`、`"PositiveInfinity"`。綁定、資源運算式、動畫、強制轉值、目前值覆寫或無法確認的原值均不可直接設定或清除。WinUI 3 暫不支援這兩項修改。
 
 ## 暫改單一元素的 WPF 樣式
 
@@ -227,7 +244,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 連線提供 `scrollToElement` 時，呼叫 `scroll_to_element(targetId, elementId)`。請選取當前 WPF 視覺元素，或以 `sdkName` 選取 WinUI 3 SDK 元素。這個動作可能執行應用程式的事件處理常式，不會傳送桌面輸入。
 
-- 元素須已建立，能完整放進單一 ScrollViewer。巢狀捲動區、可視範圍內另設明確裁切、WinUI 內容縮放均不支援。WinUI 可選取已建立且名稱唯一的 ListViewItem，僅供捲動。容器繼承的 DataContext 可能與該列無關。SDK 會核對清單、容器索引及內容變更，不搜尋列範本。兩個框架都不依列號建立容器。
+- 元素須已建立，預設要能完整放進單一 ScrollViewer。若剛好有兩層，確認 WPF Inspector 或 WinUI 3 SDK 有 `nestedScroll` 後傳入 `nested=true`。WinUI 每一層的檢視器與內容呈現器必須指向同一個視覺內容實例。工具最多向目標要求一次捲動（WPF 的 `BringIntoView` 或 WinUI 的 `StartBringIntoView`）。用 `before`、`after` 核對內層位移、單位與變換後邊界，再用 `before.outer`、`after.outer` 核對外層。超過兩層、可視範圍內另設明確裁切、WinUI 內容縮放均不支援。WinUI SDK 可選取已建立且名稱唯一的 ListViewItem，或 ItemsRepeater 的直接列元素（型別限 Border、Grid、StackPanel），僅供捲動。SDK 核對所屬容器和索引，不搜尋列範本，也不把繼承的 DataContext 當成資料列身分。ListViewItem 內容改變、ItemsRepeater 索引改變（即使立刻復原）或回收後，請重新選取。兩個框架都不依列號建立容器。
 - `AlreadyVisible` 表示未送出請求。其餘情況最多請求捲動一次。`Scrolled` 需要位移改變，且連續兩次觀察位置穩定、外框完整進入可視範圍。比較 `before` 和 `after`。邊界及可視範圍尺寸以 DIP 表示。請查看 `offsetUnit`，WPF 的位移可能採用內容邏輯單位。結果無法證明桌面可見性、其他物件是否遮蔽或移動原因。
 - `ScrollUnavailable` 表示無法確認先決條件。`StaleElement` 表示需重新選取預定項目。應用程式攔截請求時，可能收到 `ScrollNotConfirmed`。遇到此結果、`ScrollInterrupted`、取消或斷線時，請先核對畫面及資料列身分。畫面可能已移動，切勿自動重試。
 
@@ -243,16 +260,16 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 2. 重現問題後，沿用相同目標、元素和屬性，帶入 `action="read"`、訂閱代號及 `afterSequence=0`。之後讀取可帶入上次的 `lastSequence`。讀取不會刪除紀錄，超前的序號會被拒絕。
 3. 改用 `action="stop"` 並帶入相同參數，取回最後一批紀錄並解除監看。過期或失效後不能再取回歷史。關閉連線也會解除監看。
 
-每筆紀錄包含順序、從開始經過的毫秒數、框架回呼當下的生效值。重複指定相同值可能不會產生通知，重入時也可能已讀到後續值。從開始起最多保留 60 秒內最新的 64 筆回呼。`missed` 只統計指定序號之後被覆蓋的筆數，無法計算未觸發通知的寫入。實例或資料身分改變、隱藏、卸載或重新選取都可能提早結束監看。WPF 重新查樹或摘要會停止監看。透過 STDIO 需主動讀取紀錄。
+每筆紀錄包含順序、從開始經過的毫秒數、框架回呼當下的生效值。重複指定相同值可能不會產生通知，重入時也可能已讀到後續值。從開始起最多保留 60 秒內最新的 64 筆回呼。`missed` 只統計指定序號之後被覆蓋的筆數，無法計算未觸發通知的寫入。實例或資料身分改變、隱藏、卸載或重新選取都可能提早結束監看。WPF 重新查樹或摘要會停止監看。若 STDIO 用戶端可接收自訂通知，可將 `read` 改成 `follow`，監聽 `notifications/wpf-devtools/changes`（路由事件為 `notifications/wpf-devtools/visits`）。伺服器先讀取回呼紀錄，再讀十次，每次間隔 100 毫秒，另計處理時間。僅有新紀錄時才在回覆前傳送。等回覆後再呼叫其他工具，訂閱不因這次請求而停止或延長。請用 `notificationCount`、`lastSequence`、`missed` 核對實收批次。同一訂閱內以序號排序，不能依用戶端回呼順序推斷。漏收時以最後確認的游標讀取。取消請求可能結束整段連線。
 
 ## 調查綁定來源留存
 
-如果同一控制項的同一屬性會反覆換綁定，請在提供 `bindingRetention` 的連線上，選定一個使用 WPF 本機綁定或 WinUI 3 SDK 綁定（`sdkName`）的元素。來源須為參考型別，排除字串與密碼框。呼叫 `find_binding_leaks`。維持同一目標、實例及 `DataContext`。監測不列舉其他控制項，也不讀取來源欄位值。
+如果同一控制項的同一屬性會反覆換綁定，請在提供 `bindingRetention` 的連線上，選定一個使用 WPF 本機綁定或 WinUI 3 SDK 綁定（`sdkName`）的元素。來源須為參考型別，排除字串與密碼框。呼叫 `find_binding_leaks`。監測不列舉其他控制項，也不讀取來源欄位值。
 
 1. 傳入 `targetId`、`elementId` 和 `propertyName`（`Width`、`Height` 或 `Opacity`）。可附上相符的 `processId` 和 `threshold`（1 至 512 個相異來源，預設 100）。保留回傳的 `observationId`。
-2. 在應用程式正常操作下重現換綁定的情境。工具以弱參照記錄，不主動觸發垃圾回收。UI 執行緒可用時約每 50 毫秒採樣一次，讀取或停止時也會取樣。即使 `skipped` 為零，快速切換仍可能漏記。
-3. 重複相同範圍與門檻，附上觀察代號及 `action="read"` 或 `action="stop"`。同一時間只能有一個觀察。讀取不會延長 60 秒期限，重新選取或控制項換列會結束觀察。
-4. 在 WPF 呼叫 `get_ui_summary` 或開始新的 `get_visual_tree` 查詢前，請先讀取並停止觀察。這兩種刷新都會清除觀察。之後用原代號讀取或停止只會收到 `StaleObservation`，不含 `evidence`。沿用現有視覺樹游標續頁不會開始新查詢。
+2. 在應用程式正常操作下重現換綁定的情境。工具以弱參照記錄，不主動觸發垃圾回收。預設模式下須維持相同的資料內容（`DataContext`）。UI 執行緒可用時約每 50 毫秒採樣一次，讀取或停止時也會取樣。即使 `skipped` 為零，快速切換仍可能漏記。
+3. 重複相同範圍與門檻，附上觀察代號及 `action="read"` 或 `action="stop"`。同一時間只能有一個觀察。讀取不會延長 60 秒期限，重新選取或控制項換列會結束定時觀察。
+4. 在 WPF 呼叫 `get_ui_summary` 或開始新的 `get_visual_tree` 查詢前，請先停止定時觀察。重新整理會清除觀察（`StaleObservation`），沿用游標續頁則不會。兩種框架都能比較同一個控制項切換過的資料列。先確認連線有 `bindingRows`，每次呼叫都傳 `sampleRows=true`。這個模式（`sampling="explicitRows"`）只在開始、讀取與停止時取樣。換列後須傳入同一個控制項的新代號。WPF 重新查詢視覺樹，WinUI 3 用同一個 `sdkName` 直接重選原本的 .NET 實例。改選其他欄位、選取失敗或切換資料提供者都會結束觀察，切回時須重新開始。此模式不適用於清單自動產生的列或 `ItemsRepeater` 的項目。同名替代品不能加入，兩次呼叫間未選取的列不列入計算。
 
 `evidence` 中的 `distinct` 是觀測到的相異來源數，同一實例重複出現只計一次。`ended` 排除當前來源，分為出現完整回收機會後弱參照已找不到對象的 `collected`、觀測到關係結束後尚待完整回收機會的 `pending`，以及之後仍存活的 `surviving`。`expressions` 計算仍有運算式存活的來源。`associated` 還要求曾明確指定該來源的綁定定義仍存活。只有應用程式快取來源不列入。
 
@@ -278,10 +295,10 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 2. 重現操作。以原參數加上訂閱代號、`action="read"` 和 `afterSequence=0` 讀取。下次沿用上次的 `lastSequence` 作為游標。以 `action="stop"` 取回最後一批並解除監聽。
 3. 按序閱讀 `visits`。每筆代表監聽節點的一次回呼，含已處理的事件。`distance` 是沿視覺樹向上幾層，選取元素為零。`handled` 是當下的處理狀態。不收集事件內容與按鍵值。
 
-一次只追蹤一種事件，最長 60 秒，保留最近 64 筆回呼。`missed` 計算游標之後已覆寫的筆數。同一路由可能分布在不同批次。紀錄沒有逐次派送的識別碼，也無法據此判定特定應用處理常式有執行。僅監聽視覺路徑上的 UI 元素。直接事件只監聽選取元素。選取消失、逾時或中斷連線可能使未讀紀錄失效。STDIO 用戶端須主動讀取。
+一次只追蹤一種事件，最長 60 秒，保留最近 64 筆回呼。`missed` 計算游標之後已覆寫的筆數。同一路由可能分布在不同批次。紀錄沒有逐次派送的識別碼，也無法據此判定特定應用處理常式有執行。僅監聽視覺路徑上的 UI 元素。直接事件只監聽選取元素。選取消失、逾時或中斷連線可能使未讀紀錄失效。需要通知時可用 `action="follow"`，用法見「監看數值屬性」。
 
+**WinUI 3 註冊清單。** 有 `registeredHandlers` 能力時，先以 `sdkName` 選取元素，再呼叫 `get_event_handlers`，例如指定 `eventName="BringIntoViewRequested"`。也支援 Tapped、KeyDown、KeyUp、PreviewKeyDown、PreviewKeyUp。SDK 依註冊順序列出應用程式透過 `WinUiRoutedHandler` 掛上的處理常式。例如元素載入後，在 UI 執行緒保留 `new WinUiRoutedHandler(panel, "Tapped", "OpenDetails", new TappedEventHandler(OnTapped), handledEventsToo: true)`，不要再另外掛一次。每個元素最多 48 筆，同一事件的識別鍵須唯一且不含敏感資料（ASCII 字母開頭，限英數及底線，最多 64 字元）。請在同一執行緒 Dispose，元素卸載也會解除。`scope="sdkRegistrations"` 固定回覆 `complete=false`。即使清單是空的，應用程式仍可能有其他處理常式。查詢不觸發事件，也不提供 `dispatchId`。若 WinApp 有 `eventDeclaration`，以 `name` 與 `automationId` 選取 TextBlock，再用 `get_event_handlers` 指定 `eventName="BringIntoViewRequested"` 和 `declarationOnly=true`。`attribute=Present` 或 `Absent` 只表示核實過的自閉合 XAML 標記中有無這個直接屬性，屬性可分行書寫。程式可以解除原始註冊，也可以另行新增，因此 `currentRegistration` 和 `invocation` 都是 `Unknown`。只接受簡單的處理常式識別字，不會回傳名稱。無法核實的標記回 `SourceUnavailable`。
 ## 查 WPF 路由事件
-
 連線列出 `routedEvents` 時，選取可見的 WPF 元素。呼叫 `get_event_handlers(targetId, elementId, eventName="Click")` 查詢已註冊事件。同名事件不只一個時，另給登錄型別的完整 `ownerType`，例如 `System.Windows.Controls.Primitives.ButtonBase`。查詢不會觸發事件。
 
 - `handlers` 列出這個節點的註冊來源、類別、宣告型別、方法與 `handledEventsToo`。同一筆註冊可能含多個呼叫，重複註冊也會分列。分別查類別、實例、樣式、控制項模板及父模板。清單不含祖先、一般 CLR 事件及處理常式內部再呼叫的程式碼。
@@ -314,15 +331,15 @@ Decimal 使用 `{"decimal":"12.30"}`，原樣傳回讀到的物件作為 `expect
 
 ## 錯誤已清除，為何表單仍然無法送出？
 
-用 `get_validation_errors(targetId)` 查詢 WPF 視窗內已建立的視覺節點。若只查一個欄位，從 `get_visual_tree` 取得新的 `elementId` 一併傳入。指定代號只查該元素。欄位本身沒有錯誤時，表單上的 BindingGroup 仍可能有錯。三種 WPF 接入方式都能查詢，WinUI 3 回覆 `Unsupported`。
+用 `get_validation_errors(targetId)` 查詢 WPF 視窗內已建立的視覺節點。若只查一個欄位，從 `get_visual_tree` 取得新的 `elementId` 一併傳入。指定代號只查該元素。欄位本身沒有錯誤時，表單上的 BindingGroup 仍可能有錯。三種 WPF 接入方式都能查詢。WinUI 3 請改用登錄的表單驗證。
 
 - `errors` 逐筆列出 WPF 已公布在 [Validation.Errors](https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.validation.geterrors?view=windowsdesktop-10.0) 的錯誤。同一規則的多筆錯誤會分開保留。請看相對於查詢根節點的 `location`、規則型別和 `origin`。若能對應當前綁定，會提供 `qualifiedProperty`、依 `get_bindings` 順序由零起算的 `partIndex` 和 `bindingStatus`。群組或歸屬未知時不指定屬性。回覆省略訊息、例外和輸入值。
 - `bindingIssues` 另列路徑與傳值失敗、`AsyncRequestPending` 及 `isDirty=true` 的待寫回狀態。優先綁定要一起看 `activeChild`。未作用的分支失敗時，畫面仍可能正常。換列後，請重新取樹並核對目前綁定，舊位置只能用來協助定位。
 - `pendingValidation="Unobserved"` 表示無法確認應用程式是否仍在驗證。清單為空只代表這次取樣的狀態。查詢不會向資料模型索取錯誤或執行驗證規則。可在應用程式處理通知後重查。
 
-請看 `coverage` 和 `unresolvedExpressions` 判斷綁定歸屬是否有缺漏。PasswordBox 分支會略過並計入 `skippedBranches`。尚未建立的項目和其他視窗不在範圍內。節點、深度、屬性檢查與訊息大小沿用前述上限。驗證查詢最多檢查 16,384 個運算式分支，每項屬性最多 64 個。驗證錯誤和綁定問題各最多 64 筆。遇到 `ValidationLimit` 不會回傳部分清單，請改查單一欄位或等錯誤減少後重試。
+若欄位偶爾出錯，重現問題時用 `get_validation_errors(targetId, elementId, observe=true)` 查單一 WPF 視覺元素。最後一筆快照 `current` 即使正常，前面的 `samples` 仍可能有 `PathError`。共讀六次，每次列出 `startMs`、`endMs`、涵蓋範圍、`publishedErrorCount` 與 `bindingIssues`。兩次讀取間等待 200 毫秒，不開啟追蹤，無法確認間隔內的變化或每次是否為同一個綁定。選取失效或任一快照超過 8,192 個 UTF-16 碼元就停止，不回傳先前的樣本。遇到 `ValidationLimit` 時先拿掉 `observe` 再試。
 
-相容清單可能沒有適用於該節點的屬性。此時 `checkedProperties=0` 仍會列出 WPF 已公布的錯誤，綁定歸屬無法確認，`bindingIssues` 為空。
+請看 `coverage` 和 `unresolvedExpressions` 判斷綁定歸屬是否有缺漏。PasswordBox 分支會略過並計入 `skippedBranches`。尚未建立的項目和其他視窗不在範圍內。節點、深度、屬性檢查與訊息大小沿用前述上限。驗證查詢最多檢查 16,384 個運算式分支，每項屬性最多 64 個。驗證錯誤和綁定問題各最多 64 筆。遇到 `ValidationLimit` 不會回傳部分清單，請改查單一欄位或等錯誤減少後重試。相容清單可能沒有適用於該節點的屬性。此時 `checkedProperties=0` 仍會列出 WPF 已公布的錯誤，綁定歸屬無法確認，`bindingIssues` 為空。
 
 ## 卡片已啟用，操作卻沒有反應
 
@@ -334,7 +351,7 @@ Decimal 使用 `{"decimal":"12.30"}`，原樣傳回讀到的物件作為 `expect
 
 1. 先核對 `connect` 的 `modelCommands` 與 `evaluateCommands`。WPF 三種接入可用 `get_visual_tree` 選定已載入且可見的元素。WinUI 3 只用開發 SDK 的 `sdkName` 代號。只查該元素當下的受管 DataContext。
 2. 用 `get_commands(targetId, elementId)` 列出所有公開可讀、非索引、宣告型別可指派給 ICommand 的執行個體屬性。包含繼承和自訂命令類別。可用 `commandName` 精確篩選。每頁 1 至 16 筆，將 `nextOffset` 傳入下一次的 `offset`，保留相同條件。回覆 `NotEvaluated` 只表示有宣告。事件與宣告為 object 的屬性不在清單內。
-3. 只有明確需要判斷可執行性時，才呼叫 `evaluate_commands(targetId, elementId, evaluationId, commandNames=["Save"])`。使用最後一頁的單次代號，讀下一頁會使舊代號失效。指定清單內的唯一名稱。共用的 `parameter` 預設為 null，支援布林值、32 位元有號整數、最長 256 個 UTF-16 單位的字串。請勿傳入敏感資料。
+3. 只有明確需要判斷可執行性時，才呼叫 `evaluate_commands(targetId, elementId, evaluationId, commandNames=["Save"])`。使用最後一頁的單次代號，讀下一頁會使舊代號失效。指定清單內的唯一名稱。共用的 `parameter` 預設為 null，支援布林值、32 位元有號整數、最長 256 個 UTF-16 單位的字串。若 `connect` 列出 `decimalCommandParameter`，可傳 `parameter={"decimal":"12.30"}` 保留 Decimal 的小數位數和零的正負號。物件只接受這個欄位；小數點用半形句點，不使用指數、四捨五入或多餘的前導零。直接傳字串仍是字串。搭配舊版 SDK 時，在呼叫 getter 前即回 `Unsupported`。先更新 Server，舊版 Server 可能拒絕新版 SDK 握手。請勿傳入敏感資料。
 4. **這會在 UI 執行緒執行應用程式碼，可能改變資料或呼叫外部服務。** 每個名稱依序呼叫一次 getter，取得命令才呼叫一次 [CanExecute](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.icommand.canexecute?view=net-10.0)。不呼叫 Execute。`Allowed` 與 `Denied` 只代表當次參數下的結果。`Null`、`GetterFailed`、`CanExecuteFailed` 分別表示命令為空、getter 失敗或求值失敗。失敗不會回傳原始例外。遇到 `EvaluationInterrupted`、逾時或失聯，部分程式碼可能已執行。先檢查目標，不要自動重送。 WPF [RoutedCommand](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.routedcommand.canexecute?view=windowsdesktop-10.0) 以所選元素為路由起點，不使用目前鍵盤焦點。這次查詢無法重現按鈕另設的 CommandTarget。
 
 ### 執行一個已確認的命令
@@ -403,15 +420,15 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, validation:
 
 1. 在 `connect` 確認 SDK 公告了 `visualStates`。依序呼叫 `select_winui_field(targetId, rootKey="Main")` 及 `get_triggers(targetId, elementId)`。WinApp 樹代號和驗證欄位鍵無法識別狀態根。
 2. `groups` 內每組的 `current` 都從自身 `states` 陣列的零起算，沒有當前狀態時為 null。狀態內的 `triggers` 列出內建 StateTrigger 的旗標，任一成立即可啟用。其他條件型別及不符識別字規則的名稱回 null。程式也可以指定沒有觸發條件的狀態。
-3. 各群組分開核對。兩個狀態可能指定相同寬度，本機寫入寬度也可能不改變狀態。此查詢無法歸屬個別 setter 效果，不查 FrameworkElement 事件觸發器，也不回放歷史。
+3. 兩個狀態都可能讓寬度變成 132。比較 `setterCount` 及依宣告順序排列的 `setterPaths`，例如 `["Width"]` 和 `["Width", "Height"]`。只列出可辨識的佈局屬性名稱，其餘位置為 null。空陣列表示沒有 setter；整個欄位為 null 或缺少時，表示 SDK 未提供宣告資料。查詢不解析目標、不讀 setter 值，不能證明哪個 setter 生效，也不查 FrameworkElement 事件觸發器或回放歷史。
 
-SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位、卸載、更換資料、替換群組或到期後請重新選取。原根或登錄群組已消失時需重新登錄。缺少該能力回 `Unsupported`，狀態無法核實回 `StatesUnavailable`，同一根超過 16 個群組、128 個狀態或 256 個觸發條件回 `StateLimit`。錯誤不附帶部分清單。
+SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位、卸載、更換資料、替換群組或到期後請重新選取。原根或登錄群組已消失時需重新登錄。缺少該能力回 `Unsupported`，狀態無法核實回 `StatesUnavailable`，同一根超過 16 個群組、128 個狀態、256 個觸發條件或 256 個 setter回 `StateLimit`。錯誤不附帶部分清單。
 
 ## 查 WinUI 3 寬度與可見性的來源
 
 1. 用 `connect(framework="winui")` 連線，確認能力清單包含 `dpValueSource`。從 `get_visual_tree` 選擇有代號的節點，或沿用 `select_winui_field` 的 WinApp TextBlock 代號。回收容器或密碼欄位不提供可重用的視覺節點代號。
 2. 以同一個 `targetId` 和 `elementId` 呼叫 `get_dp_value_source`，指定 `Width` 或 `Visibility`。也接受 `FrameworkElement.Width` 和 `UIElement.Visibility`。一次僅回覆一個屬性。
-3. `baseSource` 是 WinApp 回報的生效層，例如 `Style`、`Local` 或 `Default`。若無法確認來源會回覆 `SourceUnavailable`。即使寬度相同，清除本機值後也可能由樣式接手。明確將寬度設為 Auto 時，可能看到 `valueState="Unset"`、`value=null` 和 `baseSource="Local"` 同時出現。
+3. `baseSource` 是 WinApp 回報的生效層，例如 `Style`、`Local` 或 `Default`。查詢 TextBlock 的 `Width` 時，若 WinApp 確認有一般綁定，會回覆 `baseSource="Binding"`。數字是 Width 屬性目前的值，不是文字寬度。常數、資源與 `x:Bind` 都可能顯示 `Local`，回覆不包含綁定路徑或資源鍵。若不需要數字，請確認有 `widthBinding`，以 `name` 和 `automationId` 選取欄位，再用 `get_bindings` 查 `Width`。`Unknown` 不代表沒有綁定。有 `bindingDeclaration` 時，再用 `get_bindings` 指定 `declarationOnly=true` 和 `propertyName="Text"` 或 `"Width"`。WinApp 須核實下述同類 TextBlock 宣告。例如 `{x:Bind Model.Price, Mode=OneWay}` 會回 `declaration=x:Bind` 與 `explicitMode=OneWay`，一般 `Binding` 和常值 `Literal` 分開標示。只辨認以點分隔的簡單識別字與可選的明寫模式，逗號後可省略空格。其他標記或無法核實的來源回 `SourceUnavailable`。父層可能指定 `x:DefaultBindMode`，省略模式時仍回 `Unknown`。不傳回值、路徑或原始標記。宣告為 OneWay 仍可能缺少通知，因此 `currentBinding` 與 `transfer` 都是 `Unknown`。有 `widthDeclaration` 時，可沿用同一選取，以 `get_resource_chain` 指定 `propertyName="Width"` 與 `resourceKey="Meter"`。WinApp 必須能核對建置時的原始碼、唯一的自閉合 TextBlock 宣告、`x:Name` 與 `AutomationProperties.AutomationId`。標記可以分行，行數須符合回報的來源範圍，長度上限為 4,096 個 UTF-16 編碼單元。鍵名限 256 個 ASCII 字元，以英文字母或底線開頭，其後可含英數字、底線、點或連字號。`declaration` 回 `StaticResource`、`ThemeResource` 或 `DifferentKey`，沒有可核實的宣告則回 `SourceUnavailable`。不傳回原始標記、鍵名或來源路徑。即使主題宣告仍在，後來寫入的同值也可能不再跟隨主題，因此 `currentSource` 仍為 `Unknown`，`complete=false`。若無法確認來源會回覆 `SourceUnavailable`。即使寬度相同，清除本機值後也可能由樣式接手。明確將寬度設為 Auto 時，可能看到 `valueState="Unset"`、`value=null` 和 `baseSource="Local"` 同時出現。
 
 在 WinApp 視覺樹選取 WinUI 3 的 Button 後，還可以指定 `Style` 或 `Template`（也接受 `FrameworkElement.Style`、`Control.Template`）。此時 `valueState="SourceOnly"`、`value=null`。只依 `baseSource` 判斷指定屬性的來源。隱式樣式可以讓 Template 來自 Style，同時 Style 屬性本身仍顯示 Default。這些資料無法還原 BasedOn、主題字典或模板子項所有權。
 
@@ -434,7 +451,7 @@ SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位�
 
 若視窗啟用開發 SDK，可在 `providers` 的 `sdk` 項目查找 `bindings` 與 `viewModel`，再以 `select_winui_field(targetId, sdkName="AmountLabel")` 選取唯一且已載入的 TextBlock。只使用這次取得的代號。
 
-1. 呼叫 `get_bindings(targetId, elementId, propertyName="Text")`。若 `kind` 是 `Binding`，先看模式、簡單路徑、轉換器是否存在及來源種類。`item=SameAsContext` 只代表目前 DataItem 和所選元素的 DataContext 參考相同。錯誤路徑也可能有 DataItem。`transfer` 一律是 `Unknown`。沒有一般運算式時，`kind=Unknown` 也可能是固定文字或編譯式綁定。
+1. 呼叫 `get_bindings(targetId, elementId, propertyName="Text")`。若 `kind` 是 `Binding`，先看模式、簡單路徑、轉換器是否存在及來源種類。`item=SameAsContext` 只代表目前 DataItem 和所選元素的 DataContext 參考相同。錯誤路徑也可能有 DataItem。對不超過 16 段的簡單 DataContext 路徑，若有 `clrPath.publicGetters`，可逐段比對。例如 `Row.Amunt` 的 `[true,false]` 表示第一段有公開 getter，但 Row 的宣告型別找不到 `Amunt` 的公開非索引 getter。SDK 從實際模型型別出發，後續只看密封參考型別的宣告，不執行 getter。陣列中的 null 代表無從判斷。這項資料不能證明執行期出錯或缺少通知。`transfer` 一律是 `Unknown`。沒有一般運算式時，`kind=Unknown` 也可能是固定文字或編譯式綁定。
 2. 若來源是 DataContext 且路徑為 `Amount`，呼叫 `get_viewmodel(targetId, elementId, propertyName="Amount")`。省略欄位會分頁列出每頁最多 64 個公開實例屬性宣告，不含索引子。只檢查所選元素目前的模型，不執行 getter、轉換器或命令，不回傳值。
 3. `chain` 由所選元素沿視覺樹列到 SDK 根元素。比對同次回覆中的 `contextIndex` 與 `local`。`Unset` 代表該層沒有本機值，`Null` 代表本機空值。即使兩層指向同一物件，下層仍可能指定了 `Value`。這些觀察無法證實邏輯繼承、資料傳遞成功或編譯式綁定的根。變更資料或重新掛載後請重新選取。
 

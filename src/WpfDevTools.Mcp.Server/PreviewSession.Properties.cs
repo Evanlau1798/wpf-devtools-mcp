@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using WpfDevTools.Inspector;
 
@@ -20,12 +21,13 @@ internal sealed partial class PreviewSession
         Property(targetId, "template", elementId, new(null), cancellationToken);
 
     public Task<CallToolResult> Bindings(string targetId, CancellationToken cancellationToken,
-        string? elementId = null, string? propertyName = null, bool recursive = false) =>
-        Property(targetId, "bindings", elementId, new(propertyName, recursive), cancellationToken);
+        string? elementId = null, string? propertyName = null, bool recursive = false, bool declarationOnly = false) =>
+        Property(targetId, declarationOnly ? "declaration" : "bindings", elementId, new(propertyName, recursive), cancellationToken);
 
     public Task<CallToolResult> ValidationErrors(string targetId, CancellationToken cancellationToken,
-        string? elementId = null) =>
-        Property(targetId, "validation", elementId, new(null, elementId == null), cancellationToken);
+        string? elementId = null, bool observe = false) =>
+        observe ? SampleValidation(targetId, elementId, cancellationToken)
+            : Property(targetId, "validation", elementId, new(null, elementId == null), cancellationToken);
 
     public Task<CallToolResult> NameScope(string targetId, CancellationToken cancellationToken,
         string? elementId = null, string? name = null) =>
@@ -46,10 +48,16 @@ internal sealed partial class PreviewSession
         Property(targetId, "metadata", elementId, new(propertyName), cancellationToken);
 
     private Task<CallToolResult> Property(string targetId, string method, string? elementId, PropertyQuery query,
-        CancellationToken cancellationToken) => ExecuteAsync(async token =>
+        CancellationToken cancellationToken) => ExecuteAsync(
+            token => ReadProperty(targetId, method, elementId, query, token),
+            TimeSpan.FromSeconds(winApp == null ? 8 : 20), cancellationToken);
+
+    private async Task<CallToolResult> ReadProperty(string targetId, string method, string? elementId,
+        PropertyQuery query, CancellationToken token)
     {
         if (targetId != address) return Stale();
-        if (method == "bindings") bindingUpdate = null;
+        if (method is "bindings" or "declaration") bindingUpdate = null;
+        if (method == "declaration") return await WinAppDeclaredBinding(targetId, elementId, query, token);
         if (method == "source") localSelection = null;
         if (method == "viewModel")
         {
@@ -59,6 +67,8 @@ internal sealed partial class PreviewSession
             modelRead = null;
             modelEdit = null;
         }
+        if (method == "bindings" && winApp != null && elementId != null && fieldId == elementId && fieldPath != null)
+            return await WithWinUiErrors(limit => WinAppBinding(targetId, elementId, query, limit), token);
         if (method is "bindings" or "viewModel" && winSdk?.DataInspection == true)
             return await WithWinUiErrors(limit => SdkData(targetId, elementId, method, query, limit), token, fromSdk: true);
         if (method is "layout" or "clipping" && winSdk != null &&
@@ -67,17 +77,136 @@ internal sealed partial class PreviewSession
         if (method == "clipping" && HasWinUi)
             return Failure("Unsupported", "WinApp layout metrics do not identify clip geometry or occlusion.");
         if (method == "resources" && HasWinUi)
-            return Failure("Unsupported", "WinUI property values cannot verify resource keys and dictionaries.");
+            return await WinAppResource(targetId, elementId, query, token);
         if (method == "triggers" && HasWinUi)
             return winSdk?.VisualStates == true
                 ? await WithWinUiErrors(limit => ReadStateGroups(targetId, elementId, limit), token, fromSdk: true)
                 : RequiresStates();
-        if (method is "styles" or "template" && HasWinUi)
-            return Failure("Unsupported", "WinUI cannot verify the full style chain or template ownership here.");
+        if (method == "template" && HasWinUi)
+        {
+            if (winSdk?.TemplateBindings != true)
+                return Failure("Unsupported", "Use a WinUI 3 SDK with templateBindings and select by sdkName.");
+            if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+            return await WithWinUiErrors(async limit =>
+            {
+                var result = await winSdk.Template(item.Generation, limit);
+                if (result.Error != null) return WinUiError(result.Error);
+                var report = result.TemplateParts!;
+                return Result(new
+                {
+                    success = true, targetId, elementId, source = "sdk", snapshotId = Guid.NewGuid().ToString("N"),
+                    state = "Realized", report.OwnerType, complete = false, namesVerified = false,
+                    evidence = "TemplatedParentBinding", report.SkippedBranches, report.Nodes
+                });
+            }, token, fromSdk: true);
+        }
+        if (method == "styles" && HasWinUi)
+        {
+            if (winSdk?.ExplicitStyles != true)
+                return Failure("Unsupported", "Use a WinUI 3 SDK with explicitStyles and select by sdkName.");
+            if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+            return await WithWinUiErrors(async limit =>
+            {
+                var result = await winSdk.Styles(item.Generation, limit);
+                if (result.Error != null) return WinUiError(result.Error);
+                var report = result.StyleChain!;
+                return Result(new
+                {
+                    success = true, targetId, elementId, source = "sdk", report.LocalState,
+                    complete = false, implicitStyle = "unknown", themeStyle = "unknown",
+                    styles = report.Chain.Select((row, depth) => new
+                    {
+                        layer = "Style", depth, row.Instance, row.TargetType, row.IsSealed, row.SetterCount
+                    }).ToArray()
+                });
+            }, token, fromSdk: true);
+        }
         if (method == "xaml" && HasWinUi)
-            return Failure("Unsupported", "WinUI content ownership is not available for reconstruction.");
+        {
+            if (winSdk?.XamlSnippets != true)
+                return Failure("Unsupported", "Use a WinUI 3 SDK that advertises serializeToXaml and select by sdkName.");
+            if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+            return await WithWinUiErrors(async limit =>
+            {
+                var result = await winSdk.Xaml(item.Generation, limit);
+                return result.Error != null ? WinUiError(result.Error) :
+                    PresentXaml(targetId, elementId, result.Snippet!, winUi: true);
+            }, token, fromSdk: true);
+        }
+        if (method == "source" && winSdk?.LayoutValues == true &&
+            (winApp == null || sdkElement is { } selectedSdk && selectedSdk.Id == elementId))
+        {
+            if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+            if (!WinUiDefinition.Writable(query.PropertyName))
+                return Failure("UnsupportedProperty", "Select a writable WinUI layout property such as Width or Grid.Row.");
+            return await WithWinUiErrors(async limit =>
+            {
+                var result = await winSdk.LayoutValue(item.Generation, query.PropertyName!, limit);
+                if (result.Error == "UnsupportedProperty")
+                    return Failure(result.Error, "Select a built-in WinUI element to which this property applies.");
+                if (result.Error != null) return WinUiError(result.Error);
+                var row = result.LayoutValue!;
+                var dp = new WinUiDefinition(row.TargetType, row.QualifiedName, row.Value);
+                bool nonFinite = dp.PropertyType == "Double" && row.Value.ValueKind == JsonValueKind.String;
+                return Result(new
+                {
+                    success = true, targetId, elementId, framework = "winui", source = "sdk", coverage = "layoutValues",
+                    dp.Owner, propertyName = dp.Name, dp.PropertyType, dp.TargetType, baseSource = "Unknown",
+                    valueState = nonFinite ? "NonFinite" : "Value", row.Value, row.AnimationBase,
+                    row.LocalState, row.BindingExpression, sourceEvaluated = false
+                });
+            }, token, fromSdk: true);
+        }
+        if (method == "metadata" && HasWinUi)
+        {
+            if (winSdk?.PropertyMetadata != true)
+                return Failure("Unsupported", "Use a WinUI 3 SDK with propertyMetadata and select by sdkName.");
+            if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+            if (WinUiDefinition.Canonical(query.PropertyName) == null)
+                return Failure("UnsupportedProperty", "Use a supported WinUI layout property such as Width or Grid.Row.");
+            return await WithWinUiErrors(async limit =>
+            {
+                var result = await winSdk.Metadata(item.Generation, query.PropertyName!, limit);
+                if (result.Error == "UnsupportedProperty")
+                    return Failure(result.Error, "Select a built-in WinUI element to which this property applies.");
+                if (result.Error != null) return WinUiError(result.Error);
+                var dp = result.Definition!;
+                var nonFinite = dp.PropertyType == "Double" && dp.DefaultValue.ValueKind == JsonValueKind.String;
+                return Result(new
+                {
+                    success = true, targetId, elementId, source = "sdk",
+                    metadata = new
+                    {
+                        dp.Owner, registeredOwner = (string?)null, propertyName = dp.Name, dp.TargetType, dp.PropertyType,
+                        dp.Attached, dp.ReadOnly, defaultState = nonFinite ? "NonFinite" : "Value", dp.DefaultValue,
+                        inherits = (bool?)null, affectsMeasure = (bool?)null, affectsArrange = (bool?)null,
+                        affectsRender = (bool?)null, bindsTwoWayByDefault = (bool?)null,
+                        defaultUpdateSourceTrigger = (string?)null, isNotDataBindable = (bool?)null
+                    }
+                });
+            }, token, fromSdk: true);
+        }
         if (method == "scope" && HasWinUi)
-            return Failure("Unsupported", "The WinUI visual tree cannot prove name registration.");
+        {
+            if (winSdk?.DeclaredNames != true)
+                return Failure("Unsupported", "The visual tree cannot prove name registration. Use an SDK with declaredNames.");
+            if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+            if (query.PropertyName != null && !WinUiMessage.ValidName(query.PropertyName))
+                return Failure("InvalidName", "Supply one valid, case-sensitive WinUI name.");
+            return await WithWinUiErrors(async limit =>
+            {
+                var result = await winSdk.Names(item.Generation, query.PropertyName, limit);
+                if (result.Error != null) return WinUiError(result.Error);
+                return Result(new
+                {
+                    success = true, targetId, elementId, ownerElementId = elementId, source = "sdk",
+                    snapshotId = Guid.NewGuid().ToString("N"), kind = "ApplicationDeclared",
+                    complete = false, registration = "unverified",
+                    entries = result.DeclaredEntries!.ToDictionary(row => row.Name,
+                        row => new { row.Instance, row.Type, elementId = (string?)null }, StringComparer.Ordinal)
+                });
+            }, token, fromSdk: true);
+        }
         if (method == "validation" && HasWinUi)
             return await WithWinUiErrors(limit => WinUiValidationErrors(targetId, elementId, limit), token, fromSdk: true);
         if (winSdk != null && winApp == null) return RequiresOfficial();
@@ -107,33 +236,7 @@ internal sealed partial class PreviewSession
         if (result.Layout != null || result.Clipping != null)
             return LayoutReport(targetId, elementId, method, result);
         if (result.Resources is { } resources)
-        {
-            if (method != "resources" || result is not { Error: null, Triggers: null, Styles: null, Template: null,
-                Scope: null, Xaml: null, ViewModel: null, Scan: null, Source: null, Metadata: null } ||
-                resources.Chain.Count > Inspector.ResourceChain.MaxDictionaries ||
-                resources.Boundary is not ("Application" or "NoApplication" or "SkipToApp" or "SkipToTheme" or "SkipAll") ||
-                (query.PropertyName == null ? resources.Reference != "NotRequested" :
-                    resources.Reference is not ("Unknown" or "DynamicResource" or "DifferentKey")))
-                throw new InvalidDataException();
-            for (int i = 0; i < resources.Chain.Count; i++)
-            {
-                var row = resources.Chain[i];
-                if (row == null || !Guid.TryParseExact(row.DictionaryId, "N", out _) ||
-                    row.Layer is not ("Element" or "Style" or "Theme" or "Template" or "Application") ||
-                    (row.Layer == "Application" ? row.Distance != null : row.Distance is not (>= 0 and < 64)) ||
-                    (row.Layer is "Style" or "Theme" ? row.StyleDepth is not (>= 0 and < 128) : row.StyleDepth != null) ||
-                    (row.ParentIndex is int parent ? parent < 0 || parent >= i ||
-                        row.MergedIndex is not (>= 0 and < 128) : row.MergedIndex != null))
-                    throw new InvalidDataException();
-            }
-            return Result(new
-            {
-                success = true, targetId, elementId, resources.Reference, resources.Boundary, resources.Chain,
-                firstMatchId = resources.Chain.FirstOrDefault(row => row.ContainsKey)?.DictionaryId,
-                declaration = query.PropertyName == null ? "NotRequested" : "Unknown",
-                resolution = "Unknown", sourceEvaluated = false
-            });
-        }
+            return ResourceResult(targetId, elementId, method, query, result, resources);
         if (result.Triggers is { } triggers)
         {
             if (method != "triggers" || result is not { Error: null, Styles: null, Template: null, Scope: null,
@@ -320,7 +423,7 @@ internal sealed partial class PreviewSession
         if (method == "metadata" && result is { Metadata: { } metadata, Scan: null, Source: null })
             return Result(new { success = true, targetId, elementId, metadata });
         throw new InvalidDataException();
-    }, TimeSpan.FromSeconds(winApp == null ? 8 : 20), cancellationToken);
+    }
 
     private Task<CallToolResult> WinUiProperty(string targetId, string method, string? elementId,
         PropertyQuery query, CancellationToken token)
@@ -333,6 +436,7 @@ internal sealed partial class PreviewSession
             return WithWinUiErrors(async limit =>
             {
                 var facts = await winApp!.Layout(elementId, elementId == fieldId ? fieldPath : null, limit);
+                if (facts == null) return WinUiError("StaleElement");
                 return Result(new
                 {
                     success = true, targetId, elementId, framework = "winui", source = "winapp", unit = "dip",
@@ -354,6 +458,7 @@ internal sealed partial class PreviewSession
         return WithWinUiErrors(async limit =>
         {
             var reading = await winApp!.ValueSource(elementId, elementId == fieldId ? fieldPath : null, property, limit);
+            if (reading == null) return WinUiError("StaleElement");
             return Result(new
             {
                 success = true, targetId, elementId, framework = "winui", reading.Owner, reading.PropertyName,

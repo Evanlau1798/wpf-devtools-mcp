@@ -142,7 +142,8 @@ public sealed partial class WindowInspection
         foreach (var (item, id, expression) in expressions)
         {
             token.ThrowIfCancellationRequested();
-            if (!StoredBinding.TryRead(item, id, out var current) || !ReferenceEquals(expression, current))
+            if (!StoredBinding.TryRead(item, id, out var current, inspectTriggers: validation == null) ||
+                !ReferenceEquals(expression, current))
                 return new("StaleElement");
         }
         return new(Scan: new(visited.Count, checks, skipped, unresolved, found, properties.Coverage,
@@ -154,7 +155,7 @@ public sealed partial class WindowInspection
             if (++checks > 1_048_576) return false;
             if (id.ReadOnly) return true;
             if ((checks & 255) == 0) token.ThrowIfCancellationRequested();
-            if (!StoredBinding.TryRead(item, id, out var expression)) unresolved++;
+            if (!StoredBinding.TryRead(item, id, out var expression, inspectTriggers: validation == null)) unresolved++;
             if (expression == null) return true;
 
             owner ??= group!.DisplayOwner(item);

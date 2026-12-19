@@ -7,6 +7,17 @@ namespace WpfDevTools.Inspector;
 /// Call on the window dispatcher. The MCP host controls tool approval.</summary>
 public static class WpfInspectionHost
 {
+    /// <summary>Report a non-sensitive event your app already observes during this window's initialization.
+    /// Forward synchronously on its dispatcher, before Initialized. Does not enable or subscribe to diagnostics.
+    /// Records at most 128 built-in Button Width/Height reports; duplicate or incomplete evidence is not used.</summary>
+    public static void RecordStaticResource(Window window, System.Windows.Diagnostics.StaticResourceResolvedEventArgs resolution)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(resolution);
+        StaticResourceReports.Record(window, resolution.TargetObject, resolution.TargetProperty,
+            resolution.ResourceKey, resolution.ResourceDictionary);
+    }
+
     private const string ServerName = "WpfDevTools.Mcp.Server.exe";
 
     public static Task ListenAsync(Window window, CancellationToken stop = default) =>

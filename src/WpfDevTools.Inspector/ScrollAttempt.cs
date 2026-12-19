@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
 // Target bounds and viewport dimensions are in DIPs. Logical WPF offsets can be in content units.
 internal sealed record ScrollPosition(double HorizontalOffset, double VerticalOffset,
-    double ViewportWidth, double ViewportHeight, LayoutBox Bounds, string OffsetUnit)
+    double ViewportWidth, double ViewportHeight, LayoutBox Bounds, string OffsetUnit,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScrollPosition? Outer = null)
 {
     internal bool Valid() => Bounds != null && OffsetUnit is "dip" or "content" &&
         double.IsFinite(HorizontalOffset) && HorizontalOffset >= 0 &&
@@ -13,24 +15,35 @@ internal sealed record ScrollPosition(double HorizontalOffset, double VerticalOf
         double.IsFinite(ViewportHeight) && ViewportHeight > 0 &&
         double.IsFinite(Bounds.X) && double.IsFinite(Bounds.Y) &&
         double.IsFinite(Bounds.Width) && Bounds.Width > 0 &&
-        double.IsFinite(Bounds.Height) && Bounds.Height > 0;
+        double.IsFinite(Bounds.Height) && Bounds.Height > 0 &&
+        (Outer == null || Outer.Outer == null && Outer.Valid());
 
-    internal bool Inside() => Bounds.X >= -.05 && Bounds.Y >= -.05 &&
-        Bounds.X + Bounds.Width <= ViewportWidth + .05 &&
-        Bounds.Y + Bounds.Height <= ViewportHeight + .05;
+    internal bool Fits() => Bounds.Width <= ViewportWidth + .05 && Bounds.Height <= ViewportHeight + .05 &&
+        (Outer == null || Outer.Fits());
 
-    internal bool MovedFrom(ScrollPosition previous) => OffsetUnit == previous.OffsetUnit &&
-        (HorizontalOffset != previous.HorizontalOffset || VerticalOffset != previous.VerticalOffset);
+    private bool InsideLayer() => Bounds.X >= -.05 && Bounds.Y >= -.05 &&
+        Bounds.X + Bounds.Width <= ViewportWidth + .05 && Bounds.Y + Bounds.Height <= ViewportHeight + .05;
+
+    internal bool Inside() => InsideLayer() && (Outer == null || Outer.InsideLayer());
+
+    internal bool MovedFrom(ScrollPosition previous)
+    {
+        if (OffsetUnit != previous.OffsetUnit || Outer?.OffsetUnit != previous.Outer?.OffsetUnit) return false;
+        if (HorizontalOffset != previous.HorizontalOffset || VerticalOffset != previous.VerticalOffset) return true;
+        // An outer movement alone cannot account for a previously clipped inner target.
+        return Outer != null && previous.InsideLayer() && Outer.MovedFrom(previous.Outer!);
+    }
 }
 
 internal sealed record ScrollReport(string Status, ScrollPosition? Before = null, ScrollPosition? After = null)
 {
-    internal bool Valid() => Status switch
+    internal bool Valid(bool nested = false) => Status switch
     {
         "StaleElement" or "ScrollUnavailable" or "ScrollInterrupted" or "ScrollNotConfirmed" =>
             Before == null && After == null,
-        "AlreadyVisible" => Before != null && Before.Valid() && Before.Inside() && After == Before,
-        "Scrolled" => Before != null && Before.Valid() && !Before.Inside() && After != null &&
+        "AlreadyVisible" => Before != null && (Before.Outer != null) == nested && Before.Valid() && Before.Inside() && After == Before,
+        "Scrolled" => Before != null && (Before.Outer != null) == nested && Before.Valid() && Before.Fits() &&
+            !Before.Inside() && After != null &&
             After.Valid() && After.Inside() && After.MovedFrom(Before),
         _ => false
     };
@@ -112,8 +125,7 @@ internal abstract class ScrollAttempt
             if (!Current()) return new(sent ? "ScrollInterrupted" : "StaleElement");
             if (!sent)
             {
-                if (value?.Valid() != true || value.Bounds.Width > value.ViewportWidth + .05 ||
-                    value.Bounds.Height > value.ViewportHeight + .05) return new("ScrollUnavailable");
+                if (value?.Valid() != true || !value.Fits()) return new("ScrollUnavailable");
                 if (value.Inside()) return new("AlreadyVisible", value, value);
                 token.ThrowIfCancellationRequested();
                 before = value;

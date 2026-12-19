@@ -120,7 +120,9 @@ internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool? Atta
         var source = DependencyPropertyHelper.GetValueSource(node, Id);
         var type = Nullable.GetUnderlyingType(Id.PropertyType) ?? Id.PropertyType;
         // Never read object-typed values, input text, item collections or brush resources.
-        var value = type == typeof(bool) || type == typeof(int) || type == typeof(double) || type.IsEnum
+        var value = type == typeof(Thickness) && LocalValues.FourEdges(Id)
+            ? LocalValues.LayoutValue(StoredValue.Get(node, Id))
+            : type == typeof(bool) || type == typeof(int) || type == typeof(double) || type.IsEnum
             ? Scalar(StoredValue.Get(node, Id)) : ("Withheld", (JsonElement?)null);
         return new(Owner.Name, Id.Name, source.BaseValueSource.ToString(), source.IsExpression,
             source.IsAnimated, source.IsCoerced, source.IsCurrent, value.Item1, value.Item2);
@@ -131,7 +133,8 @@ internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool? Atta
         var type = node.GetType();
         var metadata = Id.GetMetadata(type);
         var fm = metadata as FrameworkPropertyMetadata;
-        var (state, value) = Scalar(metadata.DefaultValue);
+        var (state, value) = Id.PropertyType == typeof(Thickness) && LocalValues.FourEdges(Id)
+            ? LocalValues.LayoutValue(metadata.DefaultValue) : Scalar(metadata.DefaultValue);
         var propertyType = Nullable.GetUnderlyingType(Id.PropertyType) is { } underlying
             ? underlying.Name + "?" : Id.PropertyType.Name;
         return new(Owner.Name, Id.OwnerType.Name, Id.Name, type.Name, propertyType, Attached,

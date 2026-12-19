@@ -11,6 +11,7 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
     })!;
     private int id;
     private string? targetId;
+    internal bool CanReconstruct { get; private set; }
 
     internal async Task Connect(nint handle)
     {
@@ -25,6 +26,7 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
             framework = "winui", processId = Environment.ProcessId, windowHandle = handle.ToInt64()
         });
         targetId = connected.GetProperty("targetId").GetString();
+        CanReconstruct = connected.GetProperty("capabilities").EnumerateArray().Any(c => c.GetString() == "serializeToXaml");
     }
 
     internal async Task<string> Select(string key, string value)
@@ -33,11 +35,44 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         return (await Call("select_winui_field", args)).GetProperty("elementId").GetString()!;
     }
 
+    internal Task<JsonElement> Button(string elementId, string? error = null) =>
+        Call("get_interaction_readiness", new { targetId, elementId }, error);
+
+    internal Task<JsonElement> SampleValidation(string elementId, string? code = null) =>
+        Call("get_validation_errors", new { targetId, elementId, observe = true }, code);
+
     internal async Task Highlight(string elementId, int duration, string expected)
     {
         var result = await Call("highlight_element", new { targetId, elementId, duration });
         if (result.GetProperty("status").GetString() != expected)
             throw new InvalidOperationException($"Expected {expected}.");
+    }
+
+    internal Task<JsonElement> Resources(string elementId, string resourceKey, string? error = null, string? propertyName = null) =>
+        Call("get_resource_chain", new { targetId, elementId, resourceKey, propertyName }, error);
+
+    internal Task<JsonElement> RejectTemplate(string elementId, string code) =>
+        Call("get_template_tree", new { targetId, elementId }, code);
+
+    internal Task<JsonElement> RejectStyle(string elementId, string code) =>
+        Call("get_applied_styles", new { targetId, elementId }, code);
+
+    internal Task<JsonElement> Scope(string elementId, string? name = null, string? code = null) =>
+        Call("get_namescope", new { targetId, elementId, name }, code);
+    internal Task<JsonElement> Handlers(string elementId, string? error = null, string eventName = "BringIntoViewRequested",
+        string? ownerType = null) => Call("get_event_handlers", new { targetId, elementId, eventName, ownerType }, error);
+
+    internal Task<JsonElement> RejectList(string listName, string error) =>
+        Call("select_winui_field", new { targetId, listName }, error);
+
+    internal Task<JsonElement> Ambiguous(string sdkName) =>
+        Call("select_winui_field", new { targetId, sdkName }, "AmbiguousElement");
+
+    internal async Task RejectXaml(string? elementId, string code)
+    {
+        var reply = await Call("serialize_to_xaml", new { targetId, elementId }, code);
+        if (reply.TryGetProperty("xaml", out _) || reply.TryGetProperty("nodes", out _))
+            throw new InvalidOperationException("Rejected XAML included a partial fragment.");
     }
 
     internal Task<JsonElement> Tree(string? id = null, int? size = null, bool? compare = null,
@@ -60,8 +95,18 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         await Tree(cursor: cursor, error: "StaleCursor");
     }
 
+    internal Task<JsonElement> Nested(string elementId, string? code = null) =>
+        Call("scroll_to_element", new { targetId, elementId, nested = true }, code);
+
     internal Task<JsonElement> Scroll(string elementId, string? error = null) =>
         Call("scroll_to_element", new { targetId, elementId }, error);
+
+    internal Task<JsonElement> RowSamples(string elementId, string action = "start", string? observationId = null,
+        string? error = null) => Call("find_binding_leaks",
+        new { targetId, elementId, action, propertyName = "Width", threshold = 1, observationId, sampleRows = true }, error);
+
+    internal Task<JsonElement> RejectRowObservation(string elementId) => Call("find_binding_leaks",
+        new { targetId, elementId, propertyName = "Width", sampleRows = true }, "Unsupported");
 
     internal Task<JsonElement> Retention(string elementId, string action = "start", string? observationId = null,
         string? error = null) => Call("find_binding_leaks",
@@ -117,7 +162,8 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         bool failed = expectedError != null;
         if (result.GetProperty("isError").GetBoolean() != failed || data.GetProperty("success").GetBoolean() == failed ||
             failed && data.GetProperty("code").GetString() != expectedError)
-            throw new InvalidOperationException($"Unexpected {name} result. Expected {expectedError ?? "success"}.");
+            throw new InvalidOperationException($"Unexpected {name} result. Expected {expectedError ?? "success"}; " +
+                $"observed {(data.TryGetProperty("code", out var code) ? code.GetString() : "success")}.");
         return data;
     }
 
@@ -134,8 +180,29 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
                     throw new InvalidOperationException($"MCP rejected {method} ({reply.RootElement.GetProperty("error").GetProperty("message").GetString()}).");
                 return result.Clone();
             }
+            if (reply.RootElement.TryGetProperty("method", out var name) &&
+                name.GetString() is { } verb && verb.StartsWith("notifications/wpf-devtools/"))
+            {
+                if (batches.Count > 0) throw new InvalidOperationException("Unexpected event batch.");
+                batches.Add((verb, reply.RootElement.GetProperty("params").Clone()));
+            }
         }
         throw new EndOfStreamException();
+    }
+
+    private readonly List<(string Method, JsonElement Body)> batches = [];
+
+    internal JsonElement SingleBatch(string method, string elementId, string subscriptionId)
+    {
+        var item = batches.Single();
+        if (item.Method != "notifications/wpf-devtools/" + method ||
+            item.Body.GetProperty("targetId").GetString() != targetId ||
+            item.Body.GetProperty("elementId").GetString() != elementId ||
+            item.Body.GetProperty("subscriptionId").GetString() != subscriptionId ||
+            item.Body.GetProperty("source").GetString() != "sdk")
+            throw new InvalidOperationException("Misdirected WinUI event batch.");
+        batches.Clear();
+        return item.Body;
     }
 
     private bool deliberatelyExited;

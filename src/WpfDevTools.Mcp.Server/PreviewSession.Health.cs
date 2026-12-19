@@ -85,19 +85,26 @@ internal sealed partial class PreviewSession
                             elapsedMs = sdkElapsed
                         });
                 }
-                var officialStart = Stopwatch.GetTimestamp();
-                return await WithWinUiErrors(async limit =>
+                return await HandleWinUiFaults(async () =>
                 {
-                    var surface = await winApp!.ProbeSurface(limit);
+                    var officialStart = Stopwatch.GetTimestamp();
+                    var surface = await winApp!.ProbeSurface(token);
+                    var officialEnd = Stopwatch.GetTimestamp();
+                    // The SDK can disappear while WinApp runs. Finish both checks before reporting a time.
+                    await CheckCompanion(fromSdk: false, token);
+                    var finished = Stopwatch.GetTimestamp();
                     return Result(new
                     {
                         success = true, targetId, probe = "winui-surface",
                         processId = surface.ProcessId, windowHandle = surface.Window,
-                        elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                        surfaceElapsedMs = Stopwatch.GetElapsedTime(officialStart).TotalMilliseconds,
-                        dispatcherElapsedMs = sdkElapsed
+                        elapsedMs = Stopwatch.GetElapsedTime(started, finished).TotalMilliseconds,
+                        surfaceElapsedMs = Stopwatch.GetElapsedTime(officialStart, officialEnd).TotalMilliseconds,
+                        surface.ProcessStartMs, surface.CliElapsedMs,
+                        dispatcherElapsedMs = sdkElapsed,
+                        dispatcherRecheckMs = sdkElapsed == null ? (double?)null :
+                            Stopwatch.GetElapsedTime(officialEnd, finished).TotalMilliseconds
                     });
-                }, token, alreadyProbed: true);
+                }, fromSdk: false);
             }
 
             if (pipe == null || selected?.IsCurrent() != true)

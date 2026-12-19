@@ -38,7 +38,7 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
         {
             if (Convert.ToHexString(await SHA256.HashDataAsync(client.executable, token)) != Digest)
                 throw new WinUiFault("WinAppVersion");
-            client.root = await client.Surface(token);
+            client.root = (await client.Surface(token)).Root;
             return client;
         }
         catch { client.Dispose(); throw; }
@@ -56,16 +56,19 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
         lease.Check(leaseFile, app);
     }
 
-    internal async Task<(int ProcessId, long Window)> ProbeSurface(CancellationToken token)
+    internal async Task<(int ProcessId, long Window, double ProcessStartMs, double CliElapsedMs)>
+        ProbeSurface(CancellationToken token)
     {
-        if (await Surface(token) != root) throw new WinUiFault("WinUiWindowChanged");
-        return (lease.Id, lease.Window);
+        var surface = await Surface(token);
+        if (surface.Root != root) throw new WinUiFault("WinUiWindowChanged");
+        return (lease.Id, lease.Window, surface.ProcessStartMs, surface.CliElapsedMs);
     }
 
-    private async Task<string> Surface(CancellationToken token)
+    private async Task<(string Root, double ProcessStartMs, double CliElapsedMs)> Surface(CancellationToken token)
     {
-        using var doc = await Call("Surface.list", [], token);
-        return WinAppWire.Root(doc, lease.Window);
+        var call = await RunCli("Surface.list", [], token);
+        using var doc = call.Document;
+        return (WinAppWire.Root(doc, lease.Window), call.ProcessStartMs, call.CliElapsedMs);
     }
 
     public async Task<FieldPath> Locate(string name, string automationId, CancellationToken token)
@@ -126,7 +129,11 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
         return visible;
     }
 
-    private async Task<JsonDocument> Call(string method, string[] criteria, CancellationToken token)
+    private async Task<JsonDocument> Call(string method, string[] criteria, CancellationToken token) =>
+        (await RunCli(method, criteria, token)).Document;
+
+    private async Task<(JsonDocument Document, double ProcessStartMs, double CliElapsedMs)>
+        RunCli(string method, string[] criteria, CancellationToken token)
     {
         var start = new ProcessStartInfo(lease.Cli)
         {
@@ -142,7 +149,10 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
 
         Check();
         token.ThrowIfCancellationRequested();
+        // Process.Start returning is not a CLI-ready signal. Time creation inside the full call.
+        var started = Stopwatch.GetTimestamp();
         using var child = Process.Start(start) ?? throw new WinUiFault("WinAppFailed");
+        double creationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         child.StandardInput.Close();
         try
         {
@@ -152,8 +162,9 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
                 method == "VisualTree.enumerate" ? 4_194_304 : 32_768, token);
             await child.WaitForExitAsync(token);
             await drain;
+            double cliMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             Check();
-            return WinAppWire.Parse(bytes, child.ExitCode, lease.Id, method);
+            return (WinAppWire.Parse(bytes, child.ExitCode, lease.Id, method), creationMs, cliMs);
         }
         finally
         {

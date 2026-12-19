@@ -19,7 +19,7 @@ public sealed partial class WindowInspection
     private PropertySource ObserveLocal(string id, string name, DependencyObject node, WpfProperty property)
     {
         var reading = property.Observe(node);
-        if (node is not FrameworkElement field || field is PasswordBox || !LocalValues.Supports(property.Id) ||
+        if (node is not FrameworkElement field || field is PasswordBox || !LocalValues.Supports(field, property.Id) ||
             RequiresCustomChildren(id) || reading.Value == null || TreeRoot(id) is not { } root ||
             !ReferenceEquals(ResolveVisual(root, visible: true), field)) return reading;
         var type = property.Id.PropertyType.Name;
@@ -58,7 +58,7 @@ public sealed partial class WindowInspection
             var type = before.PropertyType!;
             var value = request.Value is { } input ? LocalValues.Parse(type, input) : null;
             if (LocalValues.Parse(type, request.ExpectedValue) == null ||
-                !request.Clear && request.StyleAction != "restore" && (value == null || !dp.IsValidValue(value)))
+                !request.Clear && request.StyleAction != "restore" && (value == null || !LocalValues.ValidProposal(dp, value)))
                 return request.Report("InvalidPropertyValue");
 
             var live = scope.Property.Observe(field);

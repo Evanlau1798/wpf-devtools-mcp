@@ -76,7 +76,8 @@ internal sealed partial class PreviewSession
 
         address = Guid.NewGuid().ToString("N");
         string[] official = winApp == null ? [] :
-            ["namedText", "visibility", "visibilitySource", "textBinding", "visualCount", "visualTree", "dpValueSource", "layoutInfo"];
+            ["namedText", "visibility", "visibilitySource", "textBinding", "widthBinding", "widthDeclaration", "bindingDeclaration",
+             "eventDeclaration", "visualCount", "visualTree", "dpValueSource", "layoutInfo"];
         var sdk = new List<string>();
         if (winSdk != null)
         {
@@ -87,13 +88,26 @@ internal sealed partial class PreviewSession
             if (winSdk.DataInspection) sdk.AddRange(["bindings", "viewModel"]);
             if (winSdk.ModelCommands) sdk.AddRange(["modelCommands", "evaluateCommands"]);
             if (winSdk.CommandExecution) sdk.Add("executeCommand");
+            if (winSdk.DecimalCommandParameter) sdk.Add("decimalCommandParameter");
             if (winSdk.LayoutInvalidation) sdk.Add("invalidateLayout");
             if (winSdk.PropertyWatches) sdk.Add("watchDpChanges");
+            if (winSdk.RegisteredHandlers) sdk.Add("registeredHandlers");
             if (winSdk.EventTracing) sdk.Add("traceRoutedEvents");
             if (winSdk.RenderStats) sdk.Add("renderStats");
             if (winSdk.BindingRetention) sdk.Add("bindingRetention");
+            if (winSdk.BindingRows) sdk.Add("bindingRows");
             if (winSdk.Scrolling) sdk.Add("scrollToElement");
+            if (winSdk.NestedScrolling) sdk.Add("nestedScroll");
             if (winSdk.ContentTrees) sdk.Add("logicalTree");
+            if (winSdk.XamlSnippets) sdk.Add("serializeToXaml");
+            if (winSdk.DeclaredNames) sdk.Add("declaredNames");
+            if (winSdk.LayoutBindings) sdk.Add("layoutBindings");
+            if (winSdk.ListBindings) sdk.Add("listBindings");
+            if (winSdk.TemplateBindings) sdk.Add("templateBindings");
+            if (winSdk.ExplicitStyles) sdk.Add("explicitStyles");
+            if (winSdk.PropertyMetadata) sdk.Add("propertyMetadata");
+            if (winSdk.ButtonState) sdk.Add("buttonState");
+            if (winSdk.LayoutValues) sdk.Add("layoutValues");
             if (winSdk.NamedElements) sdk.AddRange(["namedElements", "highlightElement"]);
         }
         var providers = new List<object>();
@@ -105,7 +119,7 @@ internal sealed partial class PreviewSession
 
     public Task<CallToolResult> SelectWinUi(string targetId, CancellationToken cancellationToken,
         string? name = null, string? automationId = null, string? validationKey = null, string? rootKey = null,
-        string? sdkName = null) =>
+        string? sdkName = null, string? listName = null) =>
         WinUiOperation(targetId, async token =>
     {
         if (stateRoot != null)
@@ -113,26 +127,32 @@ internal sealed partial class PreviewSession
             await winSdk!.ClearRoot(token);
             stateRoot = null;
         }
-        if (sdkElement != null)
-        {
+        // A direct SDK reselect releases the previous field and decides if the
+        // same instance can resume explicit row samples. Every other selection
+        // retires the weak cohort, even when its last field ID already expired.
+        bool reselect = winSdk?.BindingRows == true && sdkName != null && listName == null &&
+            name == null && automationId == null && rootKey == null && validationKey == null &&
+            WpfDevTools.Inspector.WinUiMessage.ValidName(sdkName);
+        if (!reselect && (sdkElement != null || winSdk?.BindingRows == true))
             await winSdk!.ClearElement(token);
-            sdkElement = null;
-        }
+        sdkElement = null;
         validationSelection = null;
         fieldId = null;
         fieldPath = null;
         winApp?.ClearTree();
-        if (sdkName != null)
+        if ((listName ?? sdkName) is { } field)
         {
             if (name != null || automationId != null || validationKey != null || rootKey != null ||
-                !WpfDevTools.Inspector.WinUiMessage.ValidName(sdkName))
-                return Failure("InvalidField", "Use sdkName alone with the exact name of one loaded element.");
-            if (winSdk?.NamedElements != true)
-                return Failure("Unsupported", "This window did not advertise namedElements in its SDK provider.");
-            var result = await winSdk.SelectElement(sdkName, token);
+                sdkName != null && listName != null || !WpfDevTools.Inspector.WinUiMessage.ValidName(field))
+                return Failure("InvalidField", "Use only listName or only sdkName, with the exact name of one loaded element.");
+            if (winSdk?.NamedElements != true || listName != null && !winSdk.ListBindings)
+                return Failure("Unsupported", "The SDK needs namedElements. A list also needs listBindings.");
+            var result = await winSdk.SelectElement(field, token, listName != null);
             if (result.Error != null) return WinUiError(result.Error);
             string elementId = Guid.NewGuid().ToString("N");
             sdkElement = (elementId, result.Generation!.Value);
+            if (listName != null)
+                return Result(new { success = true, targetId, elementId, source = "sdk", scope = "listBindings" });
             return Result(new { success = true, targetId, elementId, source = "sdk" });
         }
         if (rootKey != null)
@@ -157,7 +177,7 @@ internal sealed partial class PreviewSession
         await winApp.VerifyKey(fieldPath, token);
         fieldId = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId, elementId = fieldId });
-    }, cancellationToken, fromSdk: validationKey != null || rootKey != null || sdkName != null);
+    }, cancellationToken, fromSdk: validationKey != null || rootKey != null || sdkName != null || listName != null);
 
     public Task<CallToolResult> ReadWinUi(string targetId, string elementId, string field,
         CancellationToken cancellationToken) => WinUiOperation(targetId, async token =>
@@ -190,16 +210,19 @@ internal sealed partial class PreviewSession
         }
     }
 
-    private async Task<CallToolResult> WithWinUiErrors(Func<CancellationToken, Task<CallToolResult>> operation,
-        CancellationToken token, bool fromSdk = false, bool alreadyProbed = false)
-    {
-        try
+    private Task<CallToolResult> WithWinUiErrors(Func<CancellationToken, Task<CallToolResult>> operation,
+        CancellationToken token, bool fromSdk = false) =>
+        HandleWinUiFaults(async () =>
         {
-            if (!alreadyProbed) await CheckCompanion(fromSdk, token);
+            await CheckCompanion(fromSdk, token);
             var result = await operation(token);
             await CheckCompanion(fromSdk, token);
             return result;
-        }
+        }, fromSdk);
+
+    private async Task<CallToolResult> HandleWinUiFaults(Func<Task<CallToolResult>> operation, bool fromSdk)
+    {
+        try { return await operation(); }
         catch (WinUiFault e)
         {
             if (e.Message is "StaleElement" or "FieldNotFound" or "AmbiguousField" or "UnsupportedField")
@@ -234,6 +257,13 @@ internal sealed partial class PreviewSession
         "FieldNotVisible" => "Check regionVisibility, parentVisibility and visibility. Verify the record ID.",
         "InvalidField" => "Use text, textBinding, regionVisibility, parentVisibility or visibility. Append Source to a visibility field for its origin.",
         "UnsupportedProperty" => "Use Width or Visibility. For WinUI Button, try local Height or the Style and Template sources.",
+        "TemplateUnavailable" => "No bounded, connected subtree with live TemplatedParent binding evidence was verified.",
+        "StylesUnavailable" => "A complete explicit chain of up to 32 built-in target types could not be verified.",
+        "ValueUnavailable" => "No verified pair of current and animation base values was available.",
+        "MetadataUnavailable" => "No verified built-in default was available for this type.",
+        "ScopeUnavailable" => "Select a loaded SDK owner with an active WinUiNameMap. No native lookup was performed.",
+        "XamlUnavailable" => "Select a loaded SDK element with a supported content model.",
+        "XamlLimit" => "Select a smaller subtree (128 nodes and depth 48 at most).",
         "SourceUnavailable" => "The effective source for this property could not be identified.",
         "FieldTooLong" => "The text exceeded the preview limit. No partial result is available.",
         "TreeLimit" => "The WinUI surface exceeds 12000 nodes. No total is available.",

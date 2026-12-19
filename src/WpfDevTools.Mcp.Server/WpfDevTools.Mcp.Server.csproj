@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(LocalHttp)' == 'true'">$(DefineConstants);LOCAL_HTTP</DefineConstants>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Version>0.1.0-dev</Version>
   </PropertyGroup>
@@ -17,8 +18,22 @@
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../scripts/Start-WinUiDebugApp.ps1" Link="Start-WinUiDebugApp.ps1"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" Condition="'$(LocalHttp)' == 'true'" />
     <ProjectReference Include="../WpfDevTools.Inspector/WpfDevTools.Inspector.csproj" />
     <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.750501" />
     <PackageReference Include="ModelContextProtocol.Core" Version="1.4.0" />
   </ItemGroup>
+  <!-- Skipping restore can otherwise leave a successful build missing its runtime. -->
+  <Target Name="CheckLocalHttpRuntime" BeforeTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and Exists('$(ProjectAssetsFile)')">
+    <ItemGroup>
+      <GenerateRuntimeConfigurationFilesInputs Include="$(ProjectAssetsFile);$(MSBuildProjectFullPath)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <HasHttpRuntime>$([System.IO.File]::ReadAllText('$(ProjectAssetsFile)').Contains('&quot;Microsoft.AspNetCore.App&quot;'))</HasHttpRuntime>
+    </PropertyGroup>
+    <Error Condition="('$(LocalHttp)' == 'true' and '$(HasHttpRuntime)' != 'true') or
+                      ('$(LocalHttp)' != 'true' and '$(HasHttpRuntime)' == 'true')"
+           Text="Restore with the same LocalHttp setting as the build before using --no-restore." />
+  </Target>
 </Project>

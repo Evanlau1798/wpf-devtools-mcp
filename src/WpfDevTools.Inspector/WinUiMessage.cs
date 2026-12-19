@@ -4,6 +4,17 @@ using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
+internal sealed record HandlerEntry(
+    [property: System.Text.Json.Serialization.JsonRequired] string Key,
+    [property: System.Text.Json.Serialization.JsonRequired] bool HandledEventsToo)
+{
+    internal const int Limit = 48;
+
+    internal static bool Valid(HandlerEntry[]? entries) =>
+        entries is { Length: <= Limit } && entries.All(item => item != null && WinUiMessage.ValidKey(item.Key)) &&
+        entries.Select(item => item.Key).Distinct(StringComparer.Ordinal).Count() == entries.Length;
+}
+
 internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Guid Session, string Method,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CustomValidation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ValidationKey = null,
@@ -41,6 +52,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Scrolling = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScrollReport? Scroll = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingRetention = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingRows = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionRequest? Retention = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionReply? Cohort = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RenderStats = null,
@@ -51,18 +63,54 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? XamlSnippets = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SnippetNode[]? Snippet = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeclaredNames = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeclaredName[]? DeclaredEntries = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyMetadata = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WinUiDefinition? Definition = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NestedScrolling = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? TemplateBindings { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WinUiTemplate? TemplateParts { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LayoutBindings { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ListBindings { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ExplicitStyles { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WinUiStyles? StyleChain { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LayoutValues { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WinUiLayoutValue? LayoutValue { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RegisteredHandlers { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RegisteredEvent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HandlerEntry[]? HandlerEntries { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? DecimalCommandParameter { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ButtonState { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PublishedButton? Button { get; init; }
+
     internal const int Current = 1;
     internal static Task<WinUiMessage> Read(Stream stream, CancellationToken token) =>
         PipeFrame.ReadAsync<WinUiMessage>(stream, token);
-
     internal Task Write(Stream stream, CancellationToken token) =>
         PipeFrame.WriteAsync(stream, JsonSerializer.SerializeToUtf8Bytes(this, PipeFrame.Options), token);
 
     internal static bool ValidKey(string? key) => key is { Length: > 0 and <= 64 } &&
         char.IsAsciiLetter(key[0]) && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
-
     internal static bool ValidName(string? name) => name is { Length: > 0 and <= 128 } &&
         (name[0] == '_' || char.IsLetter(name[0])) && name.All(c => char.IsLetterOrDigit(c) || c == '_');
 
@@ -70,25 +118,44 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
         bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false,
         bool watchesAvailable = false, bool tracingAvailable = false, bool framesAvailable = false,
-        bool retentionAvailable = false, bool scrollAvailable = false, bool contentTrees = false)
+        bool retentionAvailable = false, bool scrollAvailable = false, bool contentTrees = false,
+        bool xamlSnippets = false, bool declaredNames = false, bool metadataAvailable = false,
+        bool stylesAvailable = false, bool layoutBindings = false, bool templateBindings = false,
+        bool layoutValues = false, bool registeredHandlers = false, bool listBindings = false, bool bindingRows = false,
+        bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false)
     {
+        if (Method == "buttonState")
+            return elementsAvailable && buttonState && Generation > 0 &&
+                this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation);
+        if (ButtonState != null || Button != null) return false;
+        if (Method == "registeredHandlers")
+            return elementsAvailable && registeredHandlers && Generation > 0 && RouteRequest.KnownEvent(RegisteredEvent) &&
+                this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation)
+                    { RegisteredEvent = RegisteredEvent };
+        if (RegisteredHandlers != null || RegisteredEvent != null || HandlerEntries != null) return false;
         if (CustomValidation != null || Error != null || Validation != null || VisualStates != null ||
             StateGroups != null || NamedElements != null || Status != null) return false;
         if (LayoutGeometry != null || Geometry != null || DataInspection != null || Binding != null || Model != null)
             return false;
         if (ModelCursor != null && (Method != "viewModel" || !ModelPages.Key(ModelCursor))) return false;
-        if (ModelCommands != null || CommandExecution != null || CommandResult != null) return false;
+        if (ModelCommands != null || CommandExecution != null || DecimalCommandParameter != null || CommandResult != null)
+            return false;
         if (LayoutInvalidation != null) return false;
         if (Reading != null || Edited != null || BindingUpdates != null || Updated != null) return false;
         if (PropertyWatches != null || History != null) return false;
         if (EventTracing != null || Route != null || RenderStats != null || Frames != null) return false;
-        if (BindingRetention != null || Cohort != null) return false;
-        if (Scrolling != null || Scroll != null) return false;
+        if (BindingRetention != null || BindingRows != null || Cohort != null) return false;
+        if (Scrolling != null || NestedScrolling != null || Scroll != null) return false;
+        if (TemplateBindings != null || TemplateParts != null) return false;
+        if (ListBindings != null || LayoutBindings != null || ExplicitStyles != null || StyleChain != null) return false;
+        if (PropertyMetadata != null || Definition != null || LayoutValues != null || LayoutValue != null) return false;
+        if (DeclaredNames != null || DeclaredEntries != null) return false;
+        if (XamlSnippets != null || Snippet != null) return false;
         if (ContentTrees != null || Tree != null || (Method == "logical") != (Query != null)) return false;
-        if (Method == "retention")
-            return elementsAvailable && retentionAvailable && Generation > 0 && Duration == null && Command == null &&
-                RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null && Watch == null &&
-                ModelRead == null && Edit == null && Update == null && Trace == null && Retention?.Valid() == true;
+        if (Method is "retention" or "rowRetention")
+            return elementsAvailable && retentionAvailable && (Method == "retention" || bindingRows) &&
+                Generation > 0 && Retention?.Valid() == true && this == new WinUiMessage(Version, Id,
+                    Registration, Session, Method, Generation: Generation, Retention: Retention);
         if (Retention != null) return false;
         if (Method == "traceRoute")
             return elementsAvailable && tracingAvailable && Generation > 0 && Duration == null && Command == null &&
@@ -120,16 +187,32 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (CommandQuery.Method(Method))
             return elementsAvailable && commandsAvailable && Generation > 0 && Duration == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
-                Command?.Valid(Method) == true;
+                Command?.Valid(Method) == true && (decimalCommandParameter || Command.Parameter?.ValueKind != JsonValueKind.Object);
         if (Command != null) return false;
         if (Method is "binding" or "viewModel")
             return elementsAvailable && dataAvailable && Generation > 0 && RootKey == null &&
                 ValidationKey == null && SdkName == null && Duration == null &&
-                (Method == "binding" ? PublishedBinding.Supported(PropertyName) : PublishedModel.Filter(PropertyName));
+                (Method == "binding" ? PublishedBinding.Supported(PropertyName, layoutBindings, listBindings) : PublishedModel.Filter(PropertyName));
+        if (Method == "layoutValue")
+            return elementsAvailable && layoutValues && Generation > 0 && RootKey == null &&
+                ValidationKey == null && SdkName == null && Duration == null && WinUiDefinition.Writable(PropertyName);
+        if (Method == "metadata")
+            return elementsAvailable && metadataAvailable && Generation > 0 && RootKey == null &&
+                ValidationKey == null && SdkName == null && Duration == null && WinUiDefinition.Canonical(PropertyName) != null;
         if (PropertyName != null) return false;
-        if (Method == "scroll")
-            return elementsAvailable && scrollAvailable && Generation > 0 && RootKey == null &&
-                ValidationKey == null && SdkName == null && Duration == null;
+        if (Method == "scope")
+            return elementsAvailable && declaredNames && Generation > 0 && RootKey == null &&
+                ValidationKey == null && (SdkName == null || ValidName(SdkName)) && Duration == null;
+        if (Method is "scroll" or "nestedScroll" or "xaml" or "styles" or "template")
+            return elementsAvailable && Generation > 0 && RootKey == null && ValidationKey == null &&
+                SdkName == null && Duration == null && (Method switch
+                {
+                    "scroll" => scrollAvailable,
+                    "nestedScroll" => scrollAvailable && nestedScrolling,
+                    "xaml" => xamlSnippets,
+                    "styles" => stylesAvailable,
+                    _ => templateBindings
+                });
         if (Method == "logical")
             return elementsAvailable && contentTrees && Generation > 0 && RootKey == null &&
                 ValidationKey == null && SdkName == null && Duration == null && Query!.Valid(null, true);
@@ -137,12 +220,13 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             return elementsAvailable && geometryAvailable && (Method == "geometry" || invalidationAvailable) &&
                 Generation > 0 && RootKey == null &&
                 ValidationKey == null && SdkName == null && Duration == null;
-        if (Method is "selectElement" or "clearElement" or "highlight")
+        if (Method is "selectElement" or "selectList" or "clearElement" or "highlight")
         {
             if (!elementsAvailable || RootKey != null || ValidationKey != null) return false;
             return Method switch
             {
-                "selectElement" => ValidName(SdkName) && Duration == null && Generation == null,
+                "selectList" when !listBindings || !dataAvailable => false,
+                "selectElement" or "selectList" => ValidName(SdkName) && Duration == null && Generation == null,
                 "clearElement" => SdkName == null && Duration == null && Generation == null,
                 _ => SdkName == null && Generation > 0 && Duration is >= 0 and <= 30_000
             };
@@ -169,11 +253,25 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
+        if (Method == "buttonState")
+            return request.ValidRequest(false, elementsAvailable: true, buttonState: true) &&
+                this == (request with { Button = Button, Error = Error }) &&
+                (Error == null ? Button?.Valid() == true : Button == null && Error is "Unsupported" or "StaleElement");
+        if (Button != null || ButtonState != null && (Method != "connect" || ButtonState != true || NamedElements != true))
+            return false;
+        if (Method == "registeredHandlers")
+            return request.ValidRequest(false, elementsAvailable: true, registeredHandlers: true) &&
+                this == (request with { HandlerEntries = HandlerEntries, Error = Error }) &&
+                (Error == null ? HandlerEntry.Valid(HandlerEntries) : HandlerEntries == null && Error == "StaleElement");
+        if (RegisteredEvent != null || HandlerEntries != null || RegisteredHandlers != null &&
+            (Method != "connect" || RegisteredHandlers != true || NamedElements != true)) return false;
         if (RootKey != null || VisualStates != null && (Method != "connect" || VisualStates != true)) return false;
         if (SdkName != null || NamedElements != null && (Method != "connect" || NamedElements != true)) return false;
         if (LayoutGeometry != null && (Method != "connect" || LayoutGeometry != true || NamedElements != true)) return false;
         if (LayoutInvalidation != null && (Method != "connect" || LayoutInvalidation != true || LayoutGeometry != true)) return false;
         if (DataInspection != null && (Method != "connect" || DataInspection != true || NamedElements != true)) return false;
+        if (DecimalCommandParameter != null && (Method != "connect" || DecimalCommandParameter != true || ModelCommands != true))
+            return false;
         if (CommandExecution != null && (Method != "connect" || CommandExecution != true || ModelCommands != true))
             return false;
         if (ModelCursor != null || PropertyName != null || Command != null ||
@@ -187,28 +285,64 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             (Method == "renderStats") != (Frames != null)) return false;
         if (Trace != null || EventTracing != null &&
             (Method != "connect" || EventTracing != true || NamedElements != true)) return false;
+        if (TemplateBindings != null && (Method != "connect" || TemplateBindings != true || NamedElements != true) ||
+            TemplateParts != null && Method != "template") return false;
+        if (ListBindings != null && (Method != "connect" || ListBindings != true || DataInspection != true)) return false;
+        if (LayoutBindings != null && (Method != "connect" || LayoutBindings != true || DataInspection != true))
+            return false;
+        if (ExplicitStyles != null && (Method != "connect" || ExplicitStyles != true || NamedElements != true) ||
+            StyleChain != null && Method != "styles") return false;
+        if (LayoutValues != null && (Method != "connect" || LayoutValues != true || NamedElements != true) ||
+            LayoutValue != null && Method != "layoutValue") return false;
+        if (PropertyMetadata != null && (Method != "connect" || PropertyMetadata != true || NamedElements != true) ||
+            Definition != null && Method != "metadata") return false;
+        if (DeclaredNames != null && (Method != "connect" || DeclaredNames != true || NamedElements != true) ||
+            DeclaredEntries != null && Method != "scope") return false;
+        if (XamlSnippets != null && (Method != "connect" || XamlSnippets != true || NamedElements != true) ||
+            Snippet != null && Method != "xaml") return false;
         if (Query != null || ContentTrees != null && (Method != "connect" || ContentTrees != true ||
             NamedElements != true) || (Method == "logical") != (Tree != null)) return false;
         if (Scrolling != null && (Method != "connect" || Scrolling != true || NamedElements != true) ||
-            (Method == "scroll") != (Scroll != null)) return false;
+            NestedScrolling != null && (NestedScrolling != true || Scrolling != true) ||
+            (Method is "scroll" or "nestedScroll") != (Scroll != null)) return false;
         if (Retention != null || BindingRetention != null &&
             (Method != "connect" || BindingRetention != true || NamedElements != true)) return false;
-        if (Method == "retention")
-            return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
-                Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
-                CommandResult == null && Reading == null && Edited == null && Updated == null &&
-                History == null && Route == null && request.Retention != null && Cohort?.Valid(request.Retention) == true;
+        if (BindingRows != null && (BindingRows != true || BindingRetention != true)) return false;
+        if (Method is "retention" or "rowRetention")
+            return request.ValidRequest(false, elementsAvailable: true, retentionAvailable: true, bindingRows: true)
+                && this == (request with { Retention = null, Cohort = Cohort }) && Cohort?.Valid(request.Retention!) == true;
         if (Cohort != null) return false;
+        if (Method is "metadata" or "scope" or "xaml" or "styles" or "template" or "layoutValue")
+        {
+            if (Generation is not > 0 || Generation != request.Generation || Binding != null || Model != null ||
+                StateGroups != null || Validation != null || Geometry != null || Duration != null || Status != null ||
+                CommandResult != null || Reading != null || Edited != null || Updated != null ||
+                History != null || Route != null) return false;
+            return Method switch
+            {
+                "template" => Error == null ? TemplateParts?.Valid() == true :
+                    TemplateParts == null && Error is "StaleElement" or "TemplateUnavailable",
+                "styles" => Error == null ? StyleChain?.Valid() == true :
+                    StyleChain == null && Error is "StaleElement" or "StylesUnavailable",
+                "layoutValue" => Error == null ? LayoutValue?.Valid(request.PropertyName) == true :
+                    LayoutValue == null && Error is "StaleElement" or "ValueUnavailable" or "UnsupportedProperty",
+                "metadata" => Error == null ? Definition?.Valid(request.PropertyName) == true :
+                    Definition == null && Error is "StaleElement" or "MetadataUnavailable" or "UnsupportedProperty",
+                "scope" => Error == null ? DeclaredName.Valid(DeclaredEntries, request.SdkName) :
+                    DeclaredEntries == null && Error is "StaleElement" or "ScopeUnavailable",
+                _ => Error == null ? SnippetNode.ValidWinUi(Snippet) :
+                    Snippet == null && Error is "StaleElement" or "XamlLimit" or "XamlUnavailable"
+            };
+        }
         if (Method == "logical")
             return Generation > 0 && Generation == request.Generation && Binding == null && Model == null &&
                 StateGroups == null && Validation == null && Geometry == null && Duration == null && Status == null &&
                 Error == null && CommandResult == null && Reading == null && Edited == null && Updated == null &&
                 History == null && Route == null && request.Query != null && Tree!.ValidContent(request.Query);
-        if (Method == "scroll")
-            return Generation > 0 && Generation == request.Generation && Binding == null && Model == null &&
-                StateGroups == null && Validation == null && Geometry == null && Duration == null && Status == null &&
-                Error == null && CommandResult == null && Reading == null && Edited == null && Updated == null &&
-                History == null && Route == null && Scroll!.Valid() && Scroll.Before?.OffsetUnit != "content";
+        if (Method is "scroll" or "nestedScroll")
+            return request.ValidRequest(false, elementsAvailable: true, scrollAvailable: true, nestedScrolling: true) &&
+                this == (request with { Scroll = Scroll }) && Scroll!.Valid(Method == "nestedScroll") &&
+                Scroll.Before?.OffsetUnit != "content" && Scroll.Before?.Outer?.OffsetUnit != "content";
         if (Method == "traceRoute")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
@@ -265,7 +399,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (Method == "invalidateLayout")
             return Validation == null && StateGroups == null && Duration == null && Generation == request.Generation &&
                 (Error == null ? Status == "Requested" : Error == "StaleElement" && Status == null);
-        if (Method is "selectElement" or "clearElement" or "highlight")
+        if (Method is "selectElement" or "selectList" or "clearElement" or "highlight")
         {
             if (Validation != null || StateGroups != null) return false;
             if (Method == "highlight")
@@ -305,72 +439,6 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         };
     }
 }
-
-internal sealed record PublishedIssue(int Id, string Rule, string Kind, int[] Fields);
-
-internal sealed record PublishedValidation(long Generation, long Revision, string State,
-    string[] Registered, PublishedIssue[] Errors, int? Unregistered = null, int? ProtectedBranches = null)
-{
-    internal bool Valid(WinUiMessage request)
-    {
-        bool focused = request.ValidationKey != null;
-        if (Generation <= 0 || Revision < 0 || State is not ("Unobserved" or "Pending" or "Published") ||
-            State != "Unobserved" && Revision == 0 || State != "Published" && Errors.Length != 0 ||
-            Registered.Length is 0 or > 64 || Registered.Any(key => !WinUiMessage.ValidKey(key)) ||
-            Registered.Distinct().Count() != Registered.Length || Errors.Length > 64) return false;
-        if (focused)
-        {
-            if (Generation != request.Generation || Registered.Length != 1 || Registered[0] != request.ValidationKey ||
-                Unregistered != null || ProtectedBranches != null) return false;
-        }
-        else if (Unregistered is not (>= 0 and <= 12000) || ProtectedBranches is not (>= 0 and <= 12000) ||
-            Unregistered + ProtectedBranches + Registered.Length > 12000) return false;
-
-        var seen = new HashSet<int>();
-        foreach (var item in Errors)
-        {
-            if (item == null || item.Id <= 0 || !seen.Add(item.Id) ||
-                item.Rule is not ("Required" or "Range" or "Cross" or "Other") ||
-                item.Fields.Length > Registered.Length || item.Fields.Any(i => i < 0 || i >= Registered.Length) ||
-                item.Fields.Distinct().Count() != item.Fields.Length) return false;
-            if (!(item.Kind switch
-            {
-                "Field" => item.Fields.Length == 1,
-                "Shared" => focused ? item.Fields.Length == 1 : item.Fields.Length >= 2,
-                "Form" or "Unassigned" => !focused && item.Fields.Length == 0,
-                _ => false
-            })) return false;
-        }
-        return true;
-    }
-}
-
-internal sealed record PublishedStates(long Generation, string Key, StateGroup[] Groups)
-{
-    internal const int MaxGroups = 16;
-    internal const int MaxStates = 128;
-    internal const int MaxTriggers = 256;
-
-    internal bool Valid(WinUiMessage request)
-    {
-        if (Generation <= 0 || Generation != request.Generation || Key != request.RootKey ||
-            !WinUiMessage.ValidKey(Key) || Groups.Length is 0 or > MaxGroups) return false;
-        int states = MaxStates, triggers = MaxTriggers;
-        foreach (var group in Groups)
-        {
-            if (group == null || group.Name != null && !WinUiMessage.ValidKey(group.Name) ||
-                (states -= group.States.Length) < 0 ||
-                group.Current is int i && (i < 0 || i >= group.States.Length)) return false;
-            foreach (var state in group.States)
-                if (state == null || state.Name != null && !WinUiMessage.ValidKey(state.Name) ||
-                    (triggers -= state.Triggers.Length) < 0) return false;
-        }
-        return true;
-    }
-}
-
-internal sealed record StateGroup(string? Name, int? Current, StateItem[] States);
-internal sealed record StateItem(string? Name, bool?[] Triggers);
 
 internal sealed record PublishedClip(int Distance, string Kind, LayoutPoint[] Corners);
 

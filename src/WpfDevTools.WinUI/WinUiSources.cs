@@ -1,8 +1,10 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using WpfDevTools.Inspector;
 
@@ -20,12 +22,15 @@ internal static class WinUiSources
             {
                 var property = request.PropertyName switch
                 {
+                    "ItemsSource" when element is Selector => ItemsControl.ItemsSourceProperty,
+                    "SelectedIndex" when element is Selector => Selector.SelectedIndexProperty,
+                    "SelectedItem" when element is Selector => Selector.SelectedItemProperty,
                     "DataContext" => FrameworkElement.DataContextProperty,
                     "Text" when element is TextBlock => TextBlock.TextProperty,
                     "Value" when element is Slider => Slider.ValueProperty,
                     "Command" when element is Button => Button.CommandProperty,
                     "CommandParameter" when element is Button => Button.CommandParameterProperty,
-                    _ => null
+                    _ => WinUiElements.LayoutProperty(element, WinUiDefinition.Canonical(request.PropertyName))
                 };
                 if (property == null) return reply with { Error = "Unsupported" };
                 var fact = BindingFact(element, property, request);
@@ -68,8 +73,45 @@ internal static class WinUiSources
             binding.Source != null ? "Source" : "DataContext";
         var data = expression.DataItem;
         var item = data == null ? "Null" : ReferenceEquals(element.DataContext, data) ? "SameAsContext" : "Other";
-        return new(generation, name, "Binding", source, PublishedBinding.Simple(path) ? path : null,
-            binding.Mode.ToString(), item, binding.Converter != null, source == "ElementName" ? peer : null, relative);
+        var simple = PublishedBinding.Simple(path) ? path : null;
+        var declarations = source == "DataContext" && item == "SameAsContext" && data != null && simple != null
+            ? Declarations(data, simple) : null;
+        return new(generation, name, "Binding", source, simple,
+            binding.Mode.ToString(), item, binding.Converter != null, source == "ElementName" ? peer : null, relative,
+            ClrPath: declarations);
+    }
+
+    // This is public CLR metadata for the expression's actual DataItem. Never evaluate a
+    // getter to travel to the next object. A missing CLR member is not a binding error report.
+    private static WinUiClrPath? Declarations(object data, string path)
+    {
+        var segments = path.Split('.');
+        if (segments.Length > WinUiClrPath.MaxDepth) return null;
+        var flags = new bool?[segments.Length];
+        Type type = data.GetType();
+        try
+        {
+            for (int i = 0; i < segments.Length; i++)
+            {
+                // A more specific runtime type could expose a different member. The first type
+                // is directly observed; after that use only sealed declared reference types.
+                if (!type.IsClass || i > 0 && !type.IsSealed || type.IsCOMObject || type.Assembly.IsDynamic ||
+                    typeof(DependencyObject).IsAssignableFrom(type) ||
+                    typeof(System.Collections.IEnumerable).IsAssignableFrom(type) ||
+                    typeof(System.Dynamic.IDynamicMetaObjectProvider).IsAssignableFrom(type)) break;
+                var member = type.GetProperty(segments[i], BindingFlags.Public | BindingFlags.Instance);
+                if (member?.GetMethod?.IsPublic != true || member.GetIndexParameters().Length != 0)
+                {
+                    flags[i] = false;
+                    break;
+                }
+                flags[i] = true;
+                if (i + 1 < segments.Length) type = member.PropertyType;
+            }
+        }
+        catch (Exception e) when (e is AmbiguousMatchException or NotSupportedException or
+            TypeLoadException or FileNotFoundException or FileLoadException or BadImageFormatException) { }
+        return flags[0] == null ? null : new(flags);
     }
 
     private static PublishedModel? Snapshot(FrameworkElement element, FrameworkElement root, WinUiMessage request,

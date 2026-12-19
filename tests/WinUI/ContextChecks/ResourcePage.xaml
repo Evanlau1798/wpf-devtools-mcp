@@ -1,0 +1,23 @@
+<Page x:Class="ContextChecks.ResourcePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:ContextChecks" RequestedTheme="Light">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <x:Double x:Key="DiagnosticSize">41</x:Double>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <x:Double x:Key="DiagnosticSize">73</x:Double>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <local:ResourceMarker x:Key="DormantValue" />
+            <x:Double x:Key="FixedSize">41</x:Double>
+        </ResourceDictionary>
+    </Page.Resources>
+    <StackPanel x:Name="ResourceParent">
+        <Border x:Name="ThemeProbe" Width="{ThemeResource DiagnosticSize}" />
+        <Border x:Name="StaticProbe" Width="{StaticResource FixedSize}" />
+    </StackPanel>
+</Page>

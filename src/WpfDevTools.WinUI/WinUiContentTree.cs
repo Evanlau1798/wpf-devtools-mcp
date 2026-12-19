@@ -123,7 +123,7 @@ internal sealed class WinUiContentTree
         return true;
     }
 
-    private static string? Content(DependencyObject node, List<DependencyObject> children,
+    internal static string? Content(DependencyObject node, List<DependencyObject> children,
         int available, CancellationToken token)
     {
         switch (node)

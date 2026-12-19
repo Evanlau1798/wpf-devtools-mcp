@@ -25,7 +25,7 @@ internal sealed partial class PreviewSession
         if (stateRoot is not { } root || root.Id != elementId) return WinUiError("StaleElement");
         var result = await winSdk!.States(root.Key, root.Generation, token);
         if (result.Error == "StateLimit")
-            return Failure(result.Error, "The registered WinUI root exceeds the state group, state or trigger limit.");
+            return Failure(result.Error, "The registered WinUI root exceeds the group, state, trigger or setter limit.");
         if (result.Error == "StatesUnavailable")
             return Failure(result.Error, "Select a registered root with verifiable visual state groups.");
         if (result.Error != null)
@@ -36,7 +36,15 @@ internal sealed partial class PreviewSession
         return Result(new
         {
             success = true, targetId, elementId, framework = "winui", source = "sdk",
-            result.StateGroups!.Groups, result.StateGroups.Generation, coverage = "visualStateGroups"
+            groups = result.StateGroups!.Groups.Select(group => new
+            {
+                group.Name, group.Current,
+                states = group.States.Select(state => new
+                {
+                    state.Name, state.Triggers, setterCount = state.SetterPaths?.Length, state.SetterPaths
+                })
+            }),
+            result.StateGroups.Generation, coverage = "visualStateGroups"
         });
     }
 }

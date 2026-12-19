@@ -181,6 +181,7 @@ public sealed class WinUiVisualStates : IDisposable
         if (groups.Length == 0) return reply with { Error = "StateLimit" };
         var result = new StateGroup[groups.Length];
         int statesLeft = PublishedStates.MaxStates, triggersLeft = PublishedStates.MaxTriggers;
+        int settersLeft = PublishedStates.MaxSetters;
         for (int i = 0; i < result.Length; i++)
         {
             var group = groups[i];
@@ -203,7 +204,17 @@ public sealed class WinUiVisualStates : IDisposable
                 for (int k = 0; k < values.Length; k++)
                     if (triggers[k] is StateTrigger basic && basic.GetType() == typeof(StateTrigger))
                         values[k] = basic.IsActive;
-                details[j] = new(Identifier(state.Name), values);
+                var setters = state.Setters;
+                if ((settersLeft -= setters.Count) < 0) return reply with { Error = "StateLimit" };
+                var paths = new string?[setters.Count];
+                for (int k = 0; k < paths.Length; k++)
+                {
+                    // A property spelling is not evidence of the recipient, value or effective setter.
+                    // Do not resolve Target.Target (possibly x:Load), access Value or format application values.
+                    if (setters[k] is Setter setter && setter.GetType() == typeof(Setter) &&
+                        setter.Target?.Path?.Path is { } path && WinUiDefinition.Writable(path)) paths[k] = path;
+                }
+                details[j] = new(Identifier(state.Name), values, paths);
             }
             if (current != null && index == null || !ReferenceEquals(current, group.CurrentState))
                 return reply with { Error = "StatesUnavailable" };

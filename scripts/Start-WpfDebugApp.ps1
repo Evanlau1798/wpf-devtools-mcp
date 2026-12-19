@@ -18,9 +18,15 @@ if ($app.Extension -ne '.exe' -or $app.FullName -eq $server.FullName -or
     throw 'Select a local WPF app executable and a local preview build.'
 }
 $settings = [IO.Path]::ChangeExtension($app.FullName, '.runtimeconfig.json')
-$runtime = (Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json).runtimeOptions
+$requirement = 'Use a .NET 10 WPF build with its matching .runtimeconfig.json next to the executable.'
+try {
+    $runtime = (Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json).runtimeOptions
+} catch {
+    # Path and parser errors can include local paths and application settings.
+    throw $requirement
+}
 if ($runtime.tfm -ne 'net10.0' -or $runtime.frameworks.name -notcontains 'Microsoft.WindowsDesktop.App') {
-    throw 'This launch mode requires a framework-dependent .NET 10 WPF app.'
+    throw "$requirement This launcher requires a framework-dependent build."
 }
 
 # Only the explicit child gets the bundled developer component. No machine, user

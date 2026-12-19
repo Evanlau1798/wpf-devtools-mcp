@@ -32,6 +32,7 @@ internal sealed record CommandQuery(string? CommandName = null, int Offset = 0, 
         null or JsonValueKind.Null or JsonValueKind.False or JsonValueKind.True => true,
         JsonValueKind.String => Parameter.Value.GetString() is { Length: <= 256 },
         JsonValueKind.Number => Parameter.Value.TryGetInt32(out _),
+        JsonValueKind.Object => ModelDecimal.Tagged(Parameter.Value) != null,
         _ => false
     };
 
@@ -40,6 +41,7 @@ internal sealed record CommandQuery(string? CommandName = null, int Offset = 0, 
         JsonValueKind.True or JsonValueKind.False => Parameter.Value.GetBoolean(),
         JsonValueKind.String => Parameter.Value.GetString(),
         JsonValueKind.Number => Parameter.Value.GetInt32(),
+        JsonValueKind.Object => ModelDecimal.Tagged(Parameter.Value) ?? throw new InvalidOperationException(),
         _ => null
     };
 }

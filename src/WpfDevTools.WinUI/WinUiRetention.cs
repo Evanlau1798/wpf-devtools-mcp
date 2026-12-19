@@ -11,6 +11,15 @@ internal sealed class WinUiRetention(FrameworkElement field, Func<bool> current)
     private RetentionObservation? session;
     private DependencyProperty? property;
 
+    internal bool Active => session != null && !session.Log.Expired;
+
+    internal static DependencyProperty Property(RetentionRequest request) => request.PropertyName switch
+    {
+        "Width" => FrameworkElement.WidthProperty,
+        "Height" => FrameworkElement.HeightProperty,
+        _ => UIElement.OpacityProperty
+    };
+
     internal RetentionReply Execute(RetentionRequest request)
     {
         bool start = request.Action == "start";
@@ -20,12 +29,7 @@ internal sealed class WinUiRetention(FrameworkElement field, Func<bool> current)
             if (start)
             {
                 if (session != null) return new("ObservationActive");
-                property = request.PropertyName switch
-                {
-                    "Width" => FrameworkElement.WidthProperty,
-                    "Height" => FrameworkElement.HeightProperty,
-                    _ => UIElement.OpacityProperty
-                };
+                property = Property(request);
                 var next = new RetentionObservation(request);
                 if (!Sample(next))
                 {
@@ -61,9 +65,11 @@ internal sealed class WinUiRetention(FrameworkElement field, Func<bool> current)
         }
     }
 
-    private bool Sample(RetentionObservation active)
+    private bool Sample(RetentionObservation active) => Sample(field, property!, active);
+
+    internal static bool Sample(FrameworkElement field, DependencyProperty property, RetentionObservation active)
     {
-        var expression = field.GetBindingExpression(property!);
+        var expression = field.GetBindingExpression(property);
         if (expression == null)
         {
             active.Log.Empty();

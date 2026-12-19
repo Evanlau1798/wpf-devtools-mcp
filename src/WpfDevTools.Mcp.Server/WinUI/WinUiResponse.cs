@@ -59,6 +59,24 @@ internal static class WinUiResponse
                 throw new WinUiFault("SourceUnavailable");
             return new("FrameworkElement", property, origin.GetString()!, "Value", size);
         }
+        // This is the property result, not a declaration or a binding path.
+        // A local value alone cannot distinguish x:Bind, ThemeResource and a literal.
+        if (property == "Width" && node.Type == "Microsoft.UI.Xaml.Controls.TextBlock")
+        {
+            bool Matches(string key, string required) => item.TryGetProperty(key, out var itemValue) &&
+                itemValue.ValueKind == JsonValueKind.String && itemValue.ValueEquals(required);
+            bool bound = Matches("valueSource", "Binding");
+            bool known = Matches("bindingState", "known");
+            if (bound || known)
+            {
+                if (!bound || !known || !Matches("valueState", "binding") ||
+                    !Matches("valueType", "Windows.Foundation.Double") ||
+                    !item.TryGetProperty("value", out var number) || number.ValueKind != JsonValueKind.Number ||
+                    !number.TryGetDouble(out double current) || !double.IsFinite(current) || current < 0)
+                    throw new WinUiFault("SourceUnavailable");
+                return new("FrameworkElement", property, "Binding", "Value", current);
+            }
+        }
         var source = WinningSource(item);
         var type = item.GetProperty("valueType").GetString();
         var state = item.GetProperty("valueState").GetString();

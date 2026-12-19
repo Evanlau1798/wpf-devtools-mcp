@@ -21,7 +21,7 @@ internal static class RetentionChecks
         keep?.Add(binding);
     }
 
-    private static async Task Collect()
+    internal static async Task Collect()
     {
         for (int i = 0; i < 3; i++)
         {
@@ -34,8 +34,9 @@ internal static class RetentionChecks
         }
     }
 
-    internal static async Task Verify(StackPanel parent, Client client)
+    internal static async Task Verify(StackPanel parent, Client client, bool prior)
     {
+        if (!prior) await RecycledBindingChecks.Verify(parent, client);
         var field = new Border { Name = "RetentionField", Height = 6 };
         parent.Children.Insert(0, field);
         try
@@ -47,6 +48,7 @@ internal static class RetentionChecks
             await Task.Delay(130);
             string id = await client.Select("sdkName", field.Name);
             int baseline = bound.Reads;
+            if (prior) await client.RejectRowObservation(id);
             var started = await client.Retention(id);
             string key = started.GetProperty("observationId").GetString()!;
             if (bound.Reads != baseline || started.GetProperty("source").GetString() != "sdk")

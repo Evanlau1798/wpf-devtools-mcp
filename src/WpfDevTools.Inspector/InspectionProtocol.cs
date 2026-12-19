@@ -43,8 +43,10 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PropertyChanged? Changed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LayoutInvalidation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Scrolling = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NestedScrolling = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScrollReport? Scroll = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingRetention = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingRows = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetentionReply? Retention = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RenderStats = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FrameReport? Frames = null,
@@ -53,7 +55,9 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteReply? Route = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invalidation = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invalidation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ResourceReports = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DecimalCommandParameter = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
@@ -64,7 +68,7 @@ internal static class InspectionProtocol
     internal static bool SupportsAttach(string method) =>
         IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands" or "executeCommand"
             or "readModelProperty" or "editModelProperty" or "updateBinding" or "changeProperty" or "invalidateLayout" or "watchProperty"
-            or "raiseEvent" or "traceRoute" or "renderStats" or "retention" or "scroll";
+            or "raiseEvent" or "traceRoute" or "renderStats" or "retention" or "rowRetention" or "scroll" or "nestedScroll";
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"

@@ -74,6 +74,31 @@ public sealed class RetentionWireTests
         Assert.False((reply with { BindingRetention = true }).ValidResponse(request));
     }
 
+    [Fact]
+    public void WinUiRowSamplingCannotUseATimerOnlyProviderOrReply()
+    {
+        var request = new WinUiMessage(1, 3, Guid.NewGuid(), Guid.NewGuid(), "rowRetention",
+            Generation: 3, Retention: new("start", "Width", 1, null));
+        Assert.False(request.ValidRequest(false, elementsAvailable: true, retentionAvailable: true));
+        Assert.True(request.ValidRequest(false, elementsAvailable: true, retentionAvailable: true, bindingRows: true));
+        Assert.False((request with { Generation = 0 }).ValidRequest(false, elementsAvailable: true,
+            retentionAvailable: true, bindingRows: true));
+        Assert.False((request with { PropertyName = "Width" }).ValidRequest(false, elementsAvailable: true,
+            retentionAvailable: true, bindingRows: true));
+        var connect = new WinUiMessage(1, 1, request.Registration, Guid.Empty, "connect");
+        var announced = connect with { Session = request.Session, BindingRows = true, BindingRetention = true, NamedElements = true };
+        Assert.True(announced.ValidResponse(connect));
+        Assert.False((announced with { NamedElements = null }).ValidResponse(connect));
+        Assert.False((announced with { BindingRetention = null }).ValidResponse(connect));
+        Assert.False((announced with { BindingRows = false }).ValidResponse(connect));
+        var reply = request with { Retention = null, Cohort = new("RetentionUnavailable") };
+        Assert.True(reply.ValidResponse(request));
+        Assert.False((reply with { Method = "retention" }).ValidResponse(request));
+        Assert.False((reply with { Generation = 4 }).ValidResponse(request));
+        Assert.False((reply with { PropertyName = "Height" }).ValidResponse(request));
+        Assert.False((reply with { BindingRetention = true }).ValidResponse(request));
+    }
+
     private static void RoundTrip<T>(object value)
     {
         var json = JsonSerializer.SerializeToElement(value, PipeFrame.Options);

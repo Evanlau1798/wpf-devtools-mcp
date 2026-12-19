@@ -1,6 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Threading;
 
 namespace WpfDevTools.Inspector;
@@ -30,16 +28,11 @@ public sealed partial class WindowInspection
                 if (report.Status != "active") ClearRetention();
                 return report;
             }
-            if (retention != null) return new("ObservationActive");
+            if (retention != null || RowsActive()) return new("ObservationActive");
             if (RequiresCustomChildren(id) || TreeRoot(id) is not { } path ||
                 ResolveVisual(path, visible: true) is not FrameworkElement { IsLoaded: true } element)
                 return new("StaleElement");
-            var property = request.PropertyName switch
-            {
-                "Width" => FrameworkElement.WidthProperty,
-                "Height" => FrameworkElement.HeightProperty,
-                _ => UIElement.OpacityProperty
-            };
+            var property = RetentionProperty(request);
             var next = new RetentionMonitor(this, id, path, element, property, new(request), lifetime);
             if (!next.Sample()) return new("RetentionUnavailable");
             retention = next;
@@ -76,28 +69,7 @@ public sealed partial class WindowInspection
             ReferenceEquals(owner.TreeRoot(ElementId)?.Identity, field) &&
             ReferenceEquals(owner.ResolveVisual(address, visible: true), field);
 
-        internal bool Sample()
-        {
-            var state = DependencyPropertyHelper.GetValueSource(field, property);
-            if (!state.IsExpression)
-            {
-                Session.Log.Empty();
-                return false;
-            }
-            // Only consider an existing local Binding. Reading styles can run app trigger conditions.
-            if (state.BaseValueSource != BaseValueSource.Local || state.IsCurrent ||
-                !StoredBinding.TryRead(field, property, out var stored) ||
-                stored is not BindingExpression { Status: BindingStatus.Active, DataItem: { } source } expression ||
-                source is string or PasswordBox || source.GetType().IsValueType ||
-                ReferenceEquals(source, DependencyProperty.UnsetValue))
-            {
-                Session.Log.Skip();
-                return false;
-            }
-            var binding = expression.ParentBinding;
-            Session.Log.Sample(source, binding, expression, ReferenceEquals(source, binding.Source));
-            return true;
-        }
+        internal bool Sample() => SampleSource(field, property, Session);
 
         private void Tick(object? sender, EventArgs e)
         {

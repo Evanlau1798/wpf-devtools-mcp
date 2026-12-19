@@ -1,0 +1,23 @@
+<Page x:Class="ContextChecks.TemplatePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <ControlTemplate x:Key="First" TargetType="Button">
+            <Grid x:Name="PART_Outer" Width="{Binding Width, RelativeSource={RelativeSource TemplatedParent}}">
+                <Border x:Name="PART_Inner" Height="{Binding Height, RelativeSource={RelativeSource TemplatedParent}}" />
+                <Border x:Name="PlainChild" Width="64" />
+                <TextBox x:Name="ProtectedPart" Width="{Binding Width, RelativeSource={RelativeSource TemplatedParent}}" Text="not published" />
+                <ContentPresenter Content="{TemplateBinding Content}" />
+            </Grid>
+        </ControlTemplate>
+        <ControlTemplate x:Key="Second" TargetType="Button">
+            <Grid x:Name="PART_Outer" Width="{Binding Width, RelativeSource={RelativeSource TemplatedParent}}">
+                <Border x:Name="PART_Rebuilt" Height="{Binding Height, RelativeSource={RelativeSource TemplatedParent}}" />
+            </Grid>
+        </ControlTemplate>
+        <ControlTemplate x:Key="Unknown" TargetType="Button">
+            <Grid x:Name="PART_Outer" Width="64"><Border x:Name="PART_Inner" Height="33" /></Grid>
+        </ControlTemplate>
+    </Page.Resources>
+    <StackPanel x:Name="Targets" />
+</Page>

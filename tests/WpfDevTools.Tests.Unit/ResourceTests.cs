@@ -36,6 +36,7 @@ public sealed partial class McpProcessTests
                 var result = await client.Tool("get_resource_chain",
                     new { targetId, elementId, resourceKey = "Meter", propertyName = "Width" });
                 Assert.Equal("DynamicResource", result.GetProperty("reference").GetString());
+                Assert.False(result.TryGetProperty("reportedResolution", out var _));
                 return result;
             }
             Assert.Equal(140d, left.Width);

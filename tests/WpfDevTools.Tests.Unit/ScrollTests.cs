@@ -53,6 +53,12 @@ public sealed partial class McpProcessTests
             string elementId = marker.GetProperty("elementId").GetString()!;
             var args = new { targetId, elementId };
             Assert.Equal(0, view.VerticalOffset);
+            if (mode == "allow")
+            {
+                var refused = await client.Tool(ScrollTool, new { targetId, elementId, nested = true }, false);
+                Assert.Equal("ScrollUnavailable", refused.GetProperty("code").GetString());
+                Assert.Equal(0, requests);
+            }
             if (mode == "removed") items.Children.Remove(field);
             var result = await client.Tool(ScrollTool, args, mode == "allow");
             Assert.Equal(mode == "removed" ? 0 : 1, requests);

@@ -15,8 +15,8 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
         try
         {
             using var process = Process.GetProcessById(id);
-            if (process.SessionId != Session || process.HasExited ||
-                Identity?.Allows(PeerIdentity.Read(process)) != true ||
+            if (process.HasExited || Identity?.Allows(PeerIdentity.Read(process)) != true ||
+                !ProcessIdToSessionId(id, out int session) || session != Session ||
                 process.MainModule?.FileName is not { } path)
                 return null;
             var result = new PeerProcess(id, process.StartTime.ToFileTimeUtc(), path);
@@ -27,6 +27,10 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
             return null;
         }
     }
+
+    // Process.SessionId on each fresh peer can enumerate all processes on the UI thread.
+    [DllImport("kernel32.dll")]
+    private static extern bool ProcessIdToSessionId(int processId, out int sessionId);
 
     private static readonly int Session = CurrentSession();
 

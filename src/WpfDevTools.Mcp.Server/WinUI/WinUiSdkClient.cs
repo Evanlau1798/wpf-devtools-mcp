@@ -18,11 +18,24 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool EventTracing { get; private set; }
     internal bool RenderStats { get; private set; }
     internal bool BindingRetention { get; private set; }
+    internal bool BindingRows { get; private set; }
     internal bool Scrolling { get; private set; }
+    internal bool NestedScrolling { get; private set; }
     internal bool ContentTrees { get; private set; }
+    internal bool XamlSnippets { get; private set; }
+    internal bool DeclaredNames { get; private set; }
+    internal bool LayoutBindings { get; private set; }
+    internal bool ListBindings { get; private set; }
+    internal bool TemplateBindings { get; private set; }
+    internal bool ExplicitStyles { get; private set; }
+    internal bool PropertyMetadata { get; private set; }
+    internal bool ButtonState { get; private set; }
+    internal bool RegisteredHandlers { get; private set; }
+    internal bool LayoutValues { get; private set; }
     internal bool DataInspection { get; private set; }
     internal bool ModelCommands { get; private set; }
     internal bool CommandExecution { get; private set; }
+    internal bool DecimalCommandParameter { get; private set; }
     internal bool BindingUpdates { get; private set; }
     private long sequence;
     internal WindowEndpoint Window => endpoint.Window;
@@ -47,11 +60,24 @@ internal sealed class WinUiSdkClient : IDisposable
             client.EventTracing = hello.EventTracing == true;
             client.RenderStats = hello.RenderStats == true;
             client.BindingRetention = hello.BindingRetention == true;
+            client.BindingRows = hello.BindingRows == true;
             client.Scrolling = hello.Scrolling == true;
+            client.NestedScrolling = hello.NestedScrolling == true;
             client.ContentTrees = hello.ContentTrees == true;
+            client.XamlSnippets = hello.XamlSnippets == true;
+            client.DeclaredNames = hello.DeclaredNames == true;
+            client.LayoutBindings = hello.LayoutBindings == true;
+            client.ListBindings = hello.ListBindings == true;
+            client.TemplateBindings = hello.TemplateBindings == true;
+            client.ExplicitStyles = hello.ExplicitStyles == true;
+            client.PropertyMetadata = hello.PropertyMetadata == true;
+            client.ButtonState = hello.ButtonState == true;
+            client.RegisteredHandlers = hello.RegisteredHandlers == true;
+            client.LayoutValues = hello.LayoutValues == true;
             client.DataInspection = hello.DataInspection == true;
             client.ModelCommands = hello.ModelCommands == true;
             client.CommandExecution = hello.CommandExecution == true;
+            client.DecimalCommandParameter = hello.DecimalCommandParameter == true;
             client.BindingUpdates = hello.BindingUpdates == true;
             return client;
         }
@@ -77,8 +103,8 @@ internal sealed class WinUiSdkClient : IDisposable
 
     internal Task<WinUiMessage> ClearRoot(CancellationToken token) => Exchange("clearRoot", token);
 
-    internal Task<WinUiMessage> SelectElement(string name, CancellationToken token) =>
-        Exchange("selectElement", token, sdkName: name);
+    internal Task<WinUiMessage> SelectElement(string name, CancellationToken token, bool list = false) =>
+        Exchange(list ? "selectList" : "selectElement", token, sdkName: name);
 
     internal Task<WinUiMessage> ClearElement(CancellationToken token) => Exchange("clearElement", token);
 
@@ -114,14 +140,39 @@ internal sealed class WinUiSdkClient : IDisposable
     internal async Task<FrameReport> Frames(CancellationToken token) =>
         (await Exchange("renderStats", token)).Frames!;
 
+    internal Task<WinUiMessage> Template(long generation, CancellationToken token) =>
+        Exchange("template", token, generation: generation);
+
+    internal Task<WinUiMessage> Styles(long generation, CancellationToken token) =>
+        Exchange("styles", token, generation: generation);
+
+    internal Task<WinUiMessage> LayoutValue(long generation, string property, CancellationToken token) =>
+        Exchange("layoutValue", token, generation: generation, property: property);
+
+    internal Task<WinUiMessage> Metadata(long generation, string property, CancellationToken token) =>
+        Exchange("metadata", token, generation: generation, property: property);
+
+    internal Task<WinUiMessage> ObserveButton(long generation, CancellationToken token) =>
+        Exchange("buttonState", token, generation: generation);
+
+    internal Task<WinUiMessage> Registrations(long generation, string eventName, CancellationToken token) =>
+        Exchange("registeredHandlers", token, generation: generation, registeredEvent: eventName);
+
+    internal Task<WinUiMessage> Names(long generation, string? filter, CancellationToken token) =>
+        Exchange("scope", token, generation: generation, sdkName: filter);
+
+    internal Task<WinUiMessage> Xaml(long generation, CancellationToken token) =>
+        Exchange("xaml", token, generation: generation);
+
     internal async Task<TreeResult> Logical(long generation, TreeQuery query, CancellationToken token) =>
         (await Exchange("logical", token, generation: generation, treeQuery: query)).Tree!;
 
-    internal async Task<ScrollReport> Scroll(long generation, CancellationToken token) =>
-        (await Exchange("scroll", token, generation: generation)).Scroll!;
+    internal async Task<ScrollReport> Scroll(long generation, CancellationToken token, bool nested) =>
+        (await Exchange(nested ? "nestedScroll" : "scroll", token, generation: generation)).Scroll!;
 
-    internal async Task<RetentionReply> Observe(long generation, RetentionRequest request, CancellationToken token) =>
-        (await Exchange("retention", token, generation: generation, retention: request)).Cohort!;
+    internal async Task<RetentionReply> Observe(long generation, RetentionRequest request,
+        CancellationToken token, bool sampleRows) => (await Exchange(sampleRows ? "rowRetention" : "retention",
+            token, generation: generation, retention: request)).Cohort!;
 
     internal async Task<RouteReply> Trace(long generation, RouteRequest request, CancellationToken token) =>
         (await Exchange("traceRoute", token, generation: generation, trace: request)).Route!;
@@ -134,16 +185,20 @@ internal sealed class WinUiSdkClient : IDisposable
         int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
         ModelReadRequest? read = null, ModelEditRequest? edit = null, BindingUpdateRequest? update = null,
         WatchRequest? watch = null, RouteRequest? trace = null, RetentionRequest? retention = null,
-        TreeQuery? treeQuery = null)
+        TreeQuery? treeQuery = null, string? registeredEvent = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
             PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit, Update: update,
-            Watch: watch, Trace: trace, Retention: retention, Query: treeQuery);
+            Watch: watch, Trace: trace, Retention: retention, Query: treeQuery) { RegisteredEvent = registeredEvent };
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
             ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches, EventTracing, RenderStats,
-            BindingRetention, Scrolling, ContentTrees))
+            BindingRetention, Scrolling, ContentTrees, xamlSnippets: XamlSnippets, declaredNames: DeclaredNames,
+            metadataAvailable: PropertyMetadata, stylesAvailable: ExplicitStyles, layoutBindings: LayoutBindings,
+            templateBindings: TemplateBindings, layoutValues: LayoutValues, registeredHandlers: RegisteredHandlers,
+            listBindings: ListBindings, bindingRows: BindingRows, nestedScrolling: NestedScrolling, buttonState: ButtonState,
+            decimalCommandParameter: DecimalCommandParameter))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

@@ -22,6 +22,11 @@
     <Compile Include="../WpfDevTools.Inspector/PipeFrame.cs" Link="Transport/PipeFrame.cs" />
     <Compile Include="../WpfDevTools.Inspector/WinUiSdkEndpoint.cs" Link="Transport/WinUiSdkEndpoint.cs" />
     <Compile Include="../WpfDevTools.Inspector/LayoutPrimitives.cs" Link="Transport/LayoutPrimitives.cs" />
+    <Compile Include="../WpfDevTools.Inspector/SnippetNode.cs" Link="Transport/SnippetNode.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiTemplate.cs" Link="Transport/WinUiTemplate.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiStyles.cs" Link="Transport/WinUiStyles.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiDefinition.cs" Link="Transport/WinUiDefinition.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiStates.cs" Link="Transport/WinUiStates.cs" />
     <Compile Include="../WpfDevTools.Inspector/WinUiMessage.cs" Link="Transport/WinUiMessage.cs" />
     <Compile Include="../WpfDevTools.Inspector/WatchHistory.cs" Link="Transport/WatchHistory.cs" />
     <Compile Include="../WpfDevTools.Inspector/RouteLog.cs" Link="Transport/RouteLog.cs" />

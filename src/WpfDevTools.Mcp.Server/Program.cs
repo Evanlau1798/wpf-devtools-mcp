@@ -28,7 +28,8 @@ var options = new McpServerOptions
         Tool("get_processes", "List enabled debug windows for wpf (default) or winui. Optional processId and windowHandle narrow " +
             "the list. Does not select or enable a target. A listing does not establish responsiveness.", session.Processes, true),
         Tool("ping", "Check the WPF Dispatcher or the connected WinUI providers. The SDK checks the UI thread. " +
-            "A WinApp surface alone does not prove UI responsiveness. Timing includes transport and CLI startup.", session.Ping, true),
+            "A WinApp surface alone does not prove UI responsiveness. elapsedMs covers all provider checks. " +
+            "processStartMs is inside cliElapsedMs, itself inside surfaceElapsedMs. Not a CLI-ready or UI-only time.", session.Ping, true),
         Tool("get_visual_tree", "List realized visuals in preorder for the connected window, WinUI surface or a current elementId. " +
             "Use depth (root 0), filter (exact short type), compact or pageSize (1-64). For the next page send only targetId and cursor. " +
             "A fresh tree replaces earlier tree IDs. Null IDs are structural only. No text values are included.",
@@ -48,46 +49,58 @@ var options = new McpServerOptions
         Tool("get_ui_summary", "List named buttons (default), boundText for named bound TextBlocks, " +
             "or commands for command-bound buttons including unnamed cards. Replaces all earlier IDs.",
             session.Summary, true),
-        Tool("serialize_to_xaml", "Reconstruct a WPF layout fragment from realized logical content for elementId or " +
-            "the window. Read omissions before using it. Original source, text, data and dynamic values are omitted.",
+        Tool("serialize_to_xaml", "Reconstruct a runtime layout fragment for a WPF element or window, or one " +
+            "WinUI 3 SDK element selected by sdkName. Pass the elementId for WinUI. Read the omissions. " +
+            "Observed values do not establish original XAML, bindings or source.",
             session.SerializeToXaml, true),
         Tool("get_namescope", "List registered names in the WPF scope containing elementId or the window by default. " +
+            "For a selected WinUI 3 SDK owner, read only an app-declared map, not native registrations. " +
             "Use name for an exact match. Compare instance numbers within one response only. " +
-            "Existing visual IDs are reused where possible. Check complete before inferring absence.", session.NameScope, true),
+            "Check complete before inferring absence.", session.NameScope, true),
         Tool("get_applied_styles", "Inspect a WPF element's active style and theme chains. Depth zero is the applied " +
-            "style in each layer. Setter declarations alone do not establish the effective property value.",
+            "style in each layer. For a WinUI 3 SDK element selected by sdkName, inspect only the explicit Style " +
+            "and its BasedOn chain. An empty chain never excludes an implicit style. Setters do not prove a winning value.",
             session.AppliedStyles, true),
-        Tool("get_template_tree", "Inspect the realized WPF ControlTemplate for the selected control. Check state, " +
-            "namesVerified and skippedBranches. Includes only parts belonging to this owner. Never applies a template.",
+        Tool("get_template_tree", "Inspect a realized WPF ControlTemplate or a WinUI 3 SDK control selected by sdkName. " +
+            "WinUI returns only connected parts with existing TemplatedParent binding evidence. Check complete, " +
+            "namesVerified and skippedBranches. Never applies a template.",
             session.TemplateTree, true),
         Tool("element_screenshot", "Request one offscreen PNG of the selected WPF element and its rendered children. " +
             "The image may contain visible app data. Use only for an explicit pixel request. Desktop occlusion is unknown.",
             session.Screenshot, false),
         Tool("trace_routed_events", "Observe a routed event whose OriginalSource is the selected element. WPF: " +
             "use eventName and optional ownerType. WinUI SDK: BringIntoViewRequested, Tapped, KeyDown, KeyUp, " +
-            "PreviewKeyDown or PreviewKeyUp. Start by default. For read or stop repeat arguments with action, " +
+            "PreviewKeyDown or PreviewKeyUp. Start by default. For read, follow or stop repeat arguments with action, " +
             "subscriptionId and optional exclusive afterSequence. Last 64 visual ancestor callbacks, up to 60 s. " +
-            "No key values or event payloads.", session.TraceRoute, false),
+            "Follow sends notifications/wpf-devtools/visits over 10 intervals of 100 ms plus transport time, " +
+            "without stopping the trace. No key values or event payloads.", session.TraceRoute, false),
         Tool("get_event_handlers", "Inspect WPF routed event registrations on one element using eventName and " +
             "optionally the full registering ownerType. Includes class, instance, style and template layers. " +
             "Check unavailable. Registration does not imply execution. Use the returned dispatchId only for " +
-            "an explicitly requested synthetic event.", session.Handlers, true),
+            "an explicitly requested synthetic event. WinUI registeredHandlers reports only app handlers attached " +
+            "through WinUiRoutedHandler, never a complete list or a dispatch ID. WinApp eventDeclaration: " +
+            "select a TextBlock by name and automationId, then ask for BringIntoViewRequested with " +
+            "declarationOnly=true. This checks only the XAML attribute, not registration or invocation.", session.Handlers, true),
         Tool("fire_routed_event", "Raise a synthetic WPF event once on the same element using dispatchId within " +
             "60 seconds of get_event_handlers. Repeat the original eventName and ownerType filter. Runs app " +
             "handlers with possible irreversible effects. Does not emulate input. Never auto-retry.",
             session.Raise, false, true),
         Tool("find_binding_leaks", "Sample binding retention on one selected element and property. Start by " +
             "default. For action read or stop, repeat the same arguments with observationId. Optional " +
-            "processId must match the target. Threshold counts distinct sources with surviving binding " +
+            "processId must match the target. With bindingRows, repeat sampleRows=true to sample " +
+            "only on each call. After a row change, reselect the same visual and pass its new elementId. " +
+            "Threshold counts distinct sources with surviving binding " +
             "evidence after a full collection (default 100). Candidates are not proof of a leak.",
             session.FindBindingLeaks, false),
         Tool("watch_dp_changes", "Observe numeric Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight or " +
-            "Opacity on one current WPF element or WinUI SDK selection. Start by default. For action read or " +
+            "Opacity on one current WPF element or WinUI SDK selection. Start by default. For action read, follow or " +
             "stop repeat the same IDs and propertyName with subscriptionId and optional afterSequence " +
             "(exclusive, default 0). Last 64 callbacks, missed counts overwritten entries. Expires after 60 s. " +
-            "Read does not extend the window. No sampling or automatic retry.", session.WatchProperty, false),
-        Tool("scroll_to_element", "Bring a realized selected element into a single scroll viewport and check " +
-            "the resulting offsets and bounds. No request when already inside. Can run application handlers. " +
+            "Follow sends notifications/wpf-devtools/changes over 10 intervals of 100 ms plus transport time. " +
+            "Read and follow do not extend the window. No sampling or automatic retry.", session.WatchProperty, false),
+        Tool("scroll_to_element", "Bring a realized element into one scroll viewport. With the nestedScroll capability, " +
+            "set nested=true for exactly two viewports. Check both offsets and bounds in that case. " +
+            "No request when already inside. Can run application handlers. " +
             "Viewport visibility does not establish desktop visibility. Never auto-retry after interruption.",
             session.ScrollToElement, false, appCode: true),
         Tool("invalidate_layout", "Request one measure pass on a WPF element (omit elementId for its connected " +
@@ -103,11 +116,15 @@ var options = new McpServerOptions
         Tool("get_clipping_info", "Intersect a WPF render box or WinUI sdkName selection with its clips and root. " +
             "Bounds use window or XamlRoot DIPs. Occlusion and painted pixels remain unknown.", session.ClippingInfo, true),
         Tool("get_triggers", "Check WPF style, theme, ControlTemplate and element triggers. Inspect each setter " +
-            "effect separately. For WinUI, select an SDK rootKey to read visual state groups and current indices.",
+            "effect separately. For WinUI, select an SDK rootKey to read groups, current indices and, when available, " +
+            "declared setter paths. A path does not identify the target, value or effective setter.",
             session.Triggers, true),
         Tool("get_resource_chain", "Inspect WPF dictionaries in lookup order for one exact string resourceKey. " +
             "Optionally check a local DynamicResource on propertyName. The first key does not prove the source " +
-            "of the current value. No resource is evaluated.", session.ResourceChain, true),
+            "of the current value. With reportedStaticResources, reportedResolution identifies the dictionary " +
+            "reported by the app at startup for Button Width or Height, not its current source. " +
+            "WinApp widthDeclaration: a selected TextBlock, Width, and simple ASCII key " +
+            "check only a verified declaration, not a dictionary or current source. No resource is evaluated.", session.ResourceChain, true),
         Tool("force_binding_update", "Request one explicitly intended binding update on known non-sensitive data. " +
             "Use the same element and propertyName as get_bindings. For direction toTarget pass toTargetId as updateId. " +
             "For toSource pass toSourceId. Runs application code and may change other fields or external data. " +
@@ -116,12 +133,21 @@ var options = new McpServerOptions
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
             "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. " +
+            "With WinApp widthBinding, select by name and automationId. Ask for Width without recursion. " +
+            "Only Binding or Unknown, no value or path. With WinApp bindingDeclaration, use declarationOnly=true " +
+            "on the same selection for Width or Text. Reports simple XAML declarations and explicit modes, " +
+            "not live bindings or updates. Omitted modes remain Unknown. " +
             "WinUI sdkName requires one propertyName (Text on TextBlock, Command or CommandParameter on Button, " +
-            "Value on Slider with a compatible SDK, or DataContext), no recursion. Unknown can include x:Bind. " +
+            "Value on Slider with a compatible SDK, DataContext, or a writable built-in layout property such as " +
+            "Width, Visibility or Grid.Row with layoutBindings), no recursion. Unknown can include x:Bind. " +
+            "For listName, use only ItemsSource, SelectedItem or SelectedIndex. No list contents or index is returned. " +
+            "For WinUI DataContext bindings, clrPath.publicGetters describes CLR declarations only, not transfer. " +
             "No input values or history. An exact query can offer toTargetId or toSourceId for force_binding_update.",
             session.Bindings, true),
         Tool("get_validation_errors", "Read published errors for one elementId or omit it for the window. " +
             "WPF reports bindingIssues separately. WinUI customValidation covers registered TextBoxes only. " +
+            "For one WPF visual element or WinUI validationKey set observe=true to read six snapshots, " +
+            "pausing 200 ms between them. No tracing or coverage between samples. " +
             "Check state and coverage. Empty errors do not establish completion. No messages or revalidation.",
             session.ValidationErrors, true),
         Tool("get_commands", "List public ICommand properties of the selected DataContext, including unbound commands. " +
@@ -131,11 +157,13 @@ var options = new McpServerOptions
             session.GetCommands, true),
         Tool("evaluate_commands", "Run application getters and CanExecute for explicit commandNames from one " +
             "get_commands page using its evaluationId once. Optional shared parameter is null, Boolean, Int32 or " +
-            "a string up to 256 characters. Application code can have external side effects. Never auto-retry. " +
+            "a string up to 256 UTF-16 units. With decimalCommandParameter use {\"decimal\":\"12.30\"} for Decimal. " +
+            "Application code can have external side effects. Never auto-retry. " +
             "This tool does not call Execute.", session.EvaluateCommands, false, appCode: true),
         Tool("execute_command", "Run one explicitly requested DataContext command. Get executionId from " +
             "get_commands with the exact commandName. Runs the getter, CanExecute and, if allowed, Execute. " +
-            "Optional parameter is null, Boolean, Int32 or a string up to 256 characters. May cause irreversible " +
+            "Optional parameter is null, Boolean, Int32 or a string up to 256 UTF-16 units. " +
+            "With decimalCommandParameter use {\"decimal\":\"12.30\"} for Decimal. May cause irreversible " +
             "external effects. Returned means Execute returned. Verify the application result. Never retry.",
             session.ExecuteCommand, false, appCode: true),
         Tool("get_viewmodel", "Follow the WPF DataContext chain from a selected element to the window. " +
@@ -159,34 +187,42 @@ var options = new McpServerOptions
             "from value). Replaces the element's style and may run application code. Never auto-retry or undo.",
             session.OverrideStyleSetter, false, appCode: true),
         Tool("set_dp_value", "Set a WPF local layout property once using changeId and expectedValue from " +
-            "get_dp_value_source. Match propertyType, reuse the exact property name. May run application code " +
+            "get_dp_value_source. Match propertyType and the exact name. For Thickness pass [left,top,right,bottom] " +
+            "as four finite numbers in DIPs. May run application code " +
             "and affect other elements. Check layout afterwards. Never auto-retry or undo.",
             session.SetLocalValue, false, appCode: true),
         Tool("clear_dp_value", "Remove one WPF local layout value using changeId and expectedValue from " +
             "get_dp_value_source. Reports the immediate underlying source. May run application code and " +
             "affect other elements. Check layout afterwards. Never auto-retry or undo.",
             session.ClearLocalValue, false, appCode: true),
-        Tool("get_dp_value_source", "Read a single property and its winning source on a selected element. " +
+        Tool("get_dp_value_source", "Read a property and, when known, its winning source on a selected element. " +
             "WPF may provide changeId and propertyType for local edits. If expression, animated, coerced or " +
             "current, any changeId is for style restoration only. " +
-            "WinUI supports Width and Visibility. WinUI Button adds local Height and animated Width. " +
+            "WinUI SDK layoutValues on a built-in sdkName target reports current value, animation base, " +
+            "local slot and binding evidence for writable layout properties. It cannot identify the winning source. " +
+            "WinApp supports Width and Visibility. On TextBlock.Width, Binding means a confirmed ordinary binding. " +
+            "Local can also be x:Bind or a resource. WinApp Button adds local Height and animated Width. " +
             "Style and Template on a WinUI Button return only the DP source. " +
             "Default Style does not rule out an implicit style. WPF also reports expression, animation " +
             "and coercion flags. Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",
             session.ValueSource, true),
-        Tool("get_dp_metadata", "Read WPF dependency property metadata for the actual selected type. " +
-            "Use propertyName such as Width, FrameworkElement.Width or a qualifiedProperty from get_bindings.", session.Metadata, true),
+        Tool("get_dp_metadata", "Read dependency property metadata for a selected WPF element or a built-in WinUI 3 " +
+            "SDK element. Use Width, FrameworkElement.Width or Grid.Row. Defaults are not current values. " +
+            "WinUI does not report WPF flags.", session.Metadata, true),
         Tool("get_binding", "Read the current simple Text binding and target value for one boundText ID. " +
             "UnresolvedSource describes the binding once without identifying a row. Get a fresh summary to retry. " +
             "PathError alone cannot distinguish a missing member from a null parent.", session.Binding, true),
         Tool("read_binding_number", "Runs one app getter. Use only for an explicitly requested source comparison " +
             "when get_binding reports sourceReadAvailable. One attempt per element ID.", session.ReadNumber, false),
-        Tool("get_interaction_readiness", "Inspect IsEnabled on a WPF summary button or visible button from get_visual_tree. IDs from commands also report binding state and command presence. No command evaluation.",
+        Tool("get_interaction_readiness", "Inspect IsEnabled for a WPF summary or visual-tree button; command IDs " +
+            "also report binding state and command presence. With WinUI SDK buttonState select a built-in Button by " +
+            "sdkName for enabled, focus and hit-test flags. No command evaluation, occlusion check or input.",
             session.Inspect, true),
         Tool("select_winui_field", "Use name and automationId together for a static WinApp TextBlock, or validationKey " +
             "alone for an SDK validation TextBox, or rootKey alone for a registered SDK visual state root. " +
             "Use sdkName alone for a unique, loaded SDK element. Check provider capabilities. " +
-            "A realized ListViewItem inside a ListView is for scrolling only. " +
+            "With listBindings, listName alone selects a named ListView, ListBox or ComboBox for get_bindings only. " +
+            "A realized ListViewItem or direct Border, Grid or StackPanel item in an ItemsRepeater is for scrolling only. " +
             "Replaces the last field selection and clears visual IDs. No text is returned.", session.SelectWinUi, true),
         Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
             "For a visible field, textBinding returns Binding or Unknown without the text. Unknown includes compiled x:Bind. " +
@@ -196,6 +232,15 @@ var options = new McpServerOptions
         Tool("disconnect", "End the current session for targetId and forget all element IDs.", session.Disconnect, false)
     ]
 };
+if (args is ["--local-http", ..])
+{
+#if LOCAL_HTTP
+    Environment.ExitCode = await LocalHttp.Run(args, options, session);
+#else
+    Environment.ExitCode = 64;
+#endif
+    return;
+}
 await using var server = McpServer.Create(new StdioServerTransport(options), options);
 await server.RunAsync();
 

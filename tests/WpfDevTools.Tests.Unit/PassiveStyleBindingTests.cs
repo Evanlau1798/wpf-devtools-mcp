@@ -83,6 +83,53 @@ public sealed partial class McpProcessTests
     }
 
     [WpfFact]
+    public async Task PassiveStyleBindingsSeparateOnePlainMatchFromRetainedSameLayerExpressions()
+    {
+        var model = new StyleProbe();
+        var parent = new Style(typeof(TextBlock));
+        var style = new Style(typeof(TextBlock), parent);
+        static Trigger Use(DependencyProperty flag, object value, string path) => new()
+        {
+            Property = flag, Value = value, Setters = { new Setter(TextBlock.TextProperty, new Binding(path)) }
+        };
+        parent.Triggers.Add(Use(FrameworkElement.TagProperty, 1, "Message"));
+        style.Triggers.Add(Use(FrameworkElement.TagProperty, 2, "Alternate"));
+        style.Triggers.Add(Use(UIElement.IsHitTestVisibleProperty, false, "Message"));
+        var label = new TextBlock { Name = "Meter", Tag = 1, Style = style };
+        var panel = new StackPanel { DataContext = model, Children = { label } };
+        await WithPropertyTarget(panel, async (client, targetId, elementId) =>
+        {
+            var tree = await client.Tool("get_visual_tree", new { targetId, filter = "TextBlock" });
+            var id = Assert.Single(tree.GetProperty("nodes").EnumerateArray(), n =>
+                n.GetProperty("name").GetString() == "Meter").GetProperty("elementId").GetString();
+            async Task Check(string expected, string? path, bool retained = true)
+            {
+                Assert.Equal(expected, label.Text);
+                var before = (model.Reads, model.Queries, model.Comparisons);
+                var read = await client.Tool("get_bindings", new { targetId, elementId = id, propertyName = "Text" });
+                Assert.Equal(before, (model.Reads, model.Queries, model.Comparisons));
+                Assert.Equal(path == null ? 1 : 0, read.GetProperty("unresolvedExpressions").GetInt32());
+                var list = read.GetProperty("bindings").EnumerateArray();
+                if (path == null) Assert.Empty(list);
+                else Assert.Equal(path, Assert.Single(list).GetProperty("parts")[0].GetProperty("path").GetString());
+                Assert.Equal(System.Text.Json.JsonValueKind.Null, read.GetProperty("toSourceId").ValueKind);
+                if (retained)
+                    Assert.Equal(System.Text.Json.JsonValueKind.Null, read.GetProperty("toTargetId").ValueKind);
+            }
+
+            await Check("Bound", "Message", retained: false);
+            label.Tag = 2;
+            await Check("Selected", "Alternate");
+            Assert.False(StoredBinding.TryRead(label, TextBlock.TextProperty, out _));
+            label.IsHitTestVisible = false;
+            await Check("Bound", null);
+            label.Tag = 1;
+            label.IsHitTestVisible = true;
+            await Check("Bound", "Message");
+        });
+    }
+
+    [WpfFact]
     public async Task PassiveStyleBindingsDoNotGuessBetweenTwoRetainedTriggersInTheSameLayer()
     {
         var style = new Style(typeof(TextBlock));

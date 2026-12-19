@@ -7,10 +7,6 @@ using System.Windows.Shapes;
 
 namespace WpfDevTools.Inspector;
 
-internal sealed record SnippetNode(int? Parent, string Type, string Tag,
-    Dictionary<string, string> Attributes, List<string> Omissions,
-    List<string?> Rows, List<string?> Columns);
-
 public sealed partial class WindowInspection
 {
     // Every supported tag has a known WPF content model. Unknown application

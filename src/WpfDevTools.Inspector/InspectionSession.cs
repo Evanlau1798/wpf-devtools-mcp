@@ -40,12 +40,15 @@ internal static class InspectionSession
             token.ThrowIfCancellationRequested();
             lifetime.CancelAfter(TimeSpan.FromMinutes(30));
             var targetId = Guid.NewGuid();
-            scope = new WindowInspection(window);
+            bool reports = !attachedReuse.HasValue && !debugLaunch && StaticResourceReports.OptedIn(window);
+            scope = new WindowInspection(window) { IncludeResourceReports = reports };
             pending = ReceiveAsync();
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
-                ModelCommands: true, CommandExecution: true, LayoutInvalidation: true, PropertyWatches: true,
-                RoutedEvents: true, RenderStats: true, BindingRetention: true, Scrolling: true))
+                ModelCommands: true, CommandExecution: true, DecimalCommandParameter: true,
+                LayoutInvalidation: true, PropertyWatches: true,
+                RoutedEvents: true, RenderStats: true, BindingRetention: true, BindingRows: true,
+                Scrolling: true, NestedScrolling: true, ResourceReports: reports ? true : null))
                 .ConfigureAwait(false);
 
             for (long id = 2; !token.IsCancellationRequested; id++)
@@ -66,10 +69,12 @@ internal static class InspectionSession
                 }
                 using var action = CancellationTokenSource.CreateLinkedTokenSource(token);
                 action.CancelAfter(TimeSpan.FromSeconds(5));
-                if (request.Method == "scroll")
+                if (request.Method is "scroll" or "nestedScroll")
                 {
-                    var move = await scope.Scroll(request.ElementId!, isCurrentPeer, action.Token).ConfigureAwait(false);
-                    if (!move.Valid()) return;
+                    bool nested = request.Method == "nestedScroll";
+                    var move = await scope.Scroll(request.ElementId!, isCurrentPeer, action.Token, nested)
+                        .ConfigureAwait(false);
+                    if (!move.Valid(nested)) return;
                     await InspectionProtocol.WriteAsync(pipe,
                         new InspectionResponse(id, targetId, Scroll: move), action.Token).ConfigureAwait(false);
                     continue;
@@ -90,6 +95,8 @@ internal static class InspectionSession
                     {
                         "eventHandlers" or "raiseEvent" => new InspectionResponse(id, targetId,
                             Events: scope.Events(request.ElementId!, request.Routed!, isCurrentPeer, action.Token)),
+                        "rowRetention" => new InspectionResponse(id, targetId, BindingRows: true,
+                            Retention: scope.SampleRows(request.ElementId!, request.Retention!, action.Token)),
                         "retention" => new InspectionResponse(id, targetId,
                             Retention: scope.ObserveRetention(request.ElementId!, request.Retention!, token)),
                         "traceRoute" => new InspectionResponse(id, targetId,
@@ -176,7 +183,7 @@ internal static class InspectionSession
 
     private static bool IsSupported(InspectionRequest request) => request.Method switch
     {
-        "retention" => request.Tree == null && request.Property == null && request.Command == null &&
+        "retention" or "rowRetention" => request.Tree == null && request.Property == null && request.Command == null &&
             request.ModelRead == null && request.Edit == null && request.Update == null && request.Change == null &&
             request.Watch == null && request.Routed == null && request.HighlightMilliseconds == null &&
             request.Trace == null && ModelPages.Key(request.ElementId) && request.Retention?.Valid() == true,
@@ -223,7 +230,7 @@ internal static class InspectionSession
         _ when request.Property != null => false,
         "tree" or "logical" => request.Tree?.Valid(request.ElementId, request.Method == "logical") == true,
         _ when request.Tree != null => false,
-        "scroll" => ModelPages.Key(request.ElementId),
+        "scroll" or "nestedScroll" => ModelPages.Key(request.ElementId),
         "invalidateLayout" => request.ElementId == null || ModelPages.Key(request.ElementId),
         "summary" or "fields" or "commands" or "ping" or "renderStats" => request.ElementId == null,
         "count" when request.ElementId == null => true,

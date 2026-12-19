@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,21 +14,87 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
     private Selection? selected;
     private long generation;
 
+    // Labels compare live managed projections in this session. They are never
+    // accepted as element references or authorization for writes.
+    private sealed class ProjectionIdentity
+    {
+        internal Guid Id { get; } = Guid.NewGuid();
+    }
+
+    private readonly ConditionalWeakTable<DependencyObject, ProjectionIdentity> labels = new();
+    private Guid labelSession;
+
+    private Guid ProjectionLabel(Guid session, DependencyObject projection)
+    {
+        if (labelSession != session)
+        {
+            labels.Clear();
+            labelSession = session;
+        }
+        return labels.GetValue(projection, static _ => new()).Id;
+    }
+
     internal Task<FrameReport?> MeasureFrames(Func<bool> connected, CancellationToken token) =>
         new WinUiFrameSampler(queue, root, current, connected).Observe(token);
 
     // All selection state and all visual changes belong to the window thread.
     // A delayed disconnect can only release the session that issued it.
-    internal void Release(Guid? session = null)
+    internal void Release(Guid? session = null, bool endRows = false)
     {
         if (!queue.HasThreadAccess)
         {
-            queue.TryEnqueue(DispatcherQueuePriority.High, () => Release(session));
+            queue.TryEnqueue(DispatcherQueuePriority.High, () => Release(session, endRows));
             return;
         }
+        if (endRows && (session == null || session == rows?.Session)) rows = null;
         if (selected is not { } active || session != null && active.Session != session) return;
         selected = null;
         active.Dispose();
+    }
+
+    internal WinUiMessage ObserveButton(WinUiMessage request, Func<bool> connected)
+    {
+        var stale = request with { Error = "StaleElement" };
+        if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
+            !connected() || !active.Current()) return stale;
+        if (active.Field is not Button target || target.GetType() != typeof(Button))
+            return request with { Error = "Unsupported" };
+
+        // No hit test, automation peer, command read or input. A clear path to
+        // the selected content root cannot prove that the point is uncovered.
+        DependencyObject? node = target;
+        int? blocked = null;
+        for (int depth = 0; node != null && depth < 128; depth++)
+        {
+            if (node is UIElement { IsHitTestVisible: false }) blocked ??= depth;
+            if (ReferenceEquals(node, root))
+            {
+                var facts = new PublishedButton(target.IsEnabled, target.IsHitTestVisible, blocked,
+                    target.FocusState.ToString(), target.IsTabStop, target.AllowFocusOnInteraction, target.IsPressed);
+                if (!connected() || !active.Current()) return stale;
+                return facts.Valid() ? request with { Button = facts } : request with { Error = "Unsupported" };
+            }
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return stale;
+    }
+
+    internal WinUiMessage Registrations(WinUiMessage request, Func<bool> connected)
+    {
+        var stale = request with { Error = "StaleElement" };
+        if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
+            !connected() || !active.Current()) return stale;
+        var handlers = WinUiRoutedHandler.Inventory(active.Field, request.RegisteredEvent!);
+        return connected() && active.Current() ? request with { HandlerEntries = handlers } : stale;
+    }
+
+    internal WinUiMessage Names(WinUiMessage request, Func<bool> connected)
+    {
+        var stale = request with { SdkName = null, Error = "StaleElement" };
+        if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
+            !connected() || !active.Current()) return stale;
+        var result = WinUiNameMap.Inspect(active.Field, active.NameMap, request);
+        return connected() && active.Current() && active.NameMap == WinUiNameMap.Version(active.Field) ? result : stale;
     }
 
     internal WinUiMessage Logical(WinUiMessage request, Func<bool> connected, CancellationToken token)
@@ -104,31 +171,39 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
     {
         if (request.Method == "clearElement")
         {
-            Release(request.Session);
+            Release(request.Session, endRows: true);
             return request;
         }
-        if (request.Method == "selectElement")
+        if (request.Method is "selectElement" or "selectList")
         {
             Release();
             var reply = request with { SdkName = null };
-            var (element, error) = Find(request.SdkName!, out var list);
+            var (element, error) = Find(request.SdkName!, out var items, request.Method == "selectList");
+            if (rows is { } prior && (request.Method != "selectElement" || items != null ||
+                request.Session != prior.Session || prior.Data.Log.Expired || prior.Name != request.SdkName ||
+                !prior.Element.TryGetTarget(out var original) || !ReferenceEquals(original, element)))
+                rows = null;
             if (element == null) return reply with { Error = error };
-            if (!Visible(element)) return reply with { Error = "StaleElement" };
-            var next = new Selection(this, element, request.Session, ++generation, list);
+            if (!Visible(element))
+            {
+                rows = null;
+                return reply with { Error = "StaleElement" };
+            }
+            var next = new Selection(this, element, request.Session, ++generation, items);
             selected = next;
             return reply with { Generation = next.Generation };
         }
 
         var active = selected;
-        if (request.Method == "retention")
+        if (request.Method is "retention" or "rowRetention")
         {
             var reply = request with { Retention = null, Cohort = new RetentionReply("StaleElement") };
             if (active == null || active.Session != request.Session || active.Generation != request.Generation ||
                 connected?.Invoke() != true) return reply;
             if (active.CurrentInstance())
             {
-                var result = active.Retention.Execute(request.Retention!);
-                if (active.CurrentInstance()) return reply with { Cohort = result };
+                var result = CollectSource(request, active, connected);
+                if (connected() && active.CurrentInstance()) return reply with { Cohort = result };
             }
             if (ReferenceEquals(selected, active)) Release(request.Session);
             return reply;
@@ -162,6 +237,16 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         var response = request with { PropertyName = null, ModelCursor = null };
         if (active == null || active.Session != request.Session || active.Generation != request.Generation)
             return response with { Error = "StaleElement" };
+        if (active.ListOnly && active.CurrentList())
+        {
+            if (request.Method is "binding" or "viewModel")
+            {
+                if (request.Method != "binding" || !PublishedBinding.ListProperty(request.PropertyName))
+                    return response with { Error = "Unsupported" };
+                var facts = active.Data(root, request);
+                if (active.CurrentList()) return facts;
+            }
+        }
         if (!active.Current())
         {
             Release();
@@ -200,50 +285,6 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         return request with { Error = "StaleElement" };
     }
 
-    // Walk only realized nodes, without FindName or template expansion.
-    // A partial search cannot establish uniqueness.
-    private (FrameworkElement? Element, string? Error) Find(string name, out ListView? list)
-    {
-        list = null;
-        var stack = new Stack<(DependencyObject Node, ListView? Owner)>();
-        stack.Push((root, null));
-        FrameworkElement? match = null;
-        int remaining = 12_000;
-        while (stack.TryPop(out var entry))
-        {
-            var (node, owner) = entry;
-            remaining--;
-            if (node is PasswordBox or TextBox or RichEditBox or NumberBox or AutoSuggestBox or
-                ItemsRepeater or (ItemsControl and not ListView)) continue;
-            // Only a realized ListViewItem itself can be selected for scrolling.
-            // Never walk its data template or treat the inherited context as its row.
-            if (node is ListView next)
-            {
-                if (owner != null) continue;
-                owner = next;
-            }
-            if (owner != null && node is ListViewItem item)
-            {
-                if (item.IsLoaded && item.Name == name && owner.IndexFromContainer(item) >= 0)
-                {
-                    if (match != null) return (null, "AmbiguousElement");
-                    match = item;
-                    list = owner;
-                }
-                continue;
-            }
-            if (owner == null && node is FrameworkElement { IsLoaded: true } element && element.Name == name)
-            {
-                if (match != null) return (null, "AmbiguousElement");
-                match = element;
-            }
-            int count = VisualTreeHelper.GetChildrenCount(node);
-            if (count > remaining - stack.Count) return (null, "TreeLimit");
-            for (int i = 0; i < count; i++) stack.Push((VisualTreeHelper.GetChild(node, i), owner));
-        }
-        return match == null ? (null, "FieldNotFound") : (match, null);
-    }
-
     private bool Visible(FrameworkElement element)
     {
         if (!element.IsLoaded || !ReferenceEquals(element.XamlRoot, root.XamlRoot)) return false;
@@ -263,7 +304,8 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         private readonly FrameworkElement element;
         internal FrameworkElement Field => element;
         private readonly string name;
-        private readonly ListView? list;
+        private readonly FrameworkElement? items;
+        private readonly RepeaterLease? lease;
         private readonly int rowIndex;
         private readonly long started = Environment.TickCount64;
         private readonly WinUiDataContext context;
@@ -274,16 +316,18 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         internal readonly WinUiRoute Route;
         internal readonly WinUiRetention Retention;
         internal readonly WinUiContentTree Tree = new();
+        internal readonly Guid? NameMap;
         internal readonly Guid Session;
         internal readonly long Generation;
 
-        internal Selection(WinUiElements owner, FrameworkElement element, Guid session, long generation, ListView? list)
+        internal Selection(WinUiElements owner, FrameworkElement element, Guid session, long generation, FrameworkElement? items)
         {
             this.owner = owner;
             this.element = element;
-            this.list = list;
-            rowIndex = list?.IndexFromContainer(element) ?? -1;
+            this.items = items;
+            rowIndex = RealizedIndex(items, element);
             name = element.Name;
+            NameMap = WinUiNameMap.Version(element);
             Session = session;
             Generation = generation;
             Outline = new(element);
@@ -299,7 +343,8 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
             try
             {
                 Watch(element, FrameworkElement.NameProperty);
-                if (list != null) Watch(element, ContentControl.ContentProperty);
+                if (items is ListView) Watch(element, ContentControl.ContentProperty);
+                if (items is ItemsRepeater panel) lease = new(panel, element, Invalidate);
                 for (DependencyObject? node = element; node != null; node = VisualTreeHelper.GetParent(node))
                 {
                     if (node is UIElement)
@@ -327,7 +372,10 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         private void Changed(DependencyObject node, DependencyProperty property)
         {
             if (property == FrameworkElement.NameProperty || property == ContentControl.ContentProperty ||
-                !owner.Visible(element)) Invalidate();
+                !owner.Visible(element))
+            {
+                if (ReferenceEquals(this, owner.selected)) owner.Release(endRows: true);
+            }
         }
 
         private void Expired(DispatcherQueueTimer sender, object args) => Invalidate();
@@ -402,22 +450,26 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 
         // The ID identifies the selected instance. Retention never resolves another name.
-        internal bool CurrentInstance() => list == null && HasLivePath();
+        internal bool ListOnly => element is ListView or ListBox or ComboBox;
+        internal bool CurrentList() => ListOnly && HasLivePath() &&
+            ReferenceEquals(owner.Find(name, out _, listsOnly: true).Element, element);
+        internal bool CurrentInstance() => !ListOnly && items == null && HasLivePath();
 
         private bool HasLivePath() => ReferenceEquals(this, owner.selected) &&
             Environment.TickCount64 - started < Lifetime && owner.IsCurrent() &&
             element.Name == name && context.Current() && owner.Visible(element);
 
-        internal bool Current() => list == null && CurrentForScroll();
+        internal bool Current() => items == null && CurrentForScroll();
 
-        internal bool CurrentForScroll() => HasLivePath() &&
-            (list == null || rowIndex >= 0 && list.IndexFromContainer(element) == rowIndex) &&
-            ReferenceEquals(owner.Find(name, out var source).Element, element) && ReferenceEquals(source, list);
+        internal bool CurrentForScroll() => !ListOnly && HasLivePath() &&
+            (items == null || rowIndex >= 0 && RealizedIndex(items, element) == rowIndex) &&
+            ReferenceEquals(owner.Find(name, out var source).Element, element) && ReferenceEquals(source, items);
 
         public void Dispose()
         {
             timer.Stop();
             timer.Tick -= Expired;
+            lease?.Dispose();
             foreach (var watch in watches)
                 watch.Node.UnregisterPropertyChangedCallback(watch.Property, watch.Token);
             watches.Clear();

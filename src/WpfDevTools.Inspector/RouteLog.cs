@@ -10,7 +10,9 @@ internal sealed record RouteRequest(string EventName, string? OwnerType, string 
         (Action == "start" ? SubscriptionId == null && AfterSequence == 0 :
             Action is "read" or "stop" && ModelPages.Key(SubscriptionId) && AfterSequence >= 0);
 
-    internal bool SupportedBySdk() => OwnerType == null && EventName is
+    internal bool SupportedBySdk() => OwnerType == null && KnownEvent(EventName);
+
+    internal static bool KnownEvent(string? eventName) => eventName is
         "BringIntoViewRequested" or "Tapped" or "PreviewKeyDown" or "KeyDown" or "PreviewKeyUp" or "KeyUp";
 }
 

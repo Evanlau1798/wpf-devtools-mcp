@@ -22,7 +22,7 @@ internal sealed partial class PreviewSession : IDisposable
     private string? address;
     private long sequence;
 
-    private readonly Dictionary<string, WindowEndpoint> candidates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (WindowEndpoint Window, Guid? Registration)> candidates = new(StringComparer.Ordinal);
     private long choicesIssued;
 
     public Task<CallToolResult> Connect(CancellationToken cancellationToken, string? choiceId = null,
@@ -38,11 +38,15 @@ internal sealed partial class PreviewSession : IDisposable
                 return await WithWinUiErrors(t => ConnectWinUi(choiceId, scope, t), token);
             if (framework != "wpf") return Failure("InvalidFramework", "Use wpf or winui.");
             winUiChoices.Clear();
+            Guid? registration = null;
             if (choiceId != null)
             {
-                if (!candidates.TryGetValue(choiceId, out selected) ||
-                    Environment.TickCount64 - choicesIssued > 60_000 || !selected.IsCurrent())
-                    return Failure("StaleChoice", "Run connect() again and identify the intended debug window.");
+                if (!candidates.TryGetValue(choiceId, out var prior) ||
+                    Environment.TickCount64 - choicesIssued > 60_000 || !prior.Window.IsCurrent() ||
+                    prior.Registration == null || prior.Registration != prior.Window.Registration())
+                    return StaleWpfChoice();
+                selected = prior.Window;
+                registration = prior.Registration;
             }
             else
             {
@@ -55,15 +59,15 @@ internal sealed partial class PreviewSession : IDisposable
                 {
                     choicesIssued = Environment.TickCount64;
                     foreach (var window in choices)
-                        candidates.Add(Guid.NewGuid().ToString("N"), window);
+                        candidates.Add(Guid.NewGuid().ToString("N"), (window, window.Registration()));
                     return Result(new
                     {
                         success = false,
                         code = "AmbiguousTarget",
-                        next = "Use connect(choiceId) within one minute if the intended window is known. Do not guess.",
+                        next = "Use connect(choiceId) within one minute. Older hosts require the known processId and windowHandle. Do not guess.",
                         choices = candidates.Select(pair => new
                         {
-                            choiceId = pair.Key, processId = pair.Value.Owner.Id, windowHandle = pair.Value.Handle
+                            choiceId = pair.Key, processId = pair.Value.Window.Owner.Id, windowHandle = pair.Value.Window.Handle
                         })
                     }, true);
                 }
@@ -89,8 +93,12 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Events != null || reply.RoutedEvents == false ||
                 reply.Frames != null || reply.RenderStats == false ||
                 reply.Retention != null || reply.BindingRetention == false ||
+                reply.BindingRows != null && (reply.BindingRows != true || reply.BindingRetention != true) ||
                 reply.Scroll != null || reply.Scrolling == false ||
+                reply.NestedScrolling != null && (reply.NestedScrolling != true || reply.Scrolling != true) ||
+                reply.ResourceReports != null && (reply.ResourceReports != true || reply.Mode != "wpf-sdk") ||
                 reply.ModelCommands == false ||
+                reply.DecimalCommandParameter != null && (reply.DecimalCommandParameter != true || reply.ModelCommands != true) ||
                 reply.CommandExecution != null && (reply.CommandExecution != true || reply.ModelCommands != true) ||
                 !selected.IsCurrent())
             {
@@ -100,6 +108,12 @@ internal sealed partial class PreviewSession : IDisposable
                     : Failure("InvalidHandshake", "Check the installed debug host version.");
             }
 
+            // A listener can be replaced between discovery and the handshake without changing the HWND.
+            if (registration.HasValue && registration != selected.Registration())
+            {
+                Reset();
+                return StaleWpfChoice();
+            }
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
             string[] capabilities = ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
@@ -108,6 +122,8 @@ internal sealed partial class PreviewSession : IDisposable
                 "highlightElement", "elementScreenshot"];
             wpfModelCommands = reply.ModelCommands == true;
             if (wpfModelCommands) capabilities = [.. capabilities, "modelCommands", "evaluateCommands"];
+            wpfCommandDecimal = reply.DecimalCommandParameter == true;
+            if (wpfCommandDecimal) capabilities = [.. capabilities, "decimalCommandParameter"];
             wpfExecution = reply.CommandExecution == true;
             if (wpfExecution) capabilities = [.. capabilities, "executeCommand"];
             wpfInvalidation = reply.LayoutInvalidation == true;
@@ -120,8 +136,14 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfFrames) capabilities = [.. capabilities, "renderStats"];
             wpfRetention = reply.BindingRetention == true;
             if (wpfRetention) capabilities = [.. capabilities, "bindingRetention"];
+            wpfRows = reply.BindingRows == true;
+            if (wpfRows) capabilities = [.. capabilities, "bindingRows"];
             wpfScroll = reply.Scrolling == true;
             if (wpfScroll) capabilities = [.. capabilities, "scrollToElement"];
+            wpfResourceReports = reply.ResourceReports == true;
+            if (wpfResourceReports) capabilities = [.. capabilities, "reportedStaticResources"];
+            wpfNestedScroll = reply.NestedScrolling == true;
+            if (wpfNestedScroll) capabilities = [.. capabilities, "nestedScroll"];
             if (selected.SelectedServer.HasValue)
                 return Result(new { success = true, targetId = address, reply.Mode, reply.ReusedExistingHost, capabilities });
             return Result(new { success = true, targetId = address, reply.Mode, capabilities });
@@ -161,6 +183,8 @@ internal sealed partial class PreviewSession : IDisposable
     private Task<CallToolResult> ReadAsync(string targetId, string method, string? elementId, CancellationToken cancellationToken) =>
         ExecuteAsync(async token =>
         {
+            if (method == "inspect" && HasWinUi && targetId == address)
+                return await WinUiButton(targetId, elementId!, token);
             if (pipe == null || targetId != address) return Stale();
             if (selected?.IsCurrent() != true)
             {
@@ -229,10 +253,12 @@ internal sealed partial class PreviewSession : IDisposable
             reply.PropertyWatches != null || (method == "watchProperty") != (reply.History != null) ||
             (method == "traceRoute") != (reply.Route != null) ||
             reply.RenderStats != null || (method == "renderStats") != (reply.Frames != null) ||
-            reply.BindingRetention != null || (method == "retention") != (reply.Retention != null) ||
-            reply.Scrolling != null || (method == "scroll") != (reply.Scroll != null) ||
+            reply.BindingRetention != null || (method is "retention" or "rowRetention") != (reply.Retention != null) ||
+            (method == "rowRetention" ? reply.BindingRows != true : reply.BindingRows != null) ||
+            reply.Scrolling != null || reply.NestedScrolling != null || reply.ResourceReports != null ||
+            (method is "scroll" or "nestedScroll") != (reply.Scroll != null) ||
             reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
-            reply.ModelCommands != null || reply.CommandExecution != null ||
+            reply.ModelCommands != null || reply.CommandExecution != null || reply.DecimalCommandParameter != null ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
             (method == "editModelProperty") != (reply.Edited != null) ||
@@ -293,12 +319,16 @@ internal sealed partial class PreviewSession : IDisposable
         grant = default;
         wpfModelCommands = false;
         wpfExecution = false;
+        wpfCommandDecimal = false;
         wpfInvalidation = false;
         wpfWatches = false;
         wpfEvents = false;
         wpfFrames = false;
         wpfRetention = false;
+        wpfRows = false;
         wpfScroll = false;
+        wpfResourceReports = false;
+        wpfNestedScroll = false;
         commandPage = null;
         modelPage = null;
         modelRead = null;
@@ -317,6 +347,9 @@ internal sealed partial class PreviewSession : IDisposable
             (ProcessId == null || endpoint.Owner.Id == ProcessId) &&
             (WindowHandle == null || endpoint.Handle == WindowHandle);
     }
+
+    private static CallToolResult StaleWpfChoice() =>
+        Failure("StaleChoice", "Request a fresh list. For older WPF hosts use the known processId and windowHandle.");
 
     private static CallToolResult NotEnabled() =>
         Failure("TargetNotEnabled", "No enabled endpoint matches the requested target. Do not switch apps.");

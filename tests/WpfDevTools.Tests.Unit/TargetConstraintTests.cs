@@ -114,4 +114,58 @@ public sealed partial class McpProcessTests
         }
         finally { first.Close(); second.Close(); }
     }
+
+    [WpfFact]
+    public async Task WpfChoicesExpireWhenTheSameWindowIsAdvertisedAgain()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var original = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        await using var client = new Client();
+        await client.Initialize();
+        var first = CreateWindow("Same");
+        var second = CreateWindow("Same");
+        var processId = Environment.ProcessId;
+        var windowHandle = new WindowInteropHelper(first).Handle.ToInt64();
+        var firstHost = WpfInspectionHost.ListenAsync(first, client.Executable, original.Token);
+        var secondHost = WpfInspectionHost.ListenAsync(second, client.Executable, stop.Token);
+        Task nextHost = Task.CompletedTask;
+        try
+        {
+            var old = await Choose();
+            original.Cancel();
+            await firstHost.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Empty((await client.Tool("get_processes", new { processId, windowHandle }))
+                .GetProperty("windows").EnumerateArray());
+            nextHost = WpfInspectionHost.ListenAsync(first, client.Executable, stop.Token);
+            Assert.Single((await client.Tool("get_processes", new { processId, windowHandle }))
+                .GetProperty("windows").EnumerateArray());
+
+            var stale = await client.Tool("connect", new { choiceId = old }, success: false);
+            Assert.Equal("StaleChoice", stale.GetProperty("code").GetString());
+            var current = await Choose();
+            Assert.NotEqual(old, current);
+            var connection = await client.Tool("connect", new { choiceId = current });
+            var targetId = connection.GetProperty("targetId").GetString();
+            var live = await client.Tool("ping", new { targetId });
+            Assert.Equal(windowHandle, live.GetProperty("windowHandle").GetInt64());
+            await client.Tool("disconnect", new { targetId });
+        }
+        finally
+        {
+            stop.Cancel();
+            first.Close();
+            second.Close();
+            await Task.WhenAll(firstHost, secondHost, nextHost).WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        async Task<string> Choose()
+        {
+            var result = await client.Tool("connect", new { processId }, success: false);
+            Assert.Equal("AmbiguousTarget", result.GetProperty("code").GetString());
+            var choices = result.GetProperty("choices").EnumerateArray().ToArray();
+            Assert.Equal(2, choices.Length);
+            return choices.Single(w => w.GetProperty("windowHandle").GetInt64() == windowHandle)
+                .GetProperty("choiceId").GetString()!;
+        }
+    }
 }

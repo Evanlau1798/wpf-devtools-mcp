@@ -11,7 +11,7 @@ internal sealed partial class PreviewSession
     public Task<CallToolResult> SerializeToXaml(string targetId, CancellationToken cancellationToken,
         string? elementId = null) => Property(targetId, "xaml", elementId, new(null), cancellationToken);
 
-    private static CallToolResult PresentXaml(string targetId, string? elementId, SnippetNode[] nodes)
+    private static CallToolResult PresentXaml(string targetId, string? elementId, SnippetNode[] nodes, bool winUi = false)
     {
         if (nodes.Length is < 1 or > 128) throw new InvalidDataException();
         XNamespace ns = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
@@ -69,12 +69,19 @@ internal sealed partial class PreviewSession
             }
         }
         var xaml = elements[0].ToString(SaveOptions.DisableFormatting);
-        return Result(new
-        {
-            success = true, targetId, elementId, snapshotId = Guid.NewGuid().ToString("N"),
-            projection = "runtimeReconstruction", xaml,
-            nodes = nodes.Select((node, index) => new { index, node.Parent, node.Type, node.Tag, node.Omissions }),
-            omitted = new[] { "text", "data", "resources", "styles", "events", "nonLayoutProperties" }
-        });
+        var snapshotId = Guid.NewGuid().ToString("N");
+        const string projection = "runtimeReconstruction";
+        var map = nodes.Select((node, index) => new { index, node.Parent, node.Type, node.Tag, node.Omissions });
+        string[] omitted = ["text", "data", "resources", "styles", "events", "nonLayoutProperties"];
+        if (winUi)
+            return Result(new
+            {
+                success = true, targetId, elementId, snapshotId, projection, xaml, nodes = map, omitted,
+                source = "sdk", sourceXaml = "unavailable", layoutSource = "unknown",
+                observed = new[] { "Width", "Height", "Orientation" }
+                    .Where(key => nodes.Any(row => row.Attributes.ContainsKey(key)))
+                    .Select(key => "local" + key).ToArray()
+            });
+        return Result(new { success = true, targetId, elementId, snapshotId, projection, xaml, nodes = map, omitted });
     }
 }

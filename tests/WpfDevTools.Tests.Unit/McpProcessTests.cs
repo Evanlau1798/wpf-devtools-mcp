@@ -41,6 +41,12 @@ public sealed partial class McpProcessTests
         string? instructions = logical.GetProperty("description").GetString();
         Assert.Contains("sdkName", instructions);
         Assert.Contains("logicalTree", instructions);
+        var resources = listing.GetProperty("tools").EnumerateArray()
+            .Single(tool => tool.GetProperty("name").GetString() == "get_resource_chain");
+        string? sourceHint = resources.GetProperty("description").GetString();
+        Assert.Contains("reportedStaticResources", sourceHint);
+        Assert.Contains("reportedResolution", sourceHint);
+        Assert.Contains("startup", sourceHint);
         var missing = await client.Tool("connect", new { }, success: false);
         Assert.Equal("NoDebugWindow", missing.GetProperty("code").GetString());
         Assert.DoesNotContain(Environment.ProcessPath!, missing.GetRawText(), StringComparison.OrdinalIgnoreCase);
@@ -233,6 +239,50 @@ public sealed partial class McpProcessTests
         public int Total { get { Reads++; return 125; } }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{\"runtimeOptions\":SensitiveMarker")]
+    [InlineData("{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"frameworks\":[{\"name\":\"Microsoft.WindowsDesktop.App\"}]}}")]
+    public async Task DebugLaunchExplainsUnusableRuntimeConfiguration(string? configuration)
+    {
+        await using var client = new Client();
+        var temp = Directory.CreateTempSubdirectory("WpfLaunch-");
+        var app = Path.Join(temp.FullName, "LegacySample.exe");
+        var settings = Path.ChangeExtension(app, ".runtimeconfig.json");
+        try
+        {
+            File.WriteAllBytes(app, []); // Inert path. A process-start error is not a configuration check.
+            if (configuration != null) File.WriteAllText(settings, configuration);
+            var start = new ProcessStartInfo("pwsh")
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-NonInteractive");
+            start.ArgumentList.Add("-File");
+            start.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(client.Executable)!, "Start-WpfDebugApp.ps1"));
+            start.ArgumentList.Add(app);
+            using var script = Process.Start(start)!;
+            var errors = script.StandardError.ReadToEndAsync();
+            var output = script.StandardOutput.ReadToEndAsync();
+            await script.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+            Assert.NotEqual(0, script.ExitCode);
+            Assert.Empty(await output);
+            string explanation = await errors;
+            Assert.Contains(".NET 10 WPF", explanation);
+            Assert.Contains(".runtimeconfig.json", explanation);
+            Assert.DoesNotContain("SensitiveMarker", explanation);
+            Assert.DoesNotContain(temp.Name, explanation);
+        }
+        finally
+        {
+            File.Delete(settings);
+            File.Delete(app);
+            temp.Delete();
+        }
+    }
+
     [Fact]
     public async Task DebugLaunchPreservesTheUnmodifiedAppAndExposesOnlyItsMainWindow()
     {
@@ -387,6 +437,8 @@ public sealed partial class McpProcessTests
             return replies.ToArray();
         }
 
+        public Action<string, JsonElement>? Notification { get; set; }
+
         public async Task<JsonElement> Invoke(string method, object parameters)
         {
             var message = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = ++id, method, @params = parameters });
@@ -395,7 +447,12 @@ public sealed partial class McpProcessTests
             {
                 using var json = JsonDocument.Parse(line);
                 var root = json.RootElement;
-                if (!root.TryGetProperty("id", out var value)) continue;
+                if (!root.TryGetProperty("id", out var value))
+                {
+                    if (Notification != null && root.TryGetProperty("method", out var verb))
+                        Notification(verb.GetString()!, root.GetProperty("params").Clone());
+                    continue;
+                }
                 Assert.Equal(id, value.GetInt32());
                 Assert.True(root.TryGetProperty("result", out var result), line);
                 return result.Clone();

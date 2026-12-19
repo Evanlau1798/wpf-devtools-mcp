@@ -37,7 +37,7 @@ public sealed partial class WindowInspection
             if (item is not Setter setter || setter.Property != property) continue;
             if (found || setter.TargetName != null || RawSetter?.GetValue(setter) is not { } value ||
                 value.GetType() != property.PropertyType ||
-                WpfProperty.Scalar(value).Item2 is not { } scalar || !JsonElement.DeepEquals(scalar, displayed))
+                LocalValues.LayoutValue(value).Item2 is not { } scalar || !JsonElement.DeepEquals(scalar, displayed))
                 return null;
             found = true;
         }

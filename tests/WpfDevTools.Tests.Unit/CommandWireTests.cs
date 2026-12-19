@@ -97,6 +97,9 @@ public sealed partial class McpProcessTests
                     return;
                 }
                 Assert.Equal(method, next.GetProperty("method").GetString());
+                if (scenario == "success")
+                    Assert.False(next.GetProperty("command").TryGetProperty("parameter", out var arg) &&
+                        arg.ValueKind != JsonValueKind.Null);
                 var command = next.GetProperty("command");
                 if (!execute) Assert.False(command.TryGetProperty("executionId", out _));
                 Assert.Equal(execute ? executionId : evaluationId,
@@ -124,6 +127,17 @@ public sealed partial class McpProcessTests
             var page = await client.Tool("get_commands", new { targetId, elementId, commandName = "Save" },
                 scenario is not ("old-sdk" or "wrong-scope"));
             Assert.DoesNotContain("Secret", page.GetRawText());
+            if (scenario == "success")
+            {
+                // A pre-Decimal SDK must not see this request. The original page stays usable for null.
+                var parameter = new { @decimal = "12.30" };
+                var rejected = execute
+                    ? await client.Tool("execute_command", new { targetId, elementId, commandName = "Save",
+                        executionId = page.GetProperty("executionId").GetString(), parameter }, false)
+                    : await client.Tool("evaluate_commands", new { targetId, elementId, commandNames = new[] { "Save" },
+                        evaluationId = page.GetProperty("evaluationId").GetString(), parameter }, false);
+                Assert.Equal("Unsupported", rejected.GetProperty("code").GetString());
+            }
             if (scenario == "old-sdk")
             {
                 Assert.Equal("Unsupported", page.GetProperty("code").GetString());

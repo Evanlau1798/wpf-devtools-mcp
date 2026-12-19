@@ -32,6 +32,13 @@ internal static class RouteChecks
             if (calls != before + 1 || distances.Length < 3 || distances[0] != 0 ||
                 !distances.SequenceEqual(distances.Distinct().Order()) || visits.Any(v => !v.GetProperty("handled").GetBoolean()))
                 throw new InvalidOperationException("Incomplete, misattributed or reordered bring-into-view route.");
+            var followed = await client.Trace(id, "follow", key);
+            var batch = client.SingleBatch("visits", id, key);
+            if (followed.GetProperty("notificationCount").GetInt32() != 1 ||
+                followed.GetProperty("lastSequence").GetInt32() != visits.Length ||
+                batch.GetProperty("visits").GetRawText() != history.GetProperty("visits").GetRawText())
+                throw new InvalidOperationException("WinUI route notification mismatch.");
+            Console.WriteLine($"WinUI route follow: {visits.Length} handled visits, independent source count 1.");
             var stopped = await client.Trace(id, "stop", key, visits.Length);
             if (stopped.GetProperty("visits").GetArrayLength() != 0)
                 throw new InvalidOperationException("Duplicate tail.");

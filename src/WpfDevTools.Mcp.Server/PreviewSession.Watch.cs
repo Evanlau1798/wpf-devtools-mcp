@@ -1,5 +1,6 @@
 using System.IO;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using WpfDevTools.Inspector;
 
 namespace WpfDevTools.Mcp.Server;
@@ -10,10 +11,12 @@ internal sealed partial class PreviewSession
 
     public Task<CallToolResult> WatchProperty(string targetId, string elementId, string propertyName,
         CancellationToken cancellationToken, string action = "start", string? subscriptionId = null,
-        long afterSequence = 0) => ExecuteAsync(async token =>
+        long afterSequence = 0, McpServer? server = null) =>
+        Subscription(action, afterSequence, "notifications/wpf-devtools/changes", server, cancellationToken,
+            async (operation, cursor, token) =>
     {
         if (targetId != address) return Stale();
-        var request = new WatchRequest(propertyName, action, subscriptionId, afterSequence);
+        var request = new WatchRequest(propertyName, operation, subscriptionId, cursor);
         if (!request.Valid())
             return Failure("InvalidWatch", "Use a listed property. Start without a subscription. Read or stop with its ID and a nonnegative cursor.");
         if (HasWinUi)
@@ -57,5 +60,5 @@ internal sealed partial class PreviewSession
                 reply.LastSequence, reply.Missed, reply.Changes
             });
         }
-    }, TimeSpan.FromSeconds(10), cancellationToken);
+    });
 }

@@ -33,7 +33,7 @@ public static class WinUiInspectionHost
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop, validation?.Lifetime(window) ?? default,
             visualStates?.Lifetime(window) ?? default);
         var elements = new WinUiElements(root, Current);
-        using var cancel = lifetime.Token.Register(() => elements.Release());
+        using var cancel = lifetime.Token.Register(() => elements.Release(endRows: true));
         window.VisibilityChanged += VisibilityChanged;
         window.Closed += Closed;
         root.Unloaded += Unloaded;
@@ -43,7 +43,7 @@ public static class WinUiInspectionHost
         }
         finally
         {
-            elements.Release();
+            elements.Release(endRows: true);
             window.VisibilityChanged -= VisibilityChanged;
             root.Unloaded -= Unloaded;
             window.Closed -= Closed;
@@ -51,7 +51,7 @@ public static class WinUiInspectionHost
 
         void VisibilityChanged(object sender, WindowVisibilityChangedEventArgs args)
         {
-            if (!args.Visible) elements.Release();
+            if (!args.Visible) elements.Release(endRows: true);
         }
         void Closed(object sender, WindowEventArgs args) => lifetime.Cancel();
         void Unloaded(object sender, RoutedEventArgs args) => lifetime.Cancel();
@@ -105,10 +105,13 @@ public static class WinUiInspectionHost
                         geometryAvailable: true, dataAvailable: true, commandsAvailable: true, executionAvailable: true,
                         updatesAvailable: true, invalidationAvailable: true, watchesAvailable: true,
                         tracingAvailable: true, framesAvailable: true, retentionAvailable: true, scrollAvailable: true,
-                        contentTrees: true) ||
+                        contentTrees: true, xamlSnippets: true, declaredNames: true, metadataAvailable: true,
+                        stylesAvailable: true, layoutBindings: true, templateBindings: true, layoutValues: true,
+                        registeredHandlers: true, listBindings: true, bindingRows: true, nestedScrolling: true,
+                        buttonState: true, decimalCommandParameter: true) ||
                     !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
-                if (request.Method == "scroll")
+                if (request.Method is "scroll" or "nestedScroll")
                 {
                     var result = await elements.Scroll(request, ClientConnected, bound.Token).ConfigureAwait(false);
                     var response = request with { Scroll = result };
@@ -132,7 +135,7 @@ public static class WinUiInspectionHost
         }
         finally
         {
-            elements.Release(session);
+            elements.Release(session, endRows: true);
             visualStates?.Release(session);
         }
 
@@ -159,17 +162,29 @@ public static class WinUiInspectionHost
             try
             {
                 if (!current()) { completion.TrySetResult(null); return; }
-                if (request.Method is "selectRoot" or "selectField") elements.Release();
-                if (request.Method == "selectElement") visualStates?.Release();
+                if (request.Method is "selectRoot" or "selectField") elements.Release(endRows: true);
+                if (request.Method is "selectElement" or "selectList") visualStates?.Release();
                 var reply = request.Method switch
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
                         LayoutInvalidation = true, PropertyWatches = true, EventTracing = true, RenderStats = true,
-                        BindingRetention = true, Scrolling = true, ContentTrees = true,
-                        DataInspection = true, ModelCommands = true, CommandExecution = true, BindingUpdates = true },
+                        BindingRetention = true, BindingRows = true, Scrolling = true, NestedScrolling = true,
+                        ContentTrees = true, XamlSnippets = true, ButtonState = true,
+                        DeclaredNames = true, PropertyMetadata = true, ExplicitStyles = true, LayoutBindings = true,
+                        TemplateBindings = true, LayoutValues = true, RegisteredHandlers = true, ListBindings = true,
+                        DataInspection = true, ModelCommands = true, CommandExecution = true,
+                        DecimalCommandParameter = true, BindingUpdates = true },
+                    "template" => elements.TemplateParts(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "styles" => elements.Styles(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "metadata" or "layoutValue" =>
+                        elements.PropertyDetails(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "buttonState" => elements.ObserveButton(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "registeredHandlers" => elements.Registrations(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "scope" => elements.Names(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "xaml" => elements.Xaml(request, clientConnected, token),
                     "logical" => elements.Logical(request, clientConnected, token),
-                    "retention" or "traceRoute" or "watchProperty" or "invalidateLayout" =>
+                    "retention" or "rowRetention" or "traceRoute" or "watchProperty" or "invalidateLayout" =>
                         elements.Inspect(request, () => !token.IsCancellationRequested && clientConnected()),
                     "updateBinding" =>
                         elements.UpdateBinding(request, () => !token.IsCancellationRequested && clientConnected()),
@@ -177,7 +192,7 @@ public static class WinUiInspectionHost
                         elements.ModelValue(request, () => !token.IsCancellationRequested && clientConnected()),
                     "listCommands" or "evaluateCommands" or "executeCommand" =>
                         elements.Commands(request, () => !token.IsCancellationRequested && clientConnected()),
-                    "selectElement" or "highlight" or "clearElement" or "geometry" or "binding" or "viewModel" =>
+                    "selectElement" or "selectList" or "highlight" or "clearElement" or "geometry" or "binding" or "viewModel" =>
                         elements.Inspect(request),
                     "selectRoot" or "states" or "clearRoot" => visualStates!.Inspect(request),
                     "ping" => request,

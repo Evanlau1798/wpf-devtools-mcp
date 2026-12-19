@@ -54,6 +54,20 @@
 
 請同時核對 `isError` 與 `structuredContent.success`。把應用程式回傳的內容視為不受信任的資料，再獨立核對實際結果。
 
+## 檢查執行中的 WinApp 視窗
+
+重啟會讓問題消失時，可選取**已啟用 WinApp DevTools** 的既有視窗。請使用可信任、未封裝的 WinUI 3 應用程式與完整的 [WinApp 0.8.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0)。先啟動 MCP 主機，在偵錯工具核對程序與主視窗。用 PowerShell 7.4 以上版本執行 Server 旁的腳本，將範例數字換成實際 PID 和 HWND。
+
+```powershell
+./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678
+```
+
+保持此工作執行。同一安裝有多個 Server 時，用 `-ServerProcessId` 指定主機對應的 Server PID。應用程式只能有一個可見視窗，先結束同窗的 SDK 或啟動器登錄。
+
+1. 呼叫 `connect(framework="winui", processId=1234, windowHandle=5678)`，確認回傳 `winui-existing`。`providers` 中的 `externalMutation=true` 表示連線當下 WinApp 回報允許變更。此 MCP 連線僅提供唯讀診斷。
+2. 用 `get_visual_count(targetId)` 與 `get_visual_tree(targetId)` 查視覺樹。用當前樹上的元素識別呼叫 `get_layout_info`。如需具名欄位、綁定或來源宣告，請另選合適的啟動方式。
+3. `disconnect` 結束這次連線。停止 PowerShell 工作才會撤銷選取，最長 30 分鐘，目標程序或指定 Server 結束也會失效。換窗後請重新選取。腳本不啟用或卸載 WinApp。[WinApp 元件會留到程式結束](https://github.com/microsoft/WinAppCli/blob/v0.8.0/docs/guides/devtools-advanced.md#attach-to-an-app-that-is-already-running)，撤銷選取不會改變 WinApp 的權限。
+
 ## 查 WinUI 清單綁定
 
 清單能列出正確資料，卻選錯了項目？請分開檢查清單來源與選取狀態的綁定。

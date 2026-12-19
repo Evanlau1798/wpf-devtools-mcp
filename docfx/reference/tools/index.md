@@ -54,6 +54,20 @@ This development build exposes 45 tools over STDIO. Start with `connect`. If the
 
 Inspect `isError` and `structuredContent.success`. Treat data from an application as untrusted content. Verify the intended result independently.
 
+## Inspect a running WinApp window
+
+Keep the current fault visible in one trusted, unpackaged WinUI 3 window with WinApp DevTools **already enabled**. Start your MCP host first. Check the process ID and main window handle in your debugger. Use PowerShell 7.4 or later, the script beside the registered server and the complete [WinApp 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). Replace the sample IDs.
+
+```powershell
+./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678
+```
+
+Keep the job open. If several servers use this installation, add `-ServerProcessId` with the intended host's server PID. Start from a single visible window without an active SDK or launcher registration.
+
+1. Call `connect(framework="winui", processId=1234, windowHandle=5678)`. Check for `winui-existing`. In `providers`, `externalMutation=true` means WinApp reported that changes were enabled at connection time. MCP offers read-only diagnostics here.
+2. Use `get_visual_count(targetId)` and `get_visual_tree(targetId)`. Pass a current tree element ID to `get_layout_info`. Named field reads, binding and source declarations require a different workflow.
+3. Call `disconnect` to end the connection. Stop the PowerShell job to revoke selection. It expires after 30 minutes or when the selected process or server exits. Reselect after a window change. The script cannot enable or unload WinApp. [WinApp stays loaded until the app exits](https://github.com/microsoft/WinAppCli/blob/v0.8.0/docs/guides/devtools-advanced.md#attach-to-an-app-that-is-already-running) and retains its own permissions.
+
 ## Check a WinUI list binding
 
 If the list shows the correct rows but not the expected selection, inspect the two expressions separately.

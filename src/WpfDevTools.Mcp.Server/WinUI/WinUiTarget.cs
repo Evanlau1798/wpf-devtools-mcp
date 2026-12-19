@@ -20,7 +20,7 @@ internal sealed record WinUiTarget(WindowEndpoint Endpoint, string? File = null,
         {
             if (!matches(sdk.Window)) continue;
             var entry = windows.GetValueOrDefault(sdk.Window) ?? new WinUiTarget(sdk.Window);
-            if (entry.Sdk != null) throw new WinUiFault("ConflictingSources");
+            if (entry.Sdk != null || entry.Official?.Existing != null) throw new WinUiFault("ConflictingSources");
             windows[sdk.Window] = entry with { Sdk = sdk };
             if (windows.Count > 64) throw new WinUiFault("TooManyWindows");
         }

@@ -56,6 +56,7 @@ internal sealed partial class PreviewSession
         PropertyQuery query, CancellationToken token)
     {
         if (targetId != address) return Stale();
+        if (winApp?.ExternalMutation != null && method != "layout") return WinUiError("ExistingWindowOnly");
         if (method is "bindings" or "declaration") bindingUpdate = null;
         if (method == "declaration") return await WinAppDeclaredBinding(targetId, elementId, query, token);
         if (method == "source") localSelection = null;

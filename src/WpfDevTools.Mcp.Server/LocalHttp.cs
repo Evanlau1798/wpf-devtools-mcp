@@ -50,8 +50,9 @@ internal static class LocalHttp
                 or "select_winui_field" or "watch_dp_changes" or "trace_routed_events")
         ];
         options.ServerInstructions = "One host-selected debug window. Use the exact framework, processId and windowHandle " +
-            "with connect. Never guess them. For WPF use get_visual_tree. For WinUI use select_winui_field. " +
-            "Observe with watch_dp_changes and trace_routed_events. A new session needs a fresh selection.";
+            "with connect. Never guess them. Use get_visual_tree for WPF or winui-existing. " +
+            "For other WinUI modes check providers before select_winui_field. Use only tools listed by this transport. " +
+            "A new session needs a fresh selection.";
         options.ProtocolVersion = old ? "2024-11-05" : "2025-11-25";
 
         // Signal readiness before the owner writes its random key, so an older STDIO

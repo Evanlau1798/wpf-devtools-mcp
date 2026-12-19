@@ -128,6 +128,14 @@ To check a dedicated test installation, build and launch the [unchanged unpackag
 ./tests/WinUI/CheckSample.ps1 -ServerPath './src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe'
 ```
 
+### Keep a running WinUI 3 window
+
+For one visible window with WinApp DevTools already enabled, keep the MCP server running. Use the verified PID and HWND. This selection lasts up to 30 minutes and supports read-only visual tree, count and layout queries. See [existing window selection](https://wpf-mcptools.evanlau1798.com/reference/tools/#inspect-a-running-winapp-window) for external permissions and revocation.
+
+```powershell
+./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678
+```
+
 ## Compare private Release builds
 
 From the repository root, use PowerShell 7.4+ on Windows x64 with the .NET 10 SDK. Finish the build before staging. This copies the server, launchers and SDK assemblies to `tmp/preview/slot-first` without registering a host or installing runtimes.

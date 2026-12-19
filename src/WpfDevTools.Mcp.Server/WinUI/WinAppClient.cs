@@ -15,6 +15,7 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
     private readonly FileStream executable;
     private readonly long connected = Environment.TickCount64;
     private string root = "";
+    internal bool? ExternalMutation { get; private set; }
 
     private WinAppClient(string file, WinUiLease entry)
     {
@@ -39,6 +40,17 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
             if (Convert.ToHexString(await SHA256.HashDataAsync(client.executable, token)) != Digest)
                 throw new WinUiFault("WinAppVersion");
             client.root = (await client.Surface(token)).Root;
+            if (entry.Existing is { } existing)
+            {
+                if (client.root != existing.Root) throw new WinUiFault("WinUiWindowChanged");
+                using var reply = await client.Call("DevTools.negotiate", [], token);
+                var result = reply.RootElement.GetProperty("result");
+                if (result.GetProperty("processId").GetInt32() != entry.Id ||
+                    !result.GetProperty("protocolVersion").ValueEquals("0"))
+                    throw new WinUiFault();
+                client.ExternalMutation = result.GetProperty("mutation").GetBoolean();
+                await client.ProbeSurface(token);
+            }
             return client;
         }
         catch { client.Dispose(); throw; }
@@ -135,13 +147,18 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
     private async Task<(JsonDocument Document, double ProcessStartMs, double CliElapsedMs)>
         RunCli(string method, string[] criteria, CancellationToken token)
     {
+        // A late connection has no startup hook or launch-time source information.
+        if (lease.Existing != null && method is not ("Surface.list" or "DevTools.negotiate" or
+            "VisualTree.enumerate" or "Layout.get"))
+            throw new WinUiFault("ExistingWindowOnly");
         var start = new ProcessStartInfo(lease.Cli)
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(lease.Cli)!,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             ArgumentList = { "devtools", "call", method, "-a", lease.Id.ToString(CultureInfo.InvariantCulture) }
         };
-        if (method != "Surface.list") start.ArgumentList.Add("window=" + lease.Window.ToString(CultureInfo.InvariantCulture));
+        if (method is not ("Surface.list" or "DevTools.negotiate"))
+            start.ArgumentList.Add("window=" + lease.Window.ToString(CultureInfo.InvariantCulture));
         foreach (string arg in criteria) start.ArgumentList.Add(arg);
         start.ArgumentList.Add("--json");
         start.Environment["WINAPP_CLI_TELEMETRY_OPTOUT"] = "1";

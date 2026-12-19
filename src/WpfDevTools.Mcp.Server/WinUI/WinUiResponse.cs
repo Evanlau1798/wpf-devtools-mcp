@@ -126,11 +126,13 @@ internal static class WinUiResponse
     internal static string Handle(JsonElement node, string key = "handle")
     {
         string? text = node.GetProperty(key).GetString();
-        if (!ulong.TryParse(text, System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out var number) || number == 0 || text![0] == '0')
-            throw new WinUiFault();
-        return text;
+        if (!ValidHandle(text)) throw new WinUiFault();
+        return text!;
     }
+
+    internal static bool ValidHandle(string? text) =>
+        ulong.TryParse(text, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0 && text![0] != '0';
 
     internal static FieldPath Locate(JsonElement tree, string root, string name, string automationId) =>
         WinUiTree.Read(tree, root).Locate(name, automationId);

@@ -438,7 +438,7 @@ SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位�
 
 ## 查核 WinUI 3 欄位
 
-使用可信任、本機可重建的 C# 未封裝 Debug 專案，先建置 Windows x64 版本。將 [Microsoft WinApp 0.8.0 x64](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0) 完整解壓縮至可信任的本機目錄。透過 PowerShell 7.4 以上版本執行已註冊 Server 旁的[偵錯啟動腳本](https://github.com/Evanlau1798/wpf-devtools-mcp#try-winui-3)。腳本會啟動新的應用程式並在可寫入的 Server 目錄暫存程序識別檔，不會附加到既有程序。停止腳本就會撤銷探索資格。App 和 Microsoft DevTools 元件會留到 App 結束。
+檢查[既有的 WinApp 視窗](reference/tools/index.md#檢查執行中的-winapp-視窗)請使用獨立的視覺診斷流程。使用可信任、本機可重建的 C# 未封裝 Debug 專案，先建置 Windows x64 版本。將 [Microsoft WinApp 0.8.0 x64](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0) 完整解壓縮至可信任的本機目錄。透過 PowerShell 7.4 以上版本執行已註冊 Server 旁的[偵錯啟動腳本](https://github.com/Evanlau1798/wpf-devtools-mcp#try-winui-3)。使用 `-Project` 時腳本會啟動新的應用程式並在可寫入的 Server 目錄暫存程序識別檔，不會附加到既有程序。停止腳本就會撤銷探索資格。App 和 Microsoft DevTools 元件會留到 App 結束。
 
 先使用只有一個可見視窗的開發資料。選擇 x:Name 唯一的固定 TextBlock，指定能識別該筆資料且唯一的 AutomationId。直接父層及上兩層須為 Grid、StackPanel、Border、RelativePanel 或 CommunityToolkit SwitchPresenter。避開會回收或原地換資料的範本。若欄位代碼與識別資料全都不變，無法靠元素代碼察覺底層商業物件已更換。
 

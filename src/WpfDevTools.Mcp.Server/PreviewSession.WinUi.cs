@@ -75,6 +75,16 @@ internal sealed partial class PreviewSession
             throw new WinUiFault("WinUiWindowChanged");
 
         address = Guid.NewGuid().ToString("N");
+        if (winApp?.ExternalMutation is bool externalMutation)
+        {
+            string[] capabilities = ["visualCount", "visualTree", "layoutInfo"];
+            var provider = new { source = "winapp", version = "0.8.0", capabilities, externalMutation };
+            return Result(new
+            {
+                success = true, targetId = address, mode = "winui-existing", capabilities, providers = new[] { provider },
+                notice = "Read-only MCP selection. WinApp stays enabled after selection ends. Use get_visual_tree for element IDs."
+            });
+        }
         string[] official = winApp == null ? [] :
             ["namedText", "visibility", "visibilitySource", "textBinding", "widthBinding", "widthDeclaration", "bindingDeclaration",
              "eventDeclaration", "visualCount", "visualTree", "dpValueSource", "layoutInfo"];
@@ -122,6 +132,7 @@ internal sealed partial class PreviewSession
         string? sdkName = null, string? listName = null) =>
         WinUiOperation(targetId, async token =>
     {
+        if (winApp?.ExternalMutation != null) return WinUiError("ExistingWindowOnly");
         if (stateRoot != null)
         {
             await winSdk!.ClearRoot(token);
@@ -231,7 +242,7 @@ internal sealed partial class PreviewSession
                 fieldId = null;
             }
             else if (e.Message is not ("InvalidField" or "FieldNotVisible" or "FieldTooLong" or "SourceUnavailable" or
-                "UnsupportedProperty" or "TreeLimit"))
+                "UnsupportedProperty" or "TreeLimit" or "ExistingWindowOnly"))
                 Reset();
             return WinUiError(e.Message);
         }
@@ -251,6 +262,7 @@ internal sealed partial class PreviewSession
     private static CallToolResult WinUiError(string code) => Failure(code, code switch
     {
         "ConflictingSources" => "Check for duplicate providers on the same WinUI window. No source was chosen.",
+        "ExistingWindowOnly" => "Use get_visual_tree, get_visual_count or get_layout_info. Startup data is unavailable.",
         "FieldNotFound" or "StaleElement" => "Select the current instance again using the trusted source.",
         "AmbiguousField" or "AmbiguousElement" => "Use a unique x:Name. No candidate was selected.",
         "UnsupportedField" => "Use a static TextBlock under two supported containers.",

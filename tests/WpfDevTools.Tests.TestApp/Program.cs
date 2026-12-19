@@ -49,6 +49,19 @@ internal static class Program
             ShowActivated = false,
             Width = 280, Height = 170, Left = -10000, Top = -10000
         };
+        if (args is ["taskbarless"] or ["ambiguous"])
+        {
+            window.ShowInTaskbar = false;
+            window.ContentRendered += async (_, _) =>
+            {
+                if (args[0] == "ambiguous")
+                    new Window { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000,
+                        Width = 140, Height = 100 }.Show();
+                Console.WriteLine(new System.Windows.Interop.WindowInteropHelper(window).Handle.ToInt64());
+                await Task.Run(Console.ReadLine);
+                app.Shutdown();
+            };
+        }
         // Last-resort cleanup must outlive the reconnect test's client deadline.
         var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
         timeout.Tick += (_, _) => window.Close();

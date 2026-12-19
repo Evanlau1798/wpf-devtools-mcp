@@ -38,12 +38,17 @@ internal static class DebugProject
             using var owner = Process.GetProcessById(id);
             using var shell = Process.GetProcessById(parent);
             using var target = UniqueProject(application);
-            if (target is null || target.MainWindowHandle == 0 ||
+            if (target is null ||
                 PeerProcess.FromId(target.Id) is not { } app || app == host ||
                 !StringComparer.OrdinalIgnoreCase.Equals(app.Executable, application))
                 return Failure();
 
-            var window = new WindowEndpoint(app, target.MainWindowHandle.ToInt64());
+            // WPF can give a taskbar-less window a hidden owner. Still require
+            // the Inspector to confirm the exact Application.MainWindow.
+            var handle = target.MainWindowHandle;
+            if (handle == 0) handle = VisibleWindow.UniqueFor(app.Id);
+            if (handle == 0) return Failure();
+            var window = new WindowEndpoint(app, handle.ToInt64());
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(7));
             var token = limit.Token;
             using var control = new NamedPipeServerStream(ProjectSelection.Channel(app.Id), PipeDirection.InOut, 1,

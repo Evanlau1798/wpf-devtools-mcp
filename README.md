@@ -49,7 +49,7 @@ Use Windows x64 and .NET 10. Run `dotnet restore --locked-mode` and `dotnet buil
 
 Wait for the selection receipt. Pass its process and window to `connect`. In `wpf-attach` mode, use the default button summary, `kind="commands"` for command bindings or `kind="boundText"` for text bindings. You can read the existing text target with `get_binding`. Source getter calls through `read_binding_number` are unavailable. One server can hold one live selection at a time. Stop the selection job before changing projects. The host can supply its known `-ServerProcessId` if several servers are running. Do not guess.
 
-The project must have one running instance, one C# project with `UseWPF`, an unoptimized framework-dependent build with symbols under `bin/<configuration>/<framework>`, and .NET diagnostics available. Select only the main window. Optimized, single-file and other runtimes are outside this workflow.
+The project must have one running instance, one C# project with `UseWPF`, an unoptimized framework-dependent build with symbols under `bin/<configuration>/<framework>`, and .NET diagnostics available. Only the WPF main window is eligible. If Windows reports no main handle, keep just that window visible, including when `ShowInTaskbar` is false. Optimized, single-file and other runtimes are outside this workflow.
 
 The fixed Inspector from this installation runs in the app and may remain loaded until exit. Stopping the selection job, closing the window or ending the selected MCP server revokes access. The selection lasts at most 30 minutes. Disconnect ends one conversation with the window. Reconnecting in the same job returns a new target ID.
 

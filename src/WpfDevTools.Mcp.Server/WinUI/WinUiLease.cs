@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using WpfDevTools.Inspector;
 
@@ -57,27 +56,7 @@ internal sealed record WinUiLease(int Id, long Started, string Executable, long 
 
     internal void Check(string file, Process app)
     {
-        if (app.HasExited || this != TryRead(file) || !Endpoint.IsCurrent() || !SingleVisibleWindow())
+        if (app.HasExited || this != TryRead(file) || !Endpoint.IsCurrent() || VisibleWindow.UniqueFor(Id) != Window)
             throw new WinUiFault("WinUiWindowChanged");
     }
-
-    private bool SingleVisibleWindow()
-    {
-        int count = 0;
-        bool only = EnumWindows((hwnd, _) =>
-        {
-            if (IsWindowVisible(hwnd) && GetWindowThreadProcessId(hwnd, out var pid) != 0 && pid == Id)
-                return hwnd == Window && ++count == 1;
-            return true;
-        }, 0);
-        return only && count == 1;
-    }
-
-    private delegate bool Callback(nint hwnd, nint data);
-    [DllImport("user32.dll")]
-    private static extern bool EnumWindows(Callback callback, nint data);
-    [DllImport("user32.dll")]
-    private static extern bool IsWindowVisible(nint hwnd);
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(nint hwnd, out int id);
 }

@@ -157,6 +157,49 @@ public sealed partial class McpProcessTests
         }
     }
 
+    [Theory]
+    [InlineData("taskbarless")]
+    [InlineData("ambiguous")]
+    public async Task WithoutTaskbarOnlyOneVisibleWindowCanIdentifyTheMainWindow(string scenario)
+    {
+        await using var client = new Client();
+        await client.Initialize();
+        var here = new DirectoryInfo(AppContext.BaseDirectory);
+        string path = Path.Join(here.Parent!.Parent!.Parent!.Parent!.FullName, "WpfDevTools.Tests.TestApp",
+            "bin", here.Parent.Name, here.Name, "WpfDevTools.Tests.TestApp.exe");
+        using var app = Process.Start(new ProcessStartInfo(path, scenario)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true
+        })!;
+        try
+        {
+            var ready = await app.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(7));
+            Assert.True(long.TryParse(ready, out long windowHandle) && windowHandle != 0);
+            Assert.Equal(0, app.MainWindowHandle);
+            using var selection = SelectProject(client, path);
+            var receipt = await selection.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            if (scenario == "ambiguous")
+            {
+                Assert.Null(receipt);
+                await selection.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.Equal(1, selection.ExitCode);
+                Assert.False(Enabled(app.Id));
+                return;
+            }
+            Assert.NotNull(receipt);
+            var connected = await client.Tool("connect", new { processId = app.Id, windowHandle });
+            Assert.Equal("wpf-attach", connected.GetProperty("mode").GetString());
+            var health = await client.Tool("ping", new { targetId = connected.GetProperty("targetId").GetString() });
+            Assert.Equal(windowHandle, health.GetProperty("windowHandle").GetInt64());
+        }
+        finally
+        {
+            app.StandardInput.Close();
+            await app.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(6));
+            Assert.Equal(0, app.ExitCode);
+        }
+    }
+
     [Fact]
     public async Task ShellExitRevokesTheProjectAndAmbiguousCopiesAreNotSelected()
     {

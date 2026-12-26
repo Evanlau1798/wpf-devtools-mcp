@@ -105,6 +105,36 @@ In a trusted .NET 10 x64 development build, reference the DLL at `$preview.WpfSd
 
 Verified on .NET 10.0.16 with both framework-dependent and self-contained executables. The self-contained sample used `IncludeNativeLibrariesForSelfExtract=true` and extracted native libraries to disk. Native AOT has not been verified.
 
+## Count visuals in a .NET Framework 4.8 WPF app
+
+For an x64 development project targeting **net48**, use the embedded SDK with the matching .NET 10 STDIO server. This preview checks Dispatcher responsiveness and counts realized visuals in a whole window. It does not offer element inspection, automatic launch or late attach for CLR4. Tested on a 4.8.1-family Windows installation. The original 4.8 runtime remains unverified. Even with an HTTP-enabled server, use STDIO for CLR4. HTTP and SSE return `Unsupported` on `connect` without issuing a target ID.
+
+From the repository root in PowerShell 7.4+ with the .NET 10 SDK, choose an unused name and stop on errors.
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+dotnet restore src/WpfDevTools.Wpf48 --locked-mode
+dotnet build src/WpfDevTools.Wpf48 -c Release --no-restore
+$slot = ./scripts/ci/Invoke-PreviewLayout.ps1 -Stage -Wpf48 -Name clr4
+$slot.Server
+$slot.Wpf48Sdk
+$slot.ManifestHash
+```
+
+Keep the hash separately. Configure the MCP host to run `$slot.Server`. Add a development-only reference to the DLL at `$slot.Wpf48Sdk`. In the app, set `serverExe` to that same absolute server path and create a `CancellationTokenSource` named `stop`. Call once per loaded window on its UI thread.
+
+```csharp
+// In the window's Loaded handler. Keep this task for shutdown.
+var listening = WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(
+    this, serverExe, stop.Token);
+```
+
+1. Run the app. Call `get_processes` with its process ID, then `connect` with the same `processId` and the intended `windowHandle`. Expect `wpf-sdk-net48` and only `visualCount`. For `Denied`, check window visibility and that both sides use the same server path. For `InvalidHandshake`, check the matching slot.
+2. Pass the returned `targetId` to `ping` and `get_visual_count`. Omit `elementId`. The total includes the root, template parts and realized collapsed descendants. Above 12,000 visuals you get `TreeLimit` without a partial count.
+3. `disconnect` ends one connection. To withdraw the window while the app stays open, call `stop.Cancel()` and `await listening` before disposing the token source. Closing the window also stops listening. The SDK assembly can remain loaded. Reconnect with a fresh target after any disconnect or the 30-minute session limit.
+4. After withdrawal, call `get_processes` with the same `processId` and `windowHandle`. Check for an empty `windows` list and `truncated: false`. If you create the window in a static `Main`, pass that instance instead of `this`. See the [complete window check](https://github.com/Evanlau1798/wpf-devtools-mcp/blob/master/tests/Wpf48/WindowChecks/Program.cs) for startup, error handling and shutdown.
+
 ## Inspect a .NET 8 WPF app
 
 You can select a running app or launch an existing Debug executable without changing the project. To choose a window from your code, embed the SDK. All three paths require a trusted, self-contained Windows x64 WPF development build on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep these tools out of production.

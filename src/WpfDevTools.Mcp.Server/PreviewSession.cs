@@ -22,9 +22,11 @@ internal sealed partial class PreviewSession : IDisposable
     private Guid grant;
     private string? address;
     private long sequence;
+    internal bool IsLocalHttp { get; init; }
     private bool wpf8;
+    private bool wpf48;
     private bool catalogBindings;
-    private sealed class UnsupportedWpf8Method : Exception;
+    private sealed class UnsupportedProfileMethod : Exception;
 
     private readonly Dictionary<string, (WindowEndpoint Window, Guid? Registration)> candidates = new(StringComparer.Ordinal);
     private long choicesIssued;
@@ -86,8 +88,10 @@ internal sealed partial class PreviewSession : IDisposable
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
             bool limited = reply.Mode is InspectionProtocol.Wpf8Mode or InspectionProtocol.Wpf8LaunchMode
                 or InspectionProtocol.Wpf8AttachMode;
+            bool legacy = reply.Mode == "wpf-sdk-net48";
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                !limited && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
+                legacy && reply != new InspectionResponse(1, reply.TargetId, Mode: "wpf-sdk-net48") ||
+                !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost, reply.CatalogBindings == true) ||
                 !limited && reply.CatalogBindings != null ||
@@ -117,6 +121,13 @@ internal sealed partial class PreviewSession : IDisposable
                     : Failure("InvalidHandshake", "Check the installed debug host version.");
             }
 
+            // The local HTTP tool set cannot count visuals. Never grant an unusable CLR4 target.
+            if (legacy && IsLocalHttp)
+            {
+                Reset();
+                return Failure("Unsupported", "Use this server over STDIO for a .NET Framework SDK window.");
+            }
+
             // A listener can be replaced between discovery and the handshake without changing the HWND.
             if (registration.HasValue && registration != selected.Registration())
             {
@@ -126,7 +137,8 @@ internal sealed partial class PreviewSession : IDisposable
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
             wpf8 = limited;
-            string[] capabilities = wpf8 ? ["namedButtons", "isEnabled", "visualCount", "visualTree", "logicalTree"] :
+            wpf48 = legacy;
+            string[] capabilities = wpf48 ? ["visualCount"] : wpf8 ? ["namedButtons", "isEnabled", "visualCount", "visualTree", "logicalTree"] :
                 ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
@@ -253,8 +265,10 @@ internal sealed partial class PreviewSession : IDisposable
         BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null,
         RoutedQuery? routed = null, RouteRequest? trace = null, RetentionRequest? retention = null)
     {
+        if (wpf48 && (method is not ("ping" or "count") || elementId != null))
+            throw new UnsupportedProfileMethod();
         if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings))
-            throw new UnsupportedWpf8Method();
+            throw new UnsupportedProfileMethod();
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
             highlightMilliseconds, command, read, edit, update, change, watch, Trace: trace, Routed: routed, Retention: retention);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
@@ -315,9 +329,11 @@ internal sealed partial class PreviewSession : IDisposable
             limit.Token.ThrowIfCancellationRequested();
             return result;
         }
-        catch (UnsupportedWpf8Method)
+        catch (UnsupportedProfileMethod)
         {
-            return Failure("Unsupported", "Use the capabilities listed by connect for this .NET 8 WPF window.");
+            return Failure("Unsupported", wpf48
+                ? "Use ping or get_visual_count without elementId for this .NET Framework window."
+                : "Use the capabilities listed by connect for this .NET 8 WPF window.");
         }
         catch (OperationCanceledException)
         {
@@ -356,6 +372,7 @@ internal sealed partial class PreviewSession : IDisposable
         address = null;
         grant = default;
         wpf8 = false;
+        wpf48 = false;
         catalogBindings = false;
         wpfModelCommands = false;
         wpfExecution = false;

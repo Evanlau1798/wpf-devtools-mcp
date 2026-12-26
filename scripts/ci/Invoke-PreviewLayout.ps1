@@ -14,6 +14,8 @@ Create a new slot. Existing slots are never updated in place.
 Require the opt-in HTTP Release build instead of the standard build.
 .PARAMETER Wpf8
 Include the separately built, isolated .NET 8 WPF SDK in the private slot.
+.PARAMETER Wpf48
+Include the separately built .NET Framework 4.8 WPF SDK in the private slot.
 .PARAMETER VerifyHash
 Verify an existing slot against the SHA-256 captured at staging time.
 .INPUTS
@@ -32,6 +34,7 @@ param(
     [Parameter(Mandatory, ParameterSetName='Create')][switch]$Stage,
     [Parameter(ParameterSetName='Create')][switch]$LocalHttp,
     [Parameter(ParameterSetName='Create')][switch]$Wpf8,
+    [Parameter(ParameterSetName='Create')][switch]$Wpf48,
     [Parameter(Mandatory, ParameterSetName='Verify')]
     [ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$VerifyHash
 )
@@ -97,13 +100,14 @@ function Get-RuntimeProfile([string]$Server) {
     return $http
 }
 
-function Get-Payload([string]$Server, [string]$Sdk, [bool]$Http, [string]$Wpf8Directory) {
+function Get-Payload([string]$Server, [string]$Sdk, [bool]$Http, [string]$Wpf8Directory, [string]$Wpf48Directory) {
     $files = @(Get-ServerFiles $Http)
     Assert-Directory $Server $files
     $items = [ordered]@{}
     foreach ($file in $files) { $items["server/$file"] = Join-Path $Server $file }
     $items['sdk/WpfDevTools.WinUI.dll'] = Join-Path $Sdk 'WpfDevTools.WinUI.dll'
     if ($Wpf8Directory) { $items['sdk/WpfDevTools.Wpf8.dll'] = Join-Path $Wpf8Directory 'WpfDevTools.Wpf8.dll' }
+    if ($Wpf48Directory) { $items['sdk/WpfDevTools.Wpf48.dll'] = Join-Path $Wpf48Directory 'WpfDevTools.Wpf48.dll' }
     foreach ($file in $items.Values) { Assert-Path $file $false }
     return $items
 }
@@ -124,6 +128,10 @@ function Confirm-Slot([string]$Path, [string]$Expected) {
         $sdks += 'WpfDevTools.Wpf8.dll'
         "$Path/sdk"
     }
+    $wpf48Directory = if ([IO.File]::Exists("$Path/sdk/WpfDevTools.Wpf48.dll")) {
+        $sdks += 'WpfDevTools.Wpf48.dll'
+        "$Path/sdk"
+    }
     Assert-Directory "$Path/sdk" $sdks
     Assert-Path "$Path/server"
     $record = Join-Path $Path $manifest
@@ -131,7 +139,7 @@ function Confirm-Slot([string]$Path, [string]$Expected) {
     if ((Get-FileHash -LiteralPath $record -Algorithm SHA256).Hash -ne $Expected) { throw 'Manifest mismatch.' }
     # Choose between the two fixed layouts before interpreting any config in the copy.
     $http = @(Get-ChildItem -LiteralPath "$Path/server" -Force).Count -eq @(Get-ServerFiles $true).Count
-    $files = Get-Payload "$Path/server" "$Path/sdk" $http $wpf8Directory
+    $files = Get-Payload "$Path/server" "$Path/sdk" $http $wpf8Directory $wpf48Directory
     $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData((Get-PayloadBytes $files)))
     if ($actual -ne $Expected) { throw 'Payload mismatch.' }
     if ((Get-RuntimeProfile "$Path/server") -ne $http) { throw 'Runtime profile mismatch.' }
@@ -158,11 +166,13 @@ else {
     $outputs = @{}
     $components = @('Mcp.Server','Inspector','WinUI')
     if ($Wpf8) { $components += 'Wpf8' }
+    if ($Wpf48) { $components += 'Wpf48' }
     foreach ($component in $components) {
         $base = Join-Path $repo "src/WpfDevTools.$component"
         $tfm = switch ($component) {
             'WinUI' { 'net10.0-windows10.0.26100.0' }
             'Wpf8' { 'net8.0-windows' }
+            'Wpf48' { 'net48' }
             default { 'net10.0-windows' }
         }
         foreach ($dir in $base, "$base/bin", "$base/bin/Release", "$base/bin/Release/$tfm") { Assert-Path $dir }
@@ -171,7 +181,7 @@ else {
     $server = $outputs['Mcp.Server']
     $httpProfile = Get-RuntimeProfile $server
     if ($httpProfile -ne [bool]$LocalHttp) { throw 'LocalHttp does not match the Release build.' }
-    $payload = Get-Payload $server $outputs.WinUI $httpProfile $outputs['Wpf8']
+    $payload = Get-Payload $server $outputs.WinUI $httpProfile $outputs['Wpf8'] $outputs['Wpf48']
     foreach ($file in $payload.Keys) {
         $leaf = [IO.Path]::GetFileName($file)
         if ($leaf.EndsWith('.ps1')) { $other = Join-Path $repo "scripts/$leaf" }
@@ -205,6 +215,7 @@ else {
     LocalHttp = $httpProfile
     Server = Join-Path $target 'server/WpfDevTools.Mcp.Server.exe'
     WpfSdk = Join-Path $target 'server/WpfDevTools.Inspector.dll'
+    Wpf48Sdk = if ([IO.File]::Exists("$target/sdk/WpfDevTools.Wpf48.dll")) { Join-Path $target 'sdk/WpfDevTools.Wpf48.dll' }
     Wpf8Sdk = if ([IO.File]::Exists("$target/sdk/WpfDevTools.Wpf8.dll")) { Join-Path $target 'sdk/WpfDevTools.Wpf8.dll' }
     WinUiSdk = Join-Path $target 'sdk/WpfDevTools.WinUI.dll'
 }

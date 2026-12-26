@@ -107,6 +107,36 @@ $preview.ManifestHash
 
 <a id="wpf8"></a>
 
+## 在 .NET Framework 4.8 WPF 應用程式中計算視覺節點
+
+目標為 **net48** 的 x64 開發專案可內嵌 SDK，搭配同一份安裝的 .NET 10 STDIO 伺服器。此預覽只支援確認 Dispatcher 回應與全窗視覺節點計數。CLR4 尚不支援元素診斷、自動啟動或事後接入。已在安裝 4.8.1 系列的 Windows 測試，原生 4.8 執行環境仍未驗證。 即使伺服器編入本機 HTTP 功能，CLR4 也只接受 STDIO 連線。HTTP 與 SSE 的 `connect` 會回覆 `Unsupported`，不會核發目標代號。
+
+在儲存庫根目錄使用 PowerShell 7.4 以上與 .NET 10 SDK。每次選用未用過的名稱，任一步驟有錯請停止。
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+dotnet restore src/WpfDevTools.Wpf48 --locked-mode
+dotnet build src/WpfDevTools.Wpf48 -c Release --no-restore
+$slot = ./scripts/ci/Invoke-PreviewLayout.ps1 -Stage -Wpf48 -Name clr4
+$slot.Server
+$slot.Wpf48Sdk
+$slot.ManifestHash
+```
+
+另外保存雜湊值。將 MCP 主機的執行檔設為 `$slot.Server`，開發版本只需參考 `$slot.Wpf48Sdk` 所指的 DLL。在應用程式中將 `serverExe` 設為同一伺服器的絕對路徑，建立名為 `stop` 的 `CancellationTokenSource`。在視窗載入後，由它的 UI 執行緒呼叫一次。
+
+```csharp
+// 在視窗的 Loaded 事件中呼叫，保留工作以便結束時等待。
+var listening = WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(
+    this, serverExe, stop.Token);
+```
+
+1. 啟動應用程式，以其程序識別碼呼叫 `get_processes`，再以同一個 `processId` 與選定的 `windowHandle` 呼叫 `connect`。確認模式為 `wpf-sdk-net48`，能力只有 `visualCount`。遇到 `Denied` 時檢查視窗是否可見、雙方伺服器路徑是否一致。遇到 `InvalidHandshake` 時確認來自同一份安裝。
+2. 把回傳的 `targetId` 傳給 `ping` 和 `get_visual_count`，省略 `elementId`。計數包含根節點、範本元件與已實現的收合子項。超過 12,000 筆時回覆 `TreeLimit`，不提供部分總數。
+3. `disconnect` 只會結束這次連線。想在應用程式繼續執行時撤銷視窗，請呼叫 `stop.Cancel()`，再 `await listening`，最後釋放權杖來源。關閉視窗也會停止監聽。SDK 組件可能繼續留在記憶體。斷線或工作階段達到 30 分鐘後，請重新取得目標代號。
+4. 撤銷後，對同一組 `processId` 與 `windowHandle` 呼叫 `get_processes`。確認 `windows` 為空且 `truncated` 為 `false`。如果從靜態 `Main` 建立視窗，請用該視窗實例取代 `this`。可參考[完整的視窗測試](https://github.com/Evanlau1798/wpf-devtools-mcp/blob/master/tests/Wpf48/WindowChecks/Program.cs)，其中示範了啟動、處理錯誤與撤銷監聽。
+
 ## 檢查 .NET 8 WPF 應用程式
 
 已執行的程式可直接選取主視窗，也可另行啟動既有 Debug 執行檔，兩者都無須修改專案。需要由程式選定視窗時，可整合 SDK。三種方式僅供受信任的 Windows x64 自含式 **.NET 8.0.34** WPF 開發程式使用。[.NET 8 已停止支援](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，請勿用於正式環境。

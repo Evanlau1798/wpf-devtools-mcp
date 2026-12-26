@@ -26,6 +26,10 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
         {
             return null;
         }
+#if NETFRAMEWORK
+        // CLR4 can return a partially initialized ProcessModule during startup or shutdown.
+        catch (NullReferenceException) { return null; }
+#endif
     }
 
     // Process.SessionId on each fresh peer can enumerate all processes on the UI thread.
@@ -58,6 +62,7 @@ internal sealed partial record WindowEndpoint(PeerProcess Owner, long Handle, in
     internal bool IsCurrent() => Handle != 0 && Owner == PeerProcess.FromId(Owner.Id) &&
         GetWindowThreadProcessId((nint)Handle, out int pid) != 0 && pid == Owner.Id;
 
+#if !NETFRAMEWORK
     internal static IReadOnlyList<WindowEndpoint> Discover()
     {
         var result = new List<WindowEndpoint>();
@@ -99,6 +104,8 @@ internal sealed partial record WindowEndpoint(PeerProcess Owner, long Handle, in
             throw;
         }
     }
+
+#endif
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint hwnd, out int processId);

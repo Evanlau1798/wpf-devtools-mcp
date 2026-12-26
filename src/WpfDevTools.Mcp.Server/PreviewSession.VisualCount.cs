@@ -43,6 +43,7 @@ internal sealed partial class PreviewSession
             { Total: null, Error: "TreeUnavailable" } => Failure("TreeUnavailable",
                 "The control could not supply its visual children. No total is available."),
             { Total: null, Error: "TreeLimit" } => Failure("TreeLimit",
+                wpf48 ? "The window exceeds 12000 nodes. This SDK supports whole windows only." :
                 "The selected WPF tree exceeds 12000 nodes. Select a smaller subtree."),
             { Total: null, Error: "StaleElement" } when elementId != null =>
                 Failure("StaleElement", "Identify the current element again."),

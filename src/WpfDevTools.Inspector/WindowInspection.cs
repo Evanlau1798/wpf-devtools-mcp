@@ -212,11 +212,7 @@ public sealed partial class WindowInspection(Window window)
     private static string NameOf(FrameworkElement element) =>
         element.ReadLocalValue(FrameworkElement.NameProperty) as string ?? string.Empty;
 
-    private static bool Available(DependencyObject current) =>
-        current is not PasswordBox &&
-        current is not UIElement { IsVisible: false } &&
-        current is not UIElement { Opacity: <= 0 } &&
-        current is not FrameworkElement { IsLoaded: false };
+    private static bool Available(DependencyObject current) => VisualCounter.Available(current);
 
     private sealed record Step(int Index, WeakReference<DependencyObject> Instance);
     private sealed record Selection(string Name, Step[] Path, WeakReference<object>? Context, BindingSelection? Binding);

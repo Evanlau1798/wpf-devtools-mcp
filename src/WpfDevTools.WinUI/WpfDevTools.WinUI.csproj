@@ -36,6 +36,7 @@
     <Compile Include="../WpfDevTools.Inspector/RetentionObservation.cs" Link="Transport/RetentionObservation.cs" />
     <Compile Include="../WpfDevTools.Inspector/TreeProjection.cs" Link="Transport/TreeProjection.cs" />
     <Compile Include="../WpfDevTools.Inspector/VisualPages.cs" Link="Transport/VisualPages.cs" />
+    <Compile Include="../WpfDevTools.Inspector/VisualTally.cs" Link="Transport/VisualTally.cs" />
     <Compile Include="../WpfDevTools.Inspector/ScrollAttempt.cs" Link="Transport/ScrollAttempt.cs" />
     <Compile Include="../WpfDevTools.Inspector/FrameSampler.cs" Link="Transport/FrameSampler.cs" />
     <Compile Include="../WpfDevTools.Inspector/ModelProperty.cs" Link="Transport/ModelProperty.cs" />

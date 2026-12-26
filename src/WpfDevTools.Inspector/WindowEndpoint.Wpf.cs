@@ -11,6 +11,7 @@ internal sealed partial record WindowEndpoint
     // marker only: neither discovery nor selection ever connects to it.
     private string RegistrationPrefix => $"WpfDevTools.WpfChoice.v1.{Owner.Id}.{Handle}.{SelectedServer ?? 0}.";
 
+#if !NETFRAMEWORK
     internal Guid? Registration()
     {
         string prefix = RegistrationPrefix;
@@ -26,41 +27,49 @@ internal sealed partial record WindowEndpoint
         return found;
     }
 
-    internal static async Task ListenAsync(Window window,
+    private static NamedPipeServerStream Open(string name, PipeDirection direction) =>
+        new(name, direction, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly |
+            PipeOptions.FirstPipeInstance | (direction == PipeDirection.InOut ? PipeOptions.Asynchronous : 0));
+
+    internal static Task ListenAsync(Window window,
         string serverExecutable, CancellationToken stop, bool debugLaunch = false,
-        ProjectSelection? selection = null)
+        ProjectSelection? selection = null) =>
+        ListenCore(window, serverExecutable, stop, debugLaunch, selection?.Server,
+            selection == null ? null : () => selection.IsCurrent(window));
+#endif
+
+    private static async Task ListenCore(Window window, string serverExecutable, CancellationToken stop,
+        bool debugLaunch, PeerProcess? server, Func<bool>? currentSelection)
     {
         window.VerifyAccess();
-        var self = PeerProcess.FromId(Environment.ProcessId);
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var self = PeerProcess.FromId(process.Id);
         var handle = new WindowInteropHelper(window).Handle.ToInt64();
         if (!window.IsLoaded || handle == 0 || self is null)
             throw new InvalidOperationException("Start inspection after the window has loaded.");
 
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var endpoint = new WindowEndpoint(self, handle, selection?.Server.Id);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop, CancellationToken.None);
+        var endpoint = new WindowEndpoint(self, handle, server?.Id);
         bool reused = false;
         window.Closed += OnClosed;
         try
         {
             // Reserve the marker before offering the listener, release it after the listener.
-            using var marker = new NamedPipeServerStream(endpoint.RegistrationPrefix + Guid.NewGuid().ToString("N"),
-                PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
+            using var marker = Open(endpoint.RegistrationPrefix + Guid.NewGuid().ToString("N"), PipeDirection.In);
             // Discovery uses the pipe name. Keep the name reserved between sessions.
-            using var pipe = new NamedPipeServerStream(endpoint.PipeName, PipeDirection.InOut, 1,
-                PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly |
-                PipeOptions.FirstPipeInstance);
+            using var pipe = Open(endpoint.PipeName, PipeDirection.InOut);
             while (!lifetime.IsCancellationRequested)
             {
                 await pipe.WaitForConnectionAsync(lifetime.Token);
                 if (GetNamedPipeClientProcessId(pipe.SafePipeHandle, out int id) &&
                     PeerProcess.FromId(id) is { } requester && endpoint.IsCurrent() &&
-                    (selection == null || requester == selection.Server))
+                    (server == null || requester == server))
                 {
                     await InspectionSession.ServeAsync(pipe, window, () =>
                         StringComparer.OrdinalIgnoreCase.Equals(serverExecutable, requester.Executable) &&
                         requester == PeerProcess.FromId(id) && endpoint.IsCurrent() && window.IsVisible &&
-                        (selection == null || selection.IsCurrent(window)),
-                        lifetime.Token, debugLaunch, selection == null ? null : reused);
+                        (currentSelection == null || currentSelection()),
+                        lifetime.Token, debugLaunch, server == null ? null : reused);
                     reused = true;
                 }
                 if (!lifetime.IsCancellationRequested) pipe.Disconnect();

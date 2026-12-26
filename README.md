@@ -39,7 +39,7 @@ Use `get_visual_count(targetId)` for a WPF window or a WinUI DevTools surface. S
 
 ## Try the WPF source build
 
-For an existing .NET 8 project, follow [Inspect a .NET 8 WPF app](#inspect-a-net-8-wpf-app).
+For an existing .NET 8 project, follow [Inspect a .NET 8 WPF app](#inspect-a-net-8-wpf-app). For .NET Framework 4.8, start with the [whole-window SDK](#count-visuals-in-a-net-framework-48-wpf-app).
 
 Use Windows x64 and .NET 10. Run `dotnet restore --locked-mode` and `dotnet build --no-restore`. Register the absolute path of `src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe` with your MCP host over STDIO.
 
@@ -151,6 +151,47 @@ $preview.ManifestHash
 ```
 
 Keep the hash separately. Use `$preview.Server` for STDIO and the SDK listener. For another build choose another name. To switch back, verify the original slot, disconnect the current target and start a fresh session with the original paths. [How to switch builds](https://wpf-mcptools.evanlau1798.com/reference/tools/#private-builds)
+
+## Count visuals in a .NET Framework 4.8 WPF app
+
+For an x64 development project targeting **net48**, use the embedded SDK with the matching .NET 10 STDIO server. This preview checks Dispatcher responsiveness and counts realized visuals in a whole window. It does not offer element inspection, automatic launch or late attach for CLR4. Tested on a 4.8.1-family Windows installation. The original 4.8 runtime remains unverified. Even with an HTTP-enabled server, use STDIO for CLR4. HTTP and SSE return `Unsupported` on `connect` without issuing a target ID.
+
+From the repository root in PowerShell 7.4+ with the .NET 10 SDK, choose an unused name and stop on errors.
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+dotnet restore src/WpfDevTools.Wpf48 --locked-mode
+dotnet build src/WpfDevTools.Wpf48 -c Release --no-restore
+$slot = ./scripts/ci/Invoke-PreviewLayout.ps1 -Stage -Wpf48 -Name clr4
+$slot.Server
+$slot.Wpf48Sdk
+$slot.ManifestHash
+```
+
+Keep the hash separately. Configure the MCP host to run `$slot.Server`. Add a development-only reference to the DLL at `$slot.Wpf48Sdk`. In the app, set `serverExe` to that same absolute server path and create a `CancellationTokenSource` named `stop`. Call once per loaded window on its UI thread.
+
+```csharp
+// In the window's Loaded handler. Keep this task for shutdown.
+var listening = WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(
+    this, serverExe, stop.Token);
+```
+
+1. Run the app. Call `get_processes` with its process ID, then `connect` with the same `processId` and the intended `windowHandle`. Expect `wpf-sdk-net48` and only `visualCount`. For `Denied`, check window visibility and that both sides use the same server path. For `InvalidHandshake`, check the matching slot.
+2. Pass the returned `targetId` to `ping` and `get_visual_count`. Omit `elementId`. The total includes the root, template parts and realized collapsed descendants. Above 12,000 visuals you get `TreeLimit` without a partial count.
+3. `disconnect` ends one connection. To withdraw the window while the app stays open, call `stop.Cancel()` and `await listening` before disposing the token source. Closing the window also stops listening. The SDK assembly can remain loaded. Reconnect with a fresh target after any disconnect or the 30-minute session limit.
+4. After withdrawal, call `get_processes` with the same `processId` and `windowHandle`. Check for an empty `windows` list and `truncated: false`. If you create the window in a static `Main`, pass that instance instead of `this`. See the [complete window check](tests/Wpf48/WindowChecks/Program.cs) for startup, error handling and shutdown.
+
+### Check the CLR4 window lifecycle
+
+With the matching `$slot` from above, run the following checks separately from other window tests. They open a test window, run the specified server over STDIO, check the count after adding two visuals and withdraw the listener while the window remains open.
+
+```powershell
+dotnet restore tests/Wpf48/WindowChecks --locked-mode
+dotnet build tests/Wpf48/WindowChecks -c Release --no-restore
+dotnet run --project tests/Wpf48/WindowChecks -c Release --no-build -- $slot.Server
+./tests/PreviewLayout.Checks.ps1 -Wpf48
+```
 
 ## Inspect a .NET 8 WPF app
 

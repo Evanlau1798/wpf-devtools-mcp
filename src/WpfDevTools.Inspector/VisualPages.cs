@@ -2,11 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
-internal sealed record VisualTally(int? Total, string? Error = null)
-{
-    internal const int Limit = 12000;
-}
-
 internal sealed record TreeQuery(int? Depth = null, string? Filter = null, bool? Compact = null,
     int? PageSize = null, string? Cursor = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CompareVisual = null)

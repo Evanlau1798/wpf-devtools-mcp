@@ -4,6 +4,8 @@
 
 This development build exposes 45 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
+On STDIO, hosts using [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) can call `server/discover` and send protocol metadata with each request. Keep the same server process for a diagnostic session. Use the `ping` tool with `targetId` to check the dispatcher. The standalone protocol `ping` is unavailable in this revision. Hosts using `2025-11-25` or `2025-06-18` still start with `initialize`. The optional HTTP transport retains its own versions below.
+
 | Tool | Arguments | Result |
 |---|---|---|
 | `get_processes` | Optional `framework`, `processId`, `windowHandle` | Lists advertised development windows without connecting. Check `truncated` before inferring absence. WinUI lists a window once and reports advertised `sources`. |

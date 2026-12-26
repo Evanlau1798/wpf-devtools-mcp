@@ -21,7 +21,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" Condition="'$(LocalHttp)' == 'true'" />
     <ProjectReference Include="../WpfDevTools.Inspector/WpfDevTools.Inspector.csproj" />
     <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.750501" />
-    <PackageReference Include="ModelContextProtocol.Core" Version="1.4.0" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
   </ItemGroup>
   <!-- Skipping restore can otherwise leave a successful build missing its runtime. -->
   <Target Name="CheckLocalHttpRuntime" BeforeTargets="CoreCompile"

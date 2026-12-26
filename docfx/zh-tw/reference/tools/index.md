@@ -4,6 +4,8 @@
 
 本開發版透過 STDIO 提供 45 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
+使用 [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) 的 STDIO 主機可呼叫 `server/discover`，並在每次請求帶上協定中繼資料。一次診斷請沿用同一個伺服器程序。用 `ping` 工具和 `targetId` 檢查 Dispatcher。此版協定已無獨立的 `ping` 方法。使用 `2025-11-25` 或 `2025-06-18` 的主機仍以 `initialize` 開始。選配 HTTP 支援的版本另見下方說明。
+
 | 工具 | 參數 | 結果 |
 |---|---|---|
 | `get_processes` | 可選 `framework`、`processId`、`windowHandle` | 列出已提供診斷端點的開發視窗，保留目前連線。若 `truncated` 為真，不能斷定清單以外的視窗不存在。WinUI 每個視窗只列一筆，`sources` 說明已公告的來源。 |

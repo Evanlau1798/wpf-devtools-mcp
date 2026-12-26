@@ -17,6 +17,6 @@
 | 平台 | 預計最先驗證的行為 | 狀態 |
 | --- | --- | --- |
 | WPF | 找出停用控制項的來源，並在重新建置的程式驗證資料綁定修復 | 開發中 |
-| WinUI 3 | 查 WinApp 容器可見性或 SDK 表單已公布的驗證錯誤 | [原始碼版工作流程](diagnosis.md)可使用 WinApp 0.8.0、開發用 SDK 或同窗兩種來源。 |
+| WinUI 3 | 查 WinApp 容器可見性或 SDK 表單已公布的驗證錯誤 | [原始碼版工作流程](diagnosis.md)可使用 WinApp 0.8.0 或 0.9.0、開發用 SDK 或同窗兩種來源。 |
 
 可從[原始碼倉庫](https://github.com/Evanlau1798/wpf-devtools-mcp)追蹤開發進度。文件已上線，除錯工具仍待驗收。

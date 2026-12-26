@@ -78,7 +78,7 @@ internal sealed partial class PreviewSession
         if (winApp?.ExternalMutation is bool externalMutation)
         {
             string[] capabilities = ["visualCount", "visualTree", "layoutInfo"];
-            var provider = new { source = "winapp", version = "0.8.0", capabilities, externalMutation };
+            var provider = new { source = "winapp", version = winApp.CliVersion, capabilities, externalMutation };
             return Result(new
             {
                 success = true, targetId = address, mode = "winui-existing", capabilities, providers = new[] { provider },
@@ -121,7 +121,7 @@ internal sealed partial class PreviewSession
             if (winSdk.NamedElements) sdk.AddRange(["namedElements", "highlightElement"]);
         }
         var providers = new List<object>();
-        if (winApp != null) providers.Add(new { source = "winapp", version = "0.8.0", capabilities = official });
+        if (winApp != null) providers.Add(new { source = "winapp", version = winApp.CliVersion, capabilities = official });
         if (winSdk != null) providers.Add(new { source = "sdk", version = "1", capabilities = sdk });
         return Result(new { success = true, targetId = address, mode = winApp == null ? "winui-sdk" : "winui-headless",
             capabilities = official.Concat(sdk).Distinct(), providers });
@@ -279,7 +279,7 @@ internal sealed partial class PreviewSession
         "SourceUnavailable" => "The effective source for this property could not be identified.",
         "FieldTooLong" => "The text exceeded the preview limit. No partial result is available.",
         "TreeLimit" => "The WinUI surface exceeds 12000 nodes. No total is available.",
-        "WinAppMissing" or "WinAppVersion" => "Check the local official WinApp CLI 0.8.0 x64 installation.",
+        "WinAppMissing" or "WinAppVersion" => "Check the local official WinApp CLI 0.8.0 or 0.9.0 x64 installation.",
         _ => "Check the Debug window and WinApp installation. Reconnect before reading again."
     });
 }

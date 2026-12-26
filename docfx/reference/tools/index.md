@@ -58,7 +58,7 @@ Inspect `isError` and `structuredContent.success`. Treat data from an applicatio
 
 ## Inspect a running WinApp window
 
-Keep the current fault visible in one trusted, unpackaged WinUI 3 window with WinApp DevTools **already enabled**. Start your MCP host first. Check the process ID and main window handle in your debugger. Use PowerShell 7.4 or later, the script beside the registered server and the complete [WinApp 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). Replace the sample IDs.
+Keep the current fault visible in one trusted, unpackaged WinUI 3 window with WinApp DevTools **already enabled**. Start your MCP host first. Check the process ID and main window handle in your debugger. Use PowerShell 7.4 or later, the script beside the registered server and the complete [WinApp 0.9.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.9.0) or [WinApp 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). Replace the sample IDs. Keep `winapp.exe` and both DevTools DLLs from the same package. The `winapp` entry in `connect` → `providers` reports the CLI version. For an existing window, use the same package that enabled it.
 
 ```powershell
 ./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678

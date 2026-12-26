@@ -58,7 +58,7 @@
 
 ## 檢查執行中的 WinApp 視窗
 
-重啟會讓問題消失時，可選取**已啟用 WinApp DevTools** 的既有視窗。請使用可信任、未封裝的 WinUI 3 應用程式與完整的 [WinApp 0.8.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0)。先啟動 MCP 主機，在偵錯工具核對程序與主視窗。用 PowerShell 7.4 以上版本執行 Server 旁的腳本，將範例數字換成實際 PID 和 HWND。
+重啟會讓問題消失時，可選取**已啟用 WinApp DevTools** 的既有視窗。請使用可信任、未封裝的 WinUI 3 應用程式與完整的 [WinApp 0.9.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.9.0) 或 [WinApp 0.8.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0)。先啟動 MCP 主機，在偵錯工具核對程序與主視窗。用 PowerShell 7.4 以上版本執行 Server 旁的腳本，將範例數字換成實際 PID 和 HWND。 請讓 `winapp.exe` 和兩個 DevTools DLL 來自同一份套件。`connect` 回覆的 `providers` 中，`winapp` 的 `version` 代表所用的 CLI 版本。既有視窗請使用原先啟用它的套件。
 
 ```powershell
 ./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678

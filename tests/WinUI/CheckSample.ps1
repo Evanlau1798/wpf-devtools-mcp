@@ -1,8 +1,11 @@
 #requires -Version 7.4
 # Run against an isolated server directory with just the unmodified WinApp
-# 0.8.0 unpackaged sample enabled. The test never launches or closes the app.
+# unpackaged counter sample enabled. The test never launches or closes the app.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$ServerPath)
+param(
+    [Parameter(Mandatory)][string]$ServerPath,
+    [ValidateSet('0.8.0', '0.9.0')][string]$ExpectedWinAppVersion = '0.8.0'
+)
 $ErrorActionPreference = 'Stop'
 
 $server = Get-Item -LiteralPath $ServerPath
@@ -51,7 +54,7 @@ function Invoke-SampleTool([string]$Name, [hashtable]$Arguments, [string]$Expect
     $failed = $ExpectedError -ne ''
     if ($response.isError -isnot [bool] -or $body.success -isnot [bool] -or
         $response.isError -ne $failed -or $body.success -eq $failed -or
-        ($failed -and $body.code -cne $ExpectedError)) { throw "Unexpected result for $Name." }
+        ($failed -and $body.code -cne $ExpectedError)) { throw "Unexpected result for $Name. Expected error [$ExpectedError], received [$($body.code)]." }
     return $body
 }
 
@@ -74,6 +77,10 @@ try {
         framework = 'winui'; processId = $app.Id; windowHandle = $lease.Window
     }
     if ($connection.mode -cne 'winui-headless') { throw 'Wrong framework.' }
+    $official = @($connection.providers | Where-Object { $_.source -ceq 'winapp' })
+    if ($official.Count -ne 1 -or $official[0].version -cne $ExpectedWinAppVersion) {
+        throw 'Wrong WinApp CLI version.'
+    }
     $target = $connection.targetId
     if (!$target) { throw 'Missing target ID.' }
     $select = @{ targetId = $target; name = 'CounterText'; automationId = 'CounterDisplay' }

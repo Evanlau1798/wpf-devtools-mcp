@@ -27,14 +27,24 @@ $server = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'WpfDevTools.Mcp.Server
 if ($cli.Name -ne 'winapp.exe' -or $cli.FullName.StartsWith('\\') -or $server.FullName.StartsWith('\\')) {
     throw 'Use a trusted local WinApp and server.'
 }
-$files = @{
-    'winapp.exe' = '2F39DE49B8AE37017D1C7B168883834F7A7EB607FACC8C1DE62AB114454892E7'
-    'WinApp.DevTools.Native.dll' = '7F948369250A44627D688E3DD183657D769651DFA2D7E9A16A9B42A03FF39476'
-    'WinApp.DevTools.Managed.dll' = '198E00E7F5107A250435DEE21FE7057FA9CAA223E2B9387969886E7BAE56AB67'
+$files = switch ((Get-FileHash -LiteralPath $cli.FullName -Algorithm SHA256).Hash) {
+    '2F39DE49B8AE37017D1C7B168883834F7A7EB607FACC8C1DE62AB114454892E7' {
+        @{
+            'WinApp.DevTools.Native.dll' = '7F948369250A44627D688E3DD183657D769651DFA2D7E9A16A9B42A03FF39476'
+            'WinApp.DevTools.Managed.dll' = '198E00E7F5107A250435DEE21FE7057FA9CAA223E2B9387969886E7BAE56AB67'
+        }
+    }
+    '634C2A09F694EAE49FAB27AD9ADEAFBAE6E5D2B9C37B4912A5DE76E5FCFC943C' {
+        @{
+            'WinApp.DevTools.Native.dll' = '4DC9BADC1D433DB8A2A036625D098AFC2F4E86B214B1A64BCE64E5C0E169462B'
+            'WinApp.DevTools.Managed.dll' = '13CD9F094BC4FF6B485FFD984FEE2E76B8B35BC07FAEC1A256A5252E925F536A'
+        }
+    }
+    default { throw 'Expected the official WinApp CLI 0.8.0 or 0.9.0 x64 package.' }
 }
 foreach ($name in $files.Keys) {
-    if ((Get-FileHash -LiteralPath (Join-Path $cli.DirectoryName $name)).Hash -ne $files[$name]) {
-        throw 'Expected the official WinApp CLI 0.8.0 x64 package.'
+    if ((Get-FileHash -LiteralPath (Join-Path $cli.DirectoryName $name) -Algorithm SHA256).Hash -ne $files[$name]) {
+        throw 'Keep winapp.exe and both DevTools DLLs from the same official x64 package.'
     }
 }
 

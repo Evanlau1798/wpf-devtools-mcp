@@ -8,13 +8,13 @@ namespace WpfDevTools.Mcp.Server.WinUI;
 
 internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
 {
-    private const string Digest = "2F39DE49B8AE37017D1C7B168883834F7A7EB607FACC8C1DE62AB114454892E7";
     private readonly string leaseFile;
     private readonly WinUiLease lease;
     private readonly Process app;
     private readonly FileStream executable;
     private readonly long connected = Environment.TickCount64;
     private string root = "";
+    internal string CliVersion { get; private set; } = string.Empty;
     internal bool? ExternalMutation { get; private set; }
 
     private WinAppClient(string file, WinUiLease entry)
@@ -37,8 +37,12 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
         var client = new WinAppClient(path, entry);
         try
         {
-            if (Convert.ToHexString(await SHA256.HashDataAsync(client.executable, token)) != Digest)
-                throw new WinUiFault("WinAppVersion");
+            client.CliVersion = Convert.ToHexString(await SHA256.HashDataAsync(client.executable, token)) switch
+            {
+                "2F39DE49B8AE37017D1C7B168883834F7A7EB607FACC8C1DE62AB114454892E7" => "0.8.0",
+                "634C2A09F694EAE49FAB27AD9ADEAFBAE6E5D2B9C37B4912A5DE76E5FCFC943C" => "0.9.0",
+                _ => throw new WinUiFault("WinAppVersion")
+            };
             client.root = (await client.Surface(token)).Root;
             if (entry.Existing is { } existing)
             {

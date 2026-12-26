@@ -122,10 +122,120 @@ public sealed partial class McpProcessTests
             await Check("Selected", "Alternate");
             Assert.False(StoredBinding.TryRead(label, TextBlock.TextProperty, out _));
             label.IsHitTestVisible = false;
-            await Check("Bound", null);
+            await Check("Bound", "Message");
             label.Tag = 1;
             label.IsHitTestVisible = true;
             await Check("Bound", "Message");
+        });
+    }
+
+    private sealed class EqualCaption : System.Windows.Data.IValueConverter
+    {
+        internal int Count;
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            Count++;
+            return "Equal";
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => throw new InvalidOperationException();
+    }
+
+    [WpfTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PassiveStyleBindingsFollowDeclaredPriorityForEqualOutputs(bool basedOn, bool reverse)
+    {
+        var counter = new EqualCaption();
+        var model = new StyleProbe();
+        var basis = new Style(typeof(TextBlock));
+        var style = basedOn ? new Style(typeof(TextBlock), basis) : basis;
+        var first = new Binding(reverse ? "Alternate" : "Message") { Converter = counter };
+        var last = new Binding(reverse ? "Message" : "Alternate") { Converter = counter };
+        basis.Triggers.Add(new Trigger
+        {
+            Property = FrameworkElement.TagProperty, Value = 1,
+            Setters = { new Setter(TextBlock.TextProperty, first) }
+        });
+        style.Triggers.Add(new MultiTrigger
+        {
+            Conditions =
+            {
+                new Condition(FrameworkElement.TagProperty, 1),
+                new Condition(UIElement.IsHitTestVisibleProperty, false)
+            },
+            Setters = { new Setter(TextBlock.TextProperty, last) }
+        });
+        var label = new TextBlock { Name = "Same", Tag = 1, Style = style };
+        var panel = new StackPanel { DataContext = model, Children = { label } };
+        await WithPropertyTarget(panel, async (client, targetId, _) =>
+        {
+            var tree = await client.Tool("get_visual_tree", new { targetId, filter = "TextBlock" });
+            var elementId = Assert.Single(tree.GetProperty("nodes").EnumerateArray(), n =>
+                n.GetProperty("name").GetString() == "Same").GetProperty("elementId").GetString();
+            Assert.Equal("Equal", label.Text);
+            var held = label.GetBindingExpression(TextBlock.TextProperty)!;
+            Assert.Same(first, held.ParentBinding);
+            foreach (bool both in new[] { true, false, true })
+            {
+                label.IsHitTestVisible = !both;
+                var expected = both ? last : first;
+                Assert.Same(expected, label.GetBindingExpression(TextBlock.TextProperty)!.ParentBinding);
+                Assert.Equal(BindingStatus.Active, held.Status);
+                Assert.Equal("Equal", label.Text);
+                var before = (model.Reads, model.Queries, model.Comparisons, counter.Count);
+                Assert.False(StoredBinding.TryRead(label, TextBlock.TextProperty, out var unresolved));
+                var read = await client.Tool("get_bindings", new { targetId, elementId, propertyName = "Text" });
+                Assert.Equal(before, (model.Reads, model.Queries, model.Comparisons, counter.Count));
+                Assert.Equal(0, read.GetProperty("unresolvedExpressions").GetInt32());
+                var hit = Assert.Single(read.GetProperty("bindings").EnumerateArray());
+                Assert.Equal(expected.Path.Path, hit.GetProperty("parts")[0].GetProperty("path").GetString());
+                Assert.Equal(System.Text.Json.JsonValueKind.Null, read.GetProperty("toTargetId").ValueKind);
+                Assert.Equal(System.Text.Json.JsonValueKind.Null, read.GetProperty("toSourceId").ValueKind);
+            }
+        });
+    }
+
+    [WpfTheory]
+    [InlineData("unknown")]
+    [InlineData("reused")]
+    [InlineData("inactive")]
+    public async Task PassiveStyleBindingsRejectUnprovenHigherCandidate(string kind)
+    {
+        var model = new StyleProbe();
+        var style = new Style(typeof(TextBlock));
+        var high = new Binding(kind == "inactive" ? "SpellingError" : "Alternate") { FallbackValue = "Selected" };
+        style.Triggers.Add(new Trigger
+        {
+            Property = FrameworkElement.TagProperty, Value = 1,
+            Setters = { new Setter(TextBlock.TextProperty, new Binding("Message")) }
+        });
+        style.Triggers.Add(new Trigger
+        {
+            Property = UIElement.IsHitTestVisibleProperty, Value = false,
+            Setters = { new Setter(TextBlock.TextProperty, high) }
+        });
+        if (kind != "inactive")
+            style.Triggers.Add(new Trigger
+            {
+                Property = FrameworkElement.ToolTipProperty, Value = kind == "unknown" ? "text" : 2,
+                Setters = { new Setter(TextBlock.TextProperty, kind == "reused" ? high : new Binding("Message")) }
+            });
+        var field = new TextBlock { Name = "Retained", Tag = 1, ToolTip = 1, Style = style };
+        var panel = new StackPanel { DataContext = model, Children = { field } };
+        await WithPropertyTarget(panel, async (client, targetId, elementId) =>
+        {
+            Assert.Equal("Bound", field.Text);
+            field.IsHitTestVisible = false;
+            Assert.Equal("Selected", field.Text);
+            var before = (model.Reads, model.Queries, model.Comparisons);
+            var read = await client.Tool("get_bindings", new { targetId, elementId, recursive = true, propertyName = "Text" });
+            Assert.Equal(before, (model.Reads, model.Queries, model.Comparisons));
+            Assert.Equal(1, read.GetProperty("unresolvedExpressions").GetInt32());
+            Assert.Empty(read.GetProperty("bindings").EnumerateArray());
         });
     }
 

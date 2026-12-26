@@ -188,7 +188,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 綁定模式與更新時機依宣告呈現，`Default` 交由 WPF 決定。`sourceKind` 可辨認現存的指定來源、ElementName 或 RelativeSource。`ImplicitOrUnknown` 包含顯式指定 null。只顯示簡單成員路徑。這三項查詢不回傳輸入文字、物件值、轉換參數或驗證訊息。可取回布林、數字及支援的列舉值。請查看 `valueState` 或 `defaultState`，區分 `Value`、`Null`、`NonFinite` 和 `Withheld`。
 
-判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。例如標籤從 `Morning` 切換到 `Evening`，畫面可能仍顯示 125。`get_bindings` 會核對 `Trigger` 或 `MultiTrigger` 既有的屬性條件。若能確認符合的一般綁定只有一個，就能辨認它，不靠顯示文字猜測。條件同時符合、需自訂比較或涉及資源運算式時，仍可能無法解析。更新和摘要不採用這項額外判斷。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
+判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。例如標籤從 `Morning` 切換到 `Evening`，畫面可能仍顯示 125。`get_bindings` 會核對 `Trigger` 或 `MultiTrigger` 既有的屬性條件。若能核實所有相關條件與各自獨立的一般綁定宣告，會優先採用衍生樣式，並在同一樣式取最後符合的 setter。對應運算式須為 Active。判定過程不比對顯示文字。需要自訂比較、重用綁定宣告或涉及資源運算式時，仍可能無法解析。更新和摘要不採用這項額外判斷。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
 
 若要定位解析失敗的地方，請在 `get_bindings` 同時提供 `elementId` 與 `propertyName`，並維持 `recursive=false`。檢查每個簡單綁定的 `parts`。在可辨識的 .NET 10 內部結構上，`resolutionState="Stored"` 表示讀到了 WPF 保留的路徑資料。`pathSegments` 按成員順序排列。
 

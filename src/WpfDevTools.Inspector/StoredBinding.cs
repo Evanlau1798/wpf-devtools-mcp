@@ -91,7 +91,7 @@ internal static class StoredBinding
     // A setter and a trigger can both retain an Active expression for the same DP.
     // Match the winning layer by binding identity. Never read Setter.Value, which
     // can realize a deferred resource. A second pass is limited to direct
-    // property conditions with exactly one demonstrably active binding.
+    // property conditions whose matching setters have a known declaration order.
     private static HashSet<BindingBase>? ReadLayer(Style? style, DependencyProperty property, bool trigger,
         ConditionReader? reader = null)
     {
@@ -99,6 +99,7 @@ internal static class StoredBinding
         var declarations = new HashSet<BindingBase>(ReferenceEqualityComparer.Instance);
         HashSet<BindingBase>? seen = reader == null ? null : new(ReferenceEqualityComparer.Instance);
         int remaining = reader == null ? 2048 : 512;
+        BindingBase? lastMatch = null;
         for (; style != null; style = style.BasedOn)
         {
             if (!style.IsSealed || --remaining < 0) return null;
@@ -107,6 +108,7 @@ internal static class StoredBinding
                 if (!Collect(style.Setters)) return null;
                 continue;
             }
+            lastMatch = null;
             foreach (var condition in style.Triggers)
             {
                 if (--remaining < 0) return null;
@@ -120,6 +122,10 @@ internal static class StoredBinding
                 };
                 if (setters != null && !Collect(setters, condition)) return null;
             }
+            // WPF appends BasedOn triggers first, then probes in reverse. This walk
+            // visits derived styles first. Continue checking lower declarations
+            // for unknown conditions, shared bindings and budget exhaustion.
+            if (lastMatch != null && declarations.Count == 0) declarations.Add(lastMatch);
         }
         return declarations;
 
@@ -136,9 +142,9 @@ internal static class StoredBinding
                         setter.TargetName != null || binding is not Binding || !seen!.Add(binding)) return false;
                     var tests = reader.Read(condition, ref remaining);
                     if (tests == null || tests.Any(t => t.SourceName != null || t.Match == "Unknown")) return false;
-                    if (tests.Any(t => t.Match == "Unmatched")) continue;
+                    if (tests.All(t => t.Match == "Matched")) lastMatch = binding;
                 }
-                if (binding != null) declarations.Add(binding);
+                else if (binding != null) declarations.Add(binding);
             }
             return true;
         }

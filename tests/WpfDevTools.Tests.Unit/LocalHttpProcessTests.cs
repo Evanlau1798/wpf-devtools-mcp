@@ -218,8 +218,8 @@ public sealed partial class McpProcessTests
             await using var client = await McpClient.CreateAsync(transport,
                 new McpClientOptions { ProtocolVersion=version }, cancellationToken:token);
             Assert.Equal(version, client.NegotiatedProtocolVersion);
-            if (version == "2026-07-28") Assert.True(client.ServerCapabilities.Resources?.Subscribe);
-            else Assert.Null(client.ServerCapabilities.Resources);
+            if (old) Assert.Null(client.ServerCapabilities.Resources);
+            else Assert.True(client.ServerCapabilities.Resources?.Subscribe);
             var tools = await client.ListToolsAsync(cancellationToken:token);
             Assert.Equal(new[] { "connect","disconnect","get_visual_tree","ping","select_winui_field",
                 "trace_routed_events","watch_dp_changes" },tools.Select(t=>t.Name).Order(StringComparer.Ordinal));

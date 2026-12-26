@@ -27,16 +27,10 @@ internal sealed partial class PreviewSession
         });
     }
 
-    internal McpServerHandlers EnableResources()
-    {
-        observations = new();
-        var handlers = new McpServerHandlers();
-        observations.Configure(handlers);
-        return handlers;
-    }
+    internal ObservationResources EnableResources() => observations = new();
 }
 
-internal sealed class ObservationResources
+internal sealed partial class ObservationResources
 {
     private const string Prefix = "xaml-devtools://observations/";
     private const string Correlation = "io.modelcontextprotocol/subscriptionId";
@@ -64,15 +58,22 @@ internal sealed class ObservationResources
         if (route?.Uri == Prefix + id) route = null;
     }
 
-    internal void Configure(McpServerHandlers handlers)
+    internal McpServerHandlers Handlers(bool session)
     {
+        var handlers = new McpServerHandlers();
         handlers.ListResourcesHandler = (_, _) => ValueTask.FromResult(new ListResourcesResult { Resources = [] });
         handlers.ListResourceTemplatesHandler = (_, _) => ValueTask.FromResult(new ListResourceTemplatesResult
         {
             ResourceTemplates = [new() { Name = "Observation", UriTemplate = Prefix + "{subscriptionId}", MimeType = "application/json" }]
         });
         handlers.ReadResourceHandler = Read;
-        handlers.SubscriptionsListenHandler = Listen;
+        if (session)
+        {
+            handlers.SubscribeToResourcesHandler = Subscribe;
+            handlers.UnsubscribeFromResourcesHandler = Unsubscribe;
+        }
+        else handlers.SubscriptionsListenHandler = Listen;
+        return handlers;
     }
 
     private async ValueTask<ReadResourceResult> Read(RequestContext<ReadResourceRequestParams> request, CancellationToken token)

@@ -10,7 +10,7 @@ using ModelContextProtocol.Server;
 namespace WpfDevTools.Mcp.Server;
 
 internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[] key, CancellationTokenSource lifetime,
-    McpServerHandlers? resources) :
+    ObservationResources? resources) :
     IAsyncDisposable
 {
     private const string JuneVersion = "2025-06-18";
@@ -92,7 +92,7 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
                 worker = Serve(legacy);
                 await legacy.RunAsync(linked.Token);
             }
-            else await modern!.HandleGetRequestAsync(response.Body, linked.Token);
+            else await resources!.Stream(modern!, response.Body, linked.Token);
         }
         catch (Exception e) when (e is JsonException or FormatException or BadHttpRequestException)
         {
@@ -127,7 +127,7 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
             MetadataPost.HasVersion(body.RootElement)))
         {
             if (session.Length != 0) { response.StatusCode = 400; return; }
-            await MetadataPost.Handle(context, body.RootElement, message, options, resources!,
+            await MetadataPost.Handle(context, body.RootElement, message, options, resources!.Handlers(session: false),
                 () => Interlocked.CompareExchange(ref initialized, 2, 0) != 1, token);
             return;
         }
@@ -149,6 +149,8 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
             if (!old)
             {
                 options.ProtocolVersion = selected;
+                options.Handlers = resources!.Handlers(session: true);
+                options.Capabilities = new() { Resources = new() { Subscribe = true }, Tools = new() };
                 modern = new StreamableHttpServerTransport { SessionId = id };
                 worker = Serve(modern);
                 response.Headers["Mcp-Session-Id"] = id;

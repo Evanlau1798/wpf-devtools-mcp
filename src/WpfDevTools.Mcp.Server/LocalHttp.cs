@@ -75,7 +75,7 @@ internal static class LocalHttp
     }
 
     private static async Task<int> Listen(Stream input, byte[] key, bool old, McpServerOptions options,
-        ModelContextProtocol.Server.McpServerHandlers? resources)
+        ObservationResources? resources)
     {
         using var lifetime = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var stop = lifetime.Token;

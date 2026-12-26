@@ -17,6 +17,8 @@ namespace WpfDevTools.Tests.Unit;
 public sealed partial class McpProcessTests
 {
     [WpfTheory]
+    [InlineData(false, false, false, null, "2025-11-25")]
+    [InlineData(true, false, false, null, "2025-06-18")]
     [InlineData(false, false, false, "read")]
     [InlineData(false, false, false, "listen")]
     [InlineData(true, false, true)]
@@ -25,7 +27,7 @@ public sealed partial class McpProcessTests
     [InlineData(true, false)]
     [InlineData(true, true)]
     public async Task ResourceStreamDoesNotHoldTheTargetWhileIdle(bool cancel, bool busy, bool trace = false,
-        string? overlap = null)
+        string? overlap = null, string version = "2026-07-28")
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = timeout.Token;
@@ -53,7 +55,24 @@ public sealed partial class McpProcessTests
             Assert.Equal("127.0.0.1", http.BaseAddress.Host);
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Convert.ToHexString(key));
             http.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
-            const string version = "2026-07-28", tag = "io.modelcontextprotocol/subscriptionId";
+            const string tag = "io.modelcontextprotocol/subscriptionId";
+            bool legacy = version != "2026-07-28";
+            if (legacy)
+            {
+                using var init = await Send("initialize", new()
+                {
+                    ["protocolVersion"] = version, ["capabilities"] = new { },
+                    ["clientInfo"] = new { name = "resource-observer", version = "1" }
+                }, 1);
+                using var reader = new StreamReader(await init.Content.ReadAsStreamAsync(token));
+                var welcome = (await Next(reader)).GetProperty("result");
+                Assert.Equal(version, welcome.GetProperty("protocolVersion").GetString());
+                http.DefaultRequestHeaders.Add("Mcp-Session-Id", Assert.Single(init.Headers.GetValues("Mcp-Session-Id")));
+                http.DefaultRequestHeaders.Add("Mcp-Protocol-Version", version);
+                using var initialized = await http.PostAsJsonAsync(http.BaseAddress,
+                    new { jsonrpc = "2.0", method = "notifications/initialized" }, token);
+                Assert.Equal(HttpStatusCode.Accepted, initialized.StatusCode);
+            }
             var owner = await Call("connect", new { framework = "wpf", processId = pid, windowHandle = hwnd });
             string targetId = owner.GetProperty("targetId").GetString()!;
             var tree = await Call("get_visual_tree", new { targetId, filter = "StackPanel" });
@@ -67,6 +86,58 @@ public sealed partial class McpProcessTests
             var started = await Call("watch_dp_changes", new { targetId, elementId, propertyName });
             string subscriptionId = started.GetProperty("subscriptionId").GetString()!;
             string uri = "xaml-devtools://observations/" + subscriptionId;
+            if (legacy)
+            {
+                var parameters = new Dictionary<string, object> { ["uri"] = uri };
+                async Task Declined(string resource)
+                {
+                    using var response = await Send("resources/subscribe", new() { ["uri"] = resource }, 210);
+                    using var failure = new StreamReader(await response.Content.ReadAsStreamAsync(token));
+                    var rejected = await Next(failure);
+                    Assert.True(rejected.TryGetProperty("error", out _));
+                    Assert.False(rejected.TryGetProperty("result", out _));
+                }
+                await Declined(uri);
+                using var feed = await http.GetAsync(http.BaseAddress, HttpCompletionOption.ResponseHeadersRead, token);
+                Assert.Equal(HttpStatusCode.OK, feed.StatusCode);
+                using var reader = new StreamReader(await feed.Content.ReadAsStreamAsync(token));
+                await Declined(uri + "0");
+                await Request("resources/subscribe", parameters, null);
+                await Request("resources/subscribe", parameters, null);
+                field.Width = 31;
+                var note = await Next(reader);
+                Assert.Equal("notifications/resources/updated", note.GetProperty("method").GetString());
+                Assert.Equal(uri, note.GetProperty("params").GetProperty("uri").GetString());
+                var pageData = await Request("resources/read", parameters, null);
+                using var json = JsonDocument.Parse(pageData.GetProperty("contents")[0].GetProperty("text").GetString()!);
+                Assert.Equal(31, json.RootElement.GetProperty("changes")[0].GetProperty("value").GetInt32());
+                if (cancel)
+                {
+                    reader.Dispose();
+                    feed.Dispose();
+                    await Task.Delay(500, token);
+                    var next = await Call("watch_dp_changes", new { targetId, elementId, propertyName });
+                    var freshUri = "xaml-devtools://observations/" + next.GetProperty("subscriptionId").GetString();
+                    Assert.NotEqual(uri, freshUri);
+                    await Declined(freshUri);
+                }
+                else
+                {
+                    await Request("resources/unsubscribe", parameters, null);
+                    field.Width = 48;
+                    // Closing GET after unsubscribe must leave this watch available.
+                    reader.Dispose();
+                    feed.Dispose();
+                    await Task.Delay(500, token);
+                    var data = await Call("watch_dp_changes", new
+                    {
+                        targetId, elementId, propertyName, action = "stop", subscriptionId
+                    });
+                    Assert.Equal(2, data.GetProperty("lastSequence").GetInt32());
+                }
+                Assert.Equal(pid, (await Call("ping", new { targetId })).GetProperty("processId").GetInt32());
+                return;
+            }
             if (overlap != null)
             {
                 var pending = Call("watch_dp_changes", new
@@ -239,15 +310,18 @@ public sealed partial class McpProcessTests
             }
             async Task<HttpResponseMessage> Send(string method, Dictionary<string, object> data, object id, string? name = null)
             {
-                data["_meta"] = new Dictionary<string, object>
+                if (!legacy) data["_meta"] = new Dictionary<string, object>
                 {
                     ["io.modelcontextprotocol/protocolVersion"] = version,
                     ["io.modelcontextprotocol/clientCapabilities"] = new { }
                 };
                 using var request = new HttpRequestMessage(HttpMethod.Post, http.BaseAddress);
-                request.Headers.Add("Mcp-Method", method);
-                request.Headers.Add("Mcp-Protocol-Version", version);
-                if (name != null) request.Headers.Add("Mcp-Name", name);
+                if (!legacy)
+                {
+                    request.Headers.Add("Mcp-Method", method);
+                    request.Headers.Add("Mcp-Protocol-Version", version);
+                    if (name != null) request.Headers.Add("Mcp-Name", name);
+                }
                 request.Content = JsonContent.Create(new { jsonrpc = "2.0", id, method, @params = data });
                 var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -256,7 +330,7 @@ public sealed partial class McpProcessTests
             async Task<JsonElement> Next(StreamReader reader)
             {
                 while (await reader.ReadLineAsync(token) is { } chunk)
-                    if (chunk.StartsWith("data:", StringComparison.Ordinal))
+                    if (chunk.StartsWith("data:", StringComparison.Ordinal) && chunk[5..].TrimStart().StartsWith('{'))
                     {
                         using var doc = JsonDocument.Parse(chunk[5..]);
                         return doc.RootElement.Clone();

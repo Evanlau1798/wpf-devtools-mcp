@@ -46,9 +46,8 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
         { response.StatusCode = 404; return; }
         string session = request.Headers["Mcp-Session-Id"].ToString();
         if (session.Length > 0 && (old || session != id)) { response.StatusCode = 404; return; }
-        // Only an initial Streamable HTTP POST can negotiate a different version.
-        if (request.Headers.TryGetValue(VersionHeader, out var version) && version.ToString() != options.ProtocolVersion &&
-            (old || request.Method != "POST" || session.Length != 0 || version.ToString() != JuneVersion))
+        if ((old || request.Method != "POST") && request.Headers.TryGetValue(VersionHeader, out var version) &&
+            version.ToString() != options.ProtocolVersion && Volatile.Read(ref initialized) != 2)
         { response.StatusCode = 400; return; }
         if (Interlocked.Decrement(ref budget) < 0) { response.StatusCode = 429; return; }
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, context.RequestAborted);
@@ -57,6 +56,12 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
             if (request.Method == "POST")
             {
                 await Post(context, session, linked.Token);
+                return;
+            }
+            if (Volatile.Read(ref initialized) == 2)
+            {
+                response.Headers.Allow = "POST";
+                response.StatusCode = 405;
                 return;
             }
             if (!old && session.Length == 0) { response.StatusCode = 400; return; }
@@ -115,6 +120,17 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
         var message = body.RootElement.Deserialize<JsonRpcMessage>(McpJsonUtilities.DefaultOptions);
         if (message is not (JsonRpcRequest or JsonRpcNotification))
         { response.StatusCode = 400; return; }
+        // Dual-era clients may mirror method and name even on a legacy initialize.
+        // The modern discriminator is the version, not either of those headers.
+        if (!old && (request.Headers[VersionHeader].ToString() == MetadataPost.Version ||
+            MetadataPost.HasVersion(body.RootElement)))
+        {
+            if (session.Length != 0) { response.StatusCode = 400; return; }
+            await MetadataPost.Handle(context, body.RootElement, message, options,
+                () => Interlocked.CompareExchange(ref initialized, 2, 0) != 1, token);
+            return;
+        }
+        if (Volatile.Read(ref initialized) == 2) { response.StatusCode = 409; return; }
         if (old && legacy == null) { response.StatusCode = 404; return; }
         if (message is JsonRpcRequest { Method: "initialize" })
         {
@@ -140,6 +156,8 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
         else if (Volatile.Read(ref initialized) == 0 || !old && (session != id || modern == null))
         { response.StatusCode = 400; return; }
 
+        if (request.Headers.TryGetValue(VersionHeader, out var supplied) && supplied.ToString() != options.ProtocolVersion)
+        { response.StatusCode = 400; return; }
         if (old)
         {
             await legacy!.OnMessageReceivedAsync(message, token);

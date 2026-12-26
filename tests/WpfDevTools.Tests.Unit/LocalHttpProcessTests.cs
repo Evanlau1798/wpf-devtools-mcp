@@ -137,6 +137,12 @@ public sealed partial class McpProcessTests
                 await NoAdditionalStream();
             }
             await NoAdditionalStream();
+            headers.Remove(header);
+            headers.Add(header, "2026-07-28");
+            using (var incompatible = await Post(new { jsonrpc = "2.0", id = 3, method = "tools/list" }))
+                Assert.Equal(HttpStatusCode.BadRequest, incompatible.StatusCode);
+            headers.Remove(header);
+            headers.Add(header, version);
             using var ping = await Post(new { jsonrpc = "2.0", id = 2, method = "ping" });
             Assert.Equal(HttpStatusCode.OK, ping.StatusCode);
             Assert.Contains("\"result\"", await ping.Content.ReadAsStringAsync(token));
@@ -165,6 +171,7 @@ public sealed partial class McpProcessTests
     }
 
     [WpfTheory]
+    [InlineData("streamable", "2026-07-28")]
     [InlineData("streamable", "2025-11-25")]
     [InlineData("streamable", "2025-06-18")]
     [InlineData("sse", "2024-11-05")]
@@ -218,7 +225,13 @@ public sealed partial class McpProcessTests
             var keys = new[] { "framework", "processId", "windowHandle" };
             Assert.Equal(keys, schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
             Assert.Equal(keys, schema.GetProperty("required").EnumerateArray().Select(p => p.GetString()).Order(StringComparer.Ordinal));
-            if(!old)
+            if (version == "2026-07-28")
+            {
+                Assert.Null(client.SessionId);
+                await Denied(bearer,null,null,"other-session",HttpStatusCode.NotFound);
+                await Denied(bearer,null,null,null,HttpStatusCode.MethodNotAllowed);
+            }
+            else if(!old)
             {
                 Assert.False(string.IsNullOrWhiteSpace(client.SessionId));
                 await Denied(bearer,null,null,"other-session",HttpStatusCode.NotFound);

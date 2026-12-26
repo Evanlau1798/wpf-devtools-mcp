@@ -35,7 +35,7 @@ Use `get_visual_tree(targetId)` to locate repeated controls by their parents. Fo
 
 Use `get_visual_count(targetId)` for a WPF window or a WinUI DevTools surface. Supply a current `elementId` to measure a subtree. The count includes the root and realized template parts. Virtualized items without a visual do not contribute.
 
-**Need HTTP for a single debugging session?** The [optional local event transport](docfx/reference/tools/index.md#local-event-transport) serves seven tools for one Host-selected window. Use a private owner pipe and a fresh in-memory key. Use Streamable HTTP (`2025-11-25` or `2025-06-18`) or legacy SSE (`2024-11-05`). The full STDIO catalog remains the default.
+**Need HTTP for a single debugging session?** The [optional local event transport](docfx/reference/tools/index.md#local-event-transport) serves seven tools for one Host-selected window. Use a private owner pipe and a fresh in-memory key. Use Streamable HTTP (`2026-07-28`, `2025-11-25` or `2025-06-18`) or legacy SSE (`2024-11-05`). The full STDIO catalog remains the default.
 
 ## Try the WPF source build
 

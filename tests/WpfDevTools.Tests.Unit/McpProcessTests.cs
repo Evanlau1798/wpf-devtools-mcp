@@ -240,10 +240,11 @@ public sealed partial class McpProcessTests
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("{\"runtimeOptions\":SensitiveMarker")]
-    [InlineData("{\"runtimeOptions\":{\"tfm\":\"net8.0\",\"frameworks\":[{\"name\":\"Microsoft.WindowsDesktop.App\"}]}}")]
-    public async Task DebugLaunchExplainsUnusableRuntimeConfiguration(string? configuration)
+    [InlineData(null, ".NET 10 WPF")]
+    [InlineData("{\"runtimeOptions\":SensitiveMarker", ".NET 10 WPF")]
+    [InlineData("""{"runtimeOptions":{"tfm":"net8.0","frameworks":[{"name":"Microsoft.WindowsDesktop.App"}]}}""", "8.0.34")]
+    [InlineData("""{"runtimeOptions":{"tfm":"net8.0","includedFrameworks":[{"name":"Microsoft.WindowsDesktop.App","version":"8.0.34"},{"name":"Microsoft.NETCore.App","version":"8.0.34"}]}}""", "8.0.34")]
+    public async Task DebugLaunchExplainsUnusableRuntimeConfiguration(string? configuration, string requirement)
     {
         await using var client = new Client();
         var temp = Directory.CreateTempSubdirectory("WpfLaunch-");
@@ -270,7 +271,7 @@ public sealed partial class McpProcessTests
             Assert.NotEqual(0, script.ExitCode);
             Assert.Empty(await output);
             string explanation = await errors;
-            Assert.Contains(".NET 10 WPF", explanation);
+            Assert.Contains(requirement, explanation);
             Assert.Contains(".runtimeconfig.json", explanation);
             Assert.DoesNotContain("SensitiveMarker", explanation);
             Assert.DoesNotContain(temp.Name, explanation);
@@ -310,8 +311,7 @@ public sealed partial class McpProcessTests
         Assert.Equal(appPath, app.MainModule!.FileName, ignoreCase: true);
         try
         {
-            for (int i = 0; i < 100 && !WindowEndpoint.Discover().Any(e => e.Owner.Id == pid); i++)
-                await Task.Delay(50);
+            // A host can connect as soon as the launcher writes the PID.
             var endpoint = Assert.Single(WindowEndpoint.Discover());
             Assert.Equal(pid, endpoint.Owner.Id);
             for (int i = 0; i < 50 && app.MainWindowHandle == 0; i++)

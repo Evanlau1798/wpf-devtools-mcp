@@ -14,7 +14,9 @@ internal static class StartupHook
         string? expected = Environment.GetEnvironmentVariable(key);
         if (string.IsNullOrEmpty(expected))
         {
+#if !NET8_0
             ProjectSelection.TryAccept();
+#endif
             return;
         }
         Environment.SetEnvironmentVariable(key, null);
@@ -27,7 +29,12 @@ internal static class StartupHook
             Assembly.GetEntryAssembly()?.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled != true)
             return;
 
-        var server = Path.Combine(Path.GetDirectoryName(inspector)!, "WpfDevTools.Mcp.Server.exe");
+#if NET8_0
+        var directory = Path.GetFullPath(Path.Join(Path.GetDirectoryName(inspector), "..", "server"));
+#else
+        var directory = Path.GetDirectoryName(inspector)!;
+#endif
+        var server = Path.Combine(directory, "WpfDevTools.Mcp.Server.exe");
         if (File.Exists(server))
             EnableMainWindow(server);
     }
@@ -46,10 +53,14 @@ internal static class StartupHook
             started = true;
             try
             {
+#if NET8_0
+                await WpfInspectionHost.ListenAsync(window, server, CancellationToken.None, debugLaunch: true);
+#else
                 await WindowEndpoint.ListenAsync(window, server, CancellationToken.None, debugLaunch: true);
+#endif
             }
             catch (Exception error) when (error is IOException or InvalidOperationException or
-                UnauthorizedAccessException or OperationCanceledException)
+                UnauthorizedAccessException or OperationCanceledException or NotSupportedException)
             {
                 // The launch component must not bring down its development app.
                 Debug.WriteLine("WPF DevTools could not serve the main window.");

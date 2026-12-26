@@ -66,8 +66,10 @@ internal static class InspectionProtocol
 
     internal const string Wpf8Mode = "wpf-sdk-net8";
 
-    internal static InspectionResponse Wpf8Hello(Guid target) =>
-        new(1, target, Mode: Wpf8Mode, PropertyWatches: true);
+    internal const string Wpf8LaunchMode = "wpf-launch-net8";
+
+    internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false) =>
+        new(1, target, Mode: launch ? Wpf8LaunchMode : Wpf8Mode, PropertyWatches: true);
 
     internal static bool SupportsWpf8(string method) =>
         method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty";

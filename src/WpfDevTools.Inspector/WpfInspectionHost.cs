@@ -25,7 +25,10 @@ public static class WpfInspectionHost
             "WpfDevTools.Preview", ServerName), stop);
 
     /// <summary>Use a specific local build of the server instead of the preview installation.</summary>
-    public static Task ListenAsync(Window window, string serverExecutable, CancellationToken stop = default)
+    public static Task ListenAsync(Window window, string serverExecutable, CancellationToken stop = default) =>
+        ListenAsync(window, serverExecutable, stop, debugLaunch: false);
+
+    internal static Task ListenAsync(Window window, string serverExecutable, CancellationToken stop, bool debugLaunch)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentException.ThrowIfNullOrWhiteSpace(serverExecutable);
@@ -35,6 +38,6 @@ public static class WpfInspectionHost
 #if NET8_0
         if (!StoredValue.Available) throw new PlatformNotSupportedException("Unsupported WindowsBase property storage.");
 #endif
-        return WindowEndpoint.ListenAsync(window, Path.GetFullPath(serverExecutable), stop);
+        return WindowEndpoint.ListenAsync(window, Path.GetFullPath(serverExecutable), stop, debugLaunch);
     }
 }

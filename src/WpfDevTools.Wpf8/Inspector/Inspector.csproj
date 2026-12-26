@@ -13,7 +13,7 @@
     <Source>../../WpfDevTools.Inspector</Source>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(Source)/*.cs" Exclude="$(Source)/HandlerInventory.cs;$(Source)/WpfRegistrations.cs" />
+    <Compile Include="$(Source)/*.cs" Exclude="$(Source)/HandlerInventory.cs;$(Source)/WpfRegistrations.cs;$(Source)/StartupHook.cs" />
     <PackageReference Include="System.Text.Json" Version="[10.0.16]" />
   </ItemGroup>
 </Project>

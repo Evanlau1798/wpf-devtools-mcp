@@ -10,7 +10,10 @@ namespace WpfDevTools.Inspector;
 public static class WpfInspectionHost
 {
     /// <summary>Call once on the loaded window's dispatcher. Await completion on close or cancellation.</summary>
-    public static async Task ListenAsync(Window window, string serverExecutable, CancellationToken stop = default)
+    public static Task ListenAsync(Window window, string serverExecutable, CancellationToken stop = default) =>
+        ListenAsync(window, serverExecutable, stop, debugLaunch: false);
+
+    internal static async Task ListenAsync(Window window, string serverExecutable, CancellationToken stop, bool debugLaunch)
     {
         ArgumentNullException.ThrowIfNull(window);
         window.VerifyAccess();
@@ -26,9 +29,9 @@ public static class WpfInspectionHost
         {
             var host = context.Payload("WpfDevTools.Inspector")
                 .GetType(typeof(WpfInspectionHost).FullName!, throwOnError: true)!;
-            var listen = host.GetMethod(nameof(ListenAsync), [typeof(Window), typeof(string), typeof(CancellationToken)])!
-                .CreateDelegate<Func<Window, string, CancellationToken, Task>>();
-            await listen(window, serverExecutable, stop).ConfigureAwait(false);
+            var listen = host.GetMethod(nameof(ListenAsync), BindingFlags.Static | BindingFlags.NonPublic)!
+                .CreateDelegate<Func<Window, string, CancellationToken, bool, Task>>();
+            await listen(window, serverExecutable, stop, debugLaunch).ConfigureAwait(false);
         }
         finally { context.Unload(); }
     }

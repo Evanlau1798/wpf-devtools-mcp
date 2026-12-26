@@ -11,6 +11,8 @@ public class Wpf8ProfileTests
         var id = Guid.NewGuid();
         Assert.Equal(new InspectionResponse(1, id, Mode: "wpf-sdk-net8", PropertyWatches: true),
             InspectionProtocol.Wpf8Hello(id));
+        Assert.Equal(new InspectionResponse(1, id, Mode: "wpf-launch-net8", PropertyWatches: true),
+            InspectionProtocol.Wpf8Hello(id, launch: true));
     }
 
     [Theory]

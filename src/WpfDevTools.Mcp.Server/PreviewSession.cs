@@ -82,9 +82,10 @@ internal sealed partial class PreviewSession : IDisposable
             sequence = 1;
             await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
+            bool limited = reply.Mode is InspectionProtocol.Wpf8Mode or InspectionProtocol.Wpf8LaunchMode;
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach" or InspectionProtocol.Wpf8Mode) ||
-                reply.Mode == InspectionProtocol.Wpf8Mode && reply != InspectionProtocol.Wpf8Hello(reply.TargetId) ||
+                !limited && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
+                limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId, reply.Mode == InspectionProtocol.Wpf8LaunchMode) ||
                 (reply.Mode == "wpf-attach") != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
@@ -119,7 +120,7 @@ internal sealed partial class PreviewSession : IDisposable
             }
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
-            wpf8 = reply.Mode == InspectionProtocol.Wpf8Mode;
+            wpf8 = limited;
             string[] capabilities = wpf8 ? ["namedButtons", "isEnabled", "visualCount", "visualTree", "logicalTree"] :
                 ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",

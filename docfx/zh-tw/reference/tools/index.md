@@ -97,7 +97,7 @@ $preview.ManifestHash
 
 ## 檢查 .NET 8 WPF 應用程式
 
-僅供受信任的 Windows x64 自含式 **.NET 8.0.34** WPF 開發程式使用。[.NET 8 已停止支援](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，請勿把 SDK 放入正式產品。使用前須重建開發程式。偵錯啟動和事後接入仍須 .NET 10。
+僅供受信任的 Windows x64 自含式 **.NET 8.0.34** WPF 開發程式使用。[.NET 8 已停止支援](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，請勿把 SDK 放入正式產品。開始新的偵錯工作時，可以沿用現有的 Debug 建置，無須更動專案。未整合 SDK 的執行中程式仍須 .NET 10 才能事後接入。
 
 使用 PowerShell 7.4 以上版本和 .NET 10 SDK，在儲存庫根目錄執行以下命令。遇到錯誤就先停止。每次請使用新的組建名稱。
 
@@ -112,7 +112,19 @@ $slot.Wpf8Sdk
 $slot.ManifestHash
 ```
 
-將雜湊另存。在測試用 MCP 主機把 `$slot.Server` 設為 STDIO 命令。開發程式從這份組建**只參照 `$slot.Wpf8Sdk` 指向的 DLL**。SDK 已內含 Inspector 和獨立的 JSON 相依套件，保留應用程式原有的 JSON 參照。
+將雜湊另存。在測試用 MCP 主機把 `$slot.Server` 設為 STDIO 命令。以下兩種方式擇一使用。
+
+**直接啟動既有的開發程式**。使用未最佳化的完整建置目錄，保留配套的執行階段檔案。範例路徑請換成自己的執行檔。
+
+```powershell
+$launcher = Join-Path (Split-Path $slot.Server) 'Start-WpfDebugApp.ps1'
+$appId = & $launcher -ApplicationPath 'C:\dev\Orders\bin\Debug\net8.0-windows\win-x64\Orders.exe'
+$appId
+```
+
+啟動器最多等候子程序的診斷端點五秒，再回傳 PID。若仍在啟動，請在主視窗顯示後用 `get_processes(processId)` 確認該 PID。若沒有目標，請停下並核對組建。用原 PID 呼叫 `connect(processId)`，確認模式是 `wpf-launch-net8`。只開放第一個載入的主視窗。用 `ping` 確認 PID、.NET 8.0.34 和 X64。單有 PID 不能證明監聽已啟用，最佳化的程式可能正常啟動但不接受診斷。若重新導向輸出，讀取 PID 所在行即可，無須等應用程式結束。啟動掛鉤僅適用本次，關閉主視窗即結束存取。
+
+**在應用程式指定視窗**。開發程式從這份組建**只參照 `$slot.Wpf8Sdk` 指向的 DLL**。SDK 已內含 Inspector 和獨立的 JSON 相依套件，保留應用程式原有的 JSON 參照。
 
 在視窗的 `Loaded` 事件處理常式中，從 UI 執行緒啟動一次監聽。將 `serverExecutable` 設成 `$slot.Server` 印出的絕對路徑。`stopToken` 可使用您管理的取消權杖，或用 `CancellationToken.None` 監聽到關窗為止。請處理回傳工作的例外。監聽期間工作會持續執行。
 
@@ -120,7 +132,7 @@ $slot.ManifestHash
 await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable, stopToken);
 ```
 
-啟動應用程式。用 `get_processes` 和 `connect` 指定已知的程序和視窗，確認模式為 `wpf-sdk-net8`，再用 `ping` 核對 .NET 8.0.34 和 X64。以 `connect` 回傳的能力為準，可查具名按鈕、IsEnabled 限制鏈、視覺節點數、視覺樹、邏輯樹，並監測數值屬性變化。尚未提供 Binding 診斷或編輯。收到 `Unsupported` 後可沿用同一連線呼叫支援的工具。`disconnect` 結束本次連線，取消監聽或關窗才會停止接受新連線。
+採用 SDK 整合時，啟動應用程式。用 `get_processes` 和 `connect` 指定已知的程序和視窗，確認模式為 `wpf-sdk-net8`，再用 `ping` 核對 .NET 8.0.34 和 X64。以 `connect` 回傳的能力為準，可查具名按鈕、IsEnabled 限制鏈、視覺節點數、視覺樹、邏輯樹，並監測數值屬性變化。尚未提供 Binding 診斷或編輯。收到 `Unsupported` 後可沿用同一連線呼叫支援的工具。`disconnect` 結束本次連線，取消監聽或關窗才會停止接受新連線。
 
 檢查按鈕為何停用時，先呼叫 `get_ui_summary(targetId)`，用名稱和位置確認按鈕，再將它的 `elementId` 傳給 `get_interaction_readiness(targetId, elementId)`。從 `path` 的按鈕往父層查找。即使按鈕的 `localValue=true`，父層的 `localValue=false` 仍可能讓它停用。
 

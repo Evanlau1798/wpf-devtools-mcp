@@ -95,7 +95,7 @@ $preview.ManifestHash
 
 ## Inspect a .NET 8 WPF app
 
-Use this SDK only for trusted, self-contained Windows x64 WPF development builds on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep the SDK out of production. This requires rebuilding the app. Launch and late attach still require .NET 10.
+Use this SDK only for trusted, self-contained Windows x64 WPF development builds on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep the SDK out of production. For a new debugging run, you can use your existing Debug output without editing the project. Attaching to an already running app without an SDK still requires .NET 10.
 
 Run these commands from the repository root with PowerShell 7.4+ and the .NET 10 SDK. Stop on errors and choose a fresh slot name each time.
 
@@ -110,7 +110,19 @@ $slot.Wpf8Sdk
 $slot.ManifestHash
 ```
 
-Save the hash separately. Register `$slot.Server` as the test host's STDIO command. In your development app, reference **only the DLL at `$slot.Wpf8Sdk`** from this slot. It includes the inspector and its JSON dependencies. Keep the app's JSON references unchanged.
+Save the hash separately. Register `$slot.Server` as the test host's STDIO command. Choose one of the following paths.
+
+**Start an unmodified development app.** Use the complete unoptimized build directory, including the matching runtime files. Replace the example path with your executable.
+
+```powershell
+$launcher = Join-Path (Split-Path $slot.Server) 'Start-WpfDebugApp.ps1'
+$appId = & $launcher -ApplicationPath 'C:\dev\Orders\bin\Debug\net8.0-windows\win-x64\Orders.exe'
+$appId
+```
+
+The launcher waits up to five seconds for the child's diagnostic endpoint before returning its PID. If startup is still in progress, check `get_processes(processId)` for that PID after the main window appears. If it is absent, stop and check the build. Call `connect(processId)` with the returned PID. Expect `wpf-launch-net8`. Only the first loaded main window is enabled. Confirm the PID, .NET 8.0.34 and X64 with `ping`. A process ID alone does not confirm a listener. Optimized apps may start without one. When redirecting launcher output, read the PID line without waiting for the app to close. The startup hook applies to this launch only. Close the main window to end access.
+
+**Choose a window in your app.** In your development app, reference **only the DLL at `$slot.Wpf8Sdk`** from this slot. It includes the inspector and its JSON dependencies. Keep the app's JSON references unchanged.
 
 From the window's `Loaded` handler, start the listener once on the UI thread. Set `serverExecutable` to the absolute path printed by `$slot.Server`. Use your own cancellation token or `CancellationToken.None` for the window lifetime. Handle errors from the returned task. It stays pending while the listener is available.
 
@@ -118,7 +130,7 @@ From the window's `Loaded` handler, start the listener once on the UI thread. Se
 await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable, stopToken);
 ```
 
-Run the app. Use `get_processes` and `connect` with the known process and window. Expect `wpf-sdk-net8`. Check `ping` for .NET 8.0.34 and X64. Follow the capabilities from `connect`. Inspect named buttons, their IsEnabled chain, visual counts, visual and logical trees, and numeric property changes. Binding inspection and edits are unavailable. After `Unsupported`, keep the connection and choose a supported tool. `disconnect` ends the session. Cancel the listener or close the window to stop accepting connections.
+With this SDK integration, run the app. Use `get_processes` and `connect` with the known process and window. Expect `wpf-sdk-net8`. Check `ping` for .NET 8.0.34 and X64. Follow the capabilities from `connect`. Inspect named buttons, their IsEnabled chain, visual counts, visual and logical trees, and numeric property changes. Binding inspection and edits are unavailable. After `Unsupported`, keep the connection and choose a supported tool. `disconnect` ends the session. Cancel the listener or close the window to stop accepting connections.
 
 To check a disabled button, call `get_ui_summary(targetId)` and match the intended button by name and location. Pass its `elementId` to `get_interaction_readiness(targetId, elementId)`. Follow `path` from the button to its parents. A parent with `localValue=false` can disable a button even if the button has `localValue=true`.
 

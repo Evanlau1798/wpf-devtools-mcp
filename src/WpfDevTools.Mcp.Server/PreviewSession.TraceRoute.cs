@@ -11,7 +11,10 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken, string? ownerType = null, string action = "start",
         string? subscriptionId = null, long afterSequence = 0, McpServer? server = null) =>
         Subscription(action, afterSequence, "notifications/wpf-devtools/visits", server, cancellationToken,
-            async (operation, cursor, token) =>
+            (operation, cursor, token) => Trace(targetId, elementId, eventName, ownerType, subscriptionId, operation, cursor, token));
+
+    private async Task<CallToolResult> Trace(string targetId, string elementId, string eventName, string? ownerType,
+        string? subscriptionId, string operation, long cursor, CancellationToken token)
     {
         if (targetId != address) return Stale();
         var query = new RouteRequest(eventName, ownerType, operation, subscriptionId, cursor);
@@ -51,6 +54,10 @@ internal sealed partial class PreviewSession
                 "UnknownEvent" => "Check the exact registered event name and owner.",
                 _ => "Select a fresh instance and start a new route subscription."
             });
+#if LOCAL_HTTP
+            Observe(true, reply.Status, reply.SubscriptionId!,
+                (action, ct) => Trace(targetId, elementId, eventName, ownerType, reply.SubscriptionId, action, 0, ct));
+#endif
             return Result(new
             {
                 success = true, source = sdk ? "sdk" : "inspector", targetId, elementId, eventName,
@@ -59,5 +66,5 @@ internal sealed partial class PreviewSession
                 reply.LastSequence, reply.Missed, reply.Visits
             });
         }
-    });
+    }
 }

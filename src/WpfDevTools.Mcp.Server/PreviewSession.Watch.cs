@@ -13,7 +13,10 @@ internal sealed partial class PreviewSession
         CancellationToken cancellationToken, string action = "start", string? subscriptionId = null,
         long afterSequence = 0, McpServer? server = null) =>
         Subscription(action, afterSequence, "notifications/wpf-devtools/changes", server, cancellationToken,
-            async (operation, cursor, token) =>
+            (operation, cursor, token) => Watch(targetId, elementId, propertyName, subscriptionId, operation, cursor, token));
+
+    private async Task<CallToolResult> Watch(string targetId, string elementId, string propertyName,
+        string? subscriptionId, string operation, long cursor, CancellationToken token)
     {
         if (targetId != address) return Stale();
         var request = new WatchRequest(propertyName, operation, subscriptionId, cursor);
@@ -51,6 +54,10 @@ internal sealed partial class PreviewSession
                 "WatchUnavailable" => "The selected instance cannot report that property.",
                 _ => "The element or subscription is no longer current. Select and start again."
             });
+#if LOCAL_HTTP
+            Observe(false, reply.Status, reply.SubscriptionId!,
+                (action, ct) => Watch(targetId, elementId, propertyName, reply.SubscriptionId, action, 0, ct));
+#endif
             double initial = reply.Initial!.Value;
             return Result(new
             {
@@ -60,5 +67,5 @@ internal sealed partial class PreviewSession
                 reply.LastSequence, reply.Missed, reply.Changes
             });
         }
-    });
+    }
 }

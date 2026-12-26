@@ -23,7 +23,7 @@ internal static class MetadataPost
         Field(Field(Field(body, "params"), "_meta"), ProtocolKey).ValueKind != JsonValueKind.Undefined;
 
     internal static async Task Handle(HttpContext context, JsonElement body, JsonRpcMessage message,
-        McpServerOptions owner, Func<bool> select, CancellationToken token)
+        McpServerOptions owner, McpServerHandlers resources, Func<bool> select, CancellationToken token)
     {
         var headers = context.Request.Headers;
         var response = context.Response;
@@ -61,7 +61,8 @@ internal static class MetadataPost
             return;
         }
         // Unsupported probes must leave the host free to negotiate a legacy handshake.
-        if (message is JsonRpcRequest && method is not ("server/discover" or "tools/list" or "tools/call"))
+        if (message is JsonRpcRequest && method is not ("server/discover" or "tools/list" or "tools/call" or
+            "resources/list" or "resources/templates/list" or "resources/read" or "subscriptions/listen"))
         {
             await Error(-32601, "Method not found");
             return;
@@ -75,7 +76,9 @@ internal static class MetadataPost
         var options = new McpServerOptions
         {
             ProtocolVersion = Version, ToolCollection = owner.ToolCollection, ServerInfo = owner.ServerInfo,
-            ServerInstructions = owner.ServerInstructions
+            ServerInstructions = owner.ServerInstructions,
+            Capabilities = new() { Resources = new() { Subscribe = true }, Tools = new() },
+            Handlers = resources
         };
         var transport = new StreamableHttpServerTransport { Stateless = true };
         message.Context = new JsonRpcMessageContext { ProtocolVersion = version };

@@ -9,7 +9,8 @@ using ModelContextProtocol.Server;
 
 namespace WpfDevTools.Mcp.Server;
 
-internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[] key, CancellationTokenSource lifetime) :
+internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[] key, CancellationTokenSource lifetime,
+    McpServerHandlers? resources) :
     IAsyncDisposable
 {
     private const string JuneVersion = "2025-06-18";
@@ -126,7 +127,7 @@ internal sealed class LocalHttpSession(bool old, McpServerOptions options, byte[
             MetadataPost.HasVersion(body.RootElement)))
         {
             if (session.Length != 0) { response.StatusCode = 400; return; }
-            await MetadataPost.Handle(context, body.RootElement, message, options,
+            await MetadataPost.Handle(context, body.RootElement, message, options, resources!,
                 () => Interlocked.CompareExchange(ref initialized, 2, 0) != 1, token);
             return;
         }

@@ -190,6 +190,41 @@ Restore and rebuild without the property to return to the standard build. An uns
 5. Use `connect` once with **all three** keys: `framework`, `processId`, `windowHandle`. The other operations are `ping`, `get_visual_tree`, `select_winui_field`, `watch_dp_changes`, `trace_routed_events` and `disconnect`. Use `action="follow"` to receive notifications during a request. Check each subscription and sequence, including `missed`. This is not an always-on event feed.
 6. Stop subscriptions, disconnect and close the owner pipe. Each process handles one MCP session for up to three minutes or 512 accepted-scope HTTP requests. Request bodies are limited to 16 KiB. On disconnect, do not resume a stream, reuse identifiers or assume that no events were missed. Start a new process with a fresh key and reselect the same window.
 
+### Follow a property over HTTP
+
+With [2026-07-28 subscriptions](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) on Streamable HTTP, one listener can stay open while you run other tools. For example, in a WPF SDK window:
+
+1. Use `get_visual_tree` to identify the element. Call `watch_dp_changes` with `targetId`, `elementId`, `propertyName: "Width"` and `action: "start"`. Keep the returned `subscriptionId` and initial value.
+2. Substitute that ID into `xaml-devtools://observations/{subscriptionId}` from `resources/templates/list`. The static `resources/list` is empty.
+3. On a separate connection, POST `subscriptions/listen` with `params.notifications.resourceSubscriptions` set to an array containing that URI. Keep the SSE response open. Check that `notifications/subscriptions/acknowledged` includes the URI. An empty selection grants nothing. Check `_meta["io.modelcontextprotocol/subscriptionId"]` against the listen request's JSON-RPC ID, including its type.
+4. On `notifications/resources/updated`, send `resources/read` with that `uri` and the same URI in `Mcp-Name`. Parse `contents[0].text` as JSON. Updates can be grouped. Keep your last sequence, skip duplicates and check for gaps. Each read covers the latest 64 changes from cursor zero. The watch lasts up to 60 seconds.
+5. Call `watch_dp_changes` with the original fields, `action: "stop"` and the watch ID. Closing an accepted stream also requests cleanup. Wait for cleanup before starting another watch. After expiry or cancellation, start with a new ID. For older transports, use the bounded `follow` call above.
+
+The same workflow supports `trace_routed_events`. Use `eventName` in place of `propertyName` and read `visits` instead of `changes`. For example, trace `RequestBringIntoView` on WPF or `BringIntoViewRequested` on a WinUI SDK element selected by `select_winui_field` with `sdkName`. A visit records one handler location, so a single event can produce several visits.
+
+You can include both URIs in one listen request. Each URI can have only one listener. Check the acknowledged set before relying on updates. Stopping one leaves the other active. Closing the stream requests cleanup of both accepted watches. An initial check or read can wait for an ongoing `follow` to finish.
+
+For step 3, replace the placeholder in this request body. Use the headers above with `Mcp-Method: subscriptions/listen`, `Content-Type: application/json` and `Accept: application/json, text/event-stream`. Omit `Mcp-Name` on listen.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "width-feed",
+  "method": "subscriptions/listen",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "notifications": {
+      "resourceSubscriptions": ["xaml-devtools://observations/{subscriptionId}"]
+    }
+  }
+}
+```
+
+If the first read returns sequences 7–70, record the gap 1–6 once. Reading the same page again still reports `missed=6`. Ignore sequences through 70. A later stop with `afterSequence=70` and `missed=0` does not recover the earlier gap.
+
 ## WPF dependency properties
 
 Use the exact case of `Width`, `FrameworkElement.Width` or the full name including its namespace, up to 512 characters. Pass the `qualifiedProperty` from `get_bindings` as the next `propertyName`. Use the same element or resolve the specific descendant first.

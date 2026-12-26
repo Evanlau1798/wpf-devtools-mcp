@@ -192,6 +192,41 @@ dotnet test tests/WpfDevTools.Tests.Unit --no-build --no-restore -p:LocalHttp=tr
 5. 只連線一次。呼叫 `connect` 時**三個參數都要提供**：`framework`、`processId`、`windowHandle`。其他工具只有 `ping`、`get_visual_tree`、`select_winui_field`、`watch_dp_changes`、`trace_routed_events` 和 `disconnect`。以 `action="follow"` 在該次請求期間接收通知，檢查訂閱、序號及 `missed`。不會在請求結束後持續推送。
 6. 停止訂閱，斷線並關閉 Host 的輸入管道。每個程序只接一個工作階段，最長三分鐘，最多接受 512 次範圍內的 HTTP 請求。請求內容上限 16 KiB。斷線後不續傳，不沿用代號，也不能假設中間沒有遺漏。請以新金鑰啟動新程序，重新選取相同視窗。
 
+### 透過 HTTP 持續接收屬性更新
+
+Streamable HTTP 的 [2026-07-28 訂閱](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) 允許保留一條監聽串流並使用其他工具。以下以 WPF SDK 視窗為例。
+
+1. 以 `get_visual_tree` 找到元素。呼叫 `watch_dp_changes`，傳入 `targetId`、`elementId`、`propertyName: "Width"` 和 `action: "start"`。保留回傳的 `subscriptionId` 與初始值。
+2. 將這個代號填入 `resources/templates/list` 提供的 `xaml-devtools://observations/{subscriptionId}`。固定的 `resources/list` 是空清單。
+3. 另開連線 POST `subscriptions/listen`，將 `params.notifications.resourceSubscriptions` 設為含有該 URI 的陣列。保持 SSE 回應開啟，確認 `notifications/subscriptions/acknowledged` 列出該 URI。空清單表示未取得訂閱。核對 `_meta["io.modelcontextprotocol/subscriptionId"]` 是否與 listen 的 JSON-RPC 請求 ID 及其型別一致。
+4. 收到 `notifications/resources/updated` 後呼叫 `resources/read`，傳入 `uri` 並將 `Mcp-Name` 設成同一個 URI。將 `contents[0].text` 解析成 JSON。多次更新可能合併通知。保留上次序號、略過重複資料並檢查缺號。每次讀取從游標零計算，最多保留最近 64 筆，監測最長 60 秒。
+5. 以原欄位加上 `action: "stop"` 和監測代號呼叫 `watch_dp_changes`。關閉已獲確認的串流也會要求解除監測。等清理完成再開始下一次監測。逾期或取消後請取得新代號。較早的傳輸版本可使用上述有時限的 `follow`。
+
+`trace_routed_events` 可沿用相同流程，將 `propertyName` 換成 `eventName`，讀取 `visits`。例如在 WPF 追蹤 `RequestBringIntoView`，或先以 `select_winui_field` 和 `sdkName` 選定 WinUI SDK 元素，再追蹤 `BringIntoViewRequested`。一筆紀錄代表路徑上的一個處理位置，一次事件可能有多筆紀錄。
+
+兩個 URI 可放進同一個 listen 請求。每個 URI 只能有一位監聽者，請先核對確認清單。單獨停止其中一項會保留另一項。關閉串流會要求清理兩項已確認的監測。首次確認或讀取可能需要等待進行中的 `follow` 結束。
+
+第 3 步可使用以下請求內容，請替換 URI 中的代號。沿用前述標頭，指定 `Mcp-Method: subscriptions/listen`、`Content-Type: application/json` 與 `Accept: application/json, text/event-stream`。listen 不帶 `Mcp-Name`。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "width-feed",
+  "method": "subscriptions/listen",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "notifications": {
+      "resourceSubscriptions": ["xaml-devtools://observations/{subscriptionId}"]
+    }
+  }
+}
+```
+
+若第一次讀到序號 7–70，記下缺少的 1–6。重讀同一頁仍會得到 `missed=6`，請略過序號 70 以前及第 70 筆，缺口只計一次。即使之後以 `afterSequence=70` 停止時回傳 `missed=0`，先前缺少的六筆仍無法補回。
+
 ## WPF 相依屬性查詢
 
 以正確大小寫輸入 `Width`、`FrameworkElement.Width` 或包含命名空間的完整名稱，最長 512 個字元。`get_bindings` 的 `qualifiedProperty` 可以直接當作下一次查詢的 `propertyName`。請使用原先選取的元素，子節點則要先取得該節點的代號。

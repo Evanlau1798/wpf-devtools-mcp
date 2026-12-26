@@ -15,6 +15,7 @@ internal sealed partial class PreviewSession : IDisposable
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
+    private readonly SemaphoreSlim foreground = new(1, 1);
     private readonly SemaphoreSlim gate = new(1, 1);
     private NamedPipeClientStream? pipe;
     private WindowEndpoint? selected;
@@ -290,11 +291,25 @@ internal sealed partial class PreviewSession : IDisposable
     private async Task<CallToolResult> ExecuteAsync(Func<CancellationToken, Task<CallToolResult>> operation,
         TimeSpan timeout, CancellationToken cancellationToken)
     {
-        if (!await gate.WaitAsync(0, cancellationToken))
+        // Tools stay mutually exclusive. One foreground caller can wait for
+        // an internal resource poll without spuriously failing as Busy.
+        if (!await foreground.WaitAsync(0, cancellationToken))
+            return Failure("Busy", "Wait for the current request to finish.");
+        try { return await ExecuteSerialized(operation, timeout, cancellationToken); }
+        finally { foreground.Release(); }
+    }
+
+    private async Task<CallToolResult> ExecuteSerialized(Func<CancellationToken, Task<CallToolResult>> operation,
+        TimeSpan timeout, CancellationToken cancellationToken, bool poll = false, bool finishExchange = false)
+    {
+        if (!await gate.WaitAsync(poll ? 0 : Timeout.Infinite, cancellationToken))
             return Failure("Busy", "Wait for the current request to finish.");
         try
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            // A cancelled resource request can leave the queue immediately. Once the
+            // exchange begins, finish it within its own timeout to preserve the pipe.
+            using var limit = finishExchange ? new CancellationTokenSource() :
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(timeout);
             var result = await operation(limit.Token);
             limit.Token.ThrowIfCancellationRequested();
@@ -321,6 +336,9 @@ internal sealed partial class PreviewSession : IDisposable
 
     private void Reset()
     {
+#if LOCAL_HTTP
+        observations?.Clear();
+#endif
         candidates.Clear();
         winUiChoices.Clear();
         winApp?.Dispose();

@@ -54,6 +54,7 @@ internal static class LocalHttp
             "For other WinUI modes check providers before select_winui_field. Use only tools listed by this transport. " +
             "A new session needs a fresh selection.";
         options.ProtocolVersion = old ? "2024-11-05" : "2025-11-25";
+        var resources = old ? null : session.EnableResources();
 
         // Signal readiness before the owner writes its random key, so an older STDIO
         // server never receives any key material as JSON-RPC input.
@@ -64,7 +65,7 @@ internal static class LocalHttp
             Console.WriteLine("wpf-devtools-local/1");
             await Task.Run(() => input.ReadExactly(key)).WaitAsync(TimeSpan.FromSeconds(10));
             if (key.AsSpan().IndexOfAnyExcept((byte)0) < 0) return 64;
-            return await Listen(input, key, old, options);
+            return await Listen(input, key, old, options, resources);
         }
         catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException)
         {
@@ -73,7 +74,8 @@ internal static class LocalHttp
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
-    private static async Task<int> Listen(Stream input, byte[] key, bool old, McpServerOptions options)
+    private static async Task<int> Listen(Stream input, byte[] key, bool old, McpServerOptions options,
+        ModelContextProtocol.Server.McpServerHandlers? resources)
     {
         using var lifetime = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var stop = lifetime.Token;
@@ -91,7 +93,7 @@ internal static class LocalHttp
         });
 
         await using var app = builder.Build();
-        await using var endpoint = new LocalHttpSession(old, options, key, lifetime);
+        await using var endpoint = new LocalHttpSession(old, options, key, lifetime, resources);
         app.Run(endpoint.Handle);
         if (ownerClosed.IsCompleted) return 64;
         await app.StartAsync(stop);

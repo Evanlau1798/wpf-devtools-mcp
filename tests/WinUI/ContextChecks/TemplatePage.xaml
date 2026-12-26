@@ -18,6 +18,12 @@
         <ControlTemplate x:Key="Unknown" TargetType="Button">
             <Grid x:Name="PART_Outer" Width="64"><Border x:Name="PART_Inner" Height="33" /></Grid>
         </ControlTemplate>
+        <ControlTemplate x:Key="Direct" TargetType="ScrollView">
+            <ScrollPresenter x:Name="PART_ScrollPresenter" />
+        </ControlTemplate>
+        <ControlTemplate x:Key="Unrelated" TargetType="ScrollView">
+            <ScrollPresenter x:Name="Different" />
+        </ControlTemplate>
     </Page.Resources>
     <StackPanel x:Name="Targets" />
 </Page>

@@ -97,7 +97,8 @@ internal sealed partial class PreviewSession
                 {
                     success = true, targetId, elementId, source = "sdk", snapshotId = Guid.NewGuid().ToString("N"),
                     state = "Realized", report.OwnerType, complete = false, namesVerified = false,
-                    evidence = "TemplatedParentBinding", report.SkippedBranches, report.Nodes
+                    evidence = report.HasFrameworkRoot ? "FrameworkTemplatePart" : "TemplatedParentBinding",
+                    report.SkippedBranches, report.Nodes
                 });
             }, token, fromSdk: true);
         }

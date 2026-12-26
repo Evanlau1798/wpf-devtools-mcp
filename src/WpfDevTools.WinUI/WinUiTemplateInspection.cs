@@ -32,7 +32,15 @@ internal sealed partial class WinUiElements
                 if (!ReferenceEquals(VisualTreeHelper.GetParent(item.Part), item.Parent)) return unavailable;
                 if (item.Part is not FrameworkElement { IsLoaded: true } part ||
                     part is TextBox or PasswordBox or RichEditBox or AutoSuggestBox or NumberBox or ItemsControl or ItemsRepeater ||
-                    !ReferenceEquals(part.XamlRoot, owner.XamlRoot) || Witness(part, owner) is not { } property)
+                    !ReferenceEquals(part.XamlRoot, owner.XamlRoot))
+                {
+                    skipped++;
+                    continue;
+                }
+                string? property = Witness(part, owner);
+                bool frameworkRoot = property == null && item.Index == null;
+                if (frameworkRoot) property = FrameworkPart(part, owner);
+                if (property == null)
                 {
                     skipped++;
                     continue;
@@ -42,6 +50,11 @@ internal sealed partial class WinUiElements
                 nodes.Add(new(ProjectionLabel(request.Session, part), item.Index, part.GetType().Name, name, property));
                 int count = VisualTreeHelper.GetChildrenCount(part);
                 if (count < 0 || count > WinUiTemplate.Limit - nodes.Count - skipped - pending.Count) return unavailable;
+                if (frameworkRoot)
+                {
+                    skipped += count;
+                    continue;
+                }
                 for (int i = count - 1; i >= 0; i--)
                     pending.Push((VisualTreeHelper.GetChild(part, i), index, part));
             }
@@ -49,12 +62,24 @@ internal sealed partial class WinUiElements
             if (!connected() || !active.Current()) return stale;
             var parts = new WinUiTemplate(owner.GetType().Name, nodes.ToArray(), skipped);
             if (!parts.Valid() || !ReferenceEquals(owner.Template, template) ||
+                parts.HasFrameworkRoot && FrameworkPart((FrameworkElement)top, owner) != nodes[0].EvidenceProperty ||
                 VisualTreeHelper.GetChildrenCount(owner) != 1 || !ReferenceEquals(VisualTreeHelper.GetChild(owner, 0), top))
                 return unavailable;
             return request with { TemplateParts = parts };
         }
         catch (Exception e) when (e is not (OutOfMemoryException or AccessViolationException)) { return unavailable; }
     }
+
+    // The DP store can be overwritten independently of the framework's loaded part.
+    // Read the built-in typed accessor and require the same realized visual root.
+    private static string? FrameworkPart(FrameworkElement node, Control owner) => owner switch
+    {
+        ItemsView items when node.Name == "PART_ScrollView" && ReferenceEquals(items.ScrollView, node) =>
+            "ItemsView.ScrollView",
+        ScrollView view when node.Name == "PART_ScrollPresenter" && ReferenceEquals(view.ScrollPresenter, node) =>
+            "ScrollView.ScrollPresenter",
+        _ => null
+    };
 
     private static string? Witness(FrameworkElement node, Control owner)
     {

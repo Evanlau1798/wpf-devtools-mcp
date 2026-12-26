@@ -67,7 +67,8 @@ var options = new McpServerOptions
             "and its BasedOn chain. An empty chain never excludes an implicit style. Setters do not prove a winning value.",
             session.AppliedStyles, true),
         Tool("get_template_tree", "Inspect a realized WPF ControlTemplate or a WinUI 3 SDK control selected by sdkName. " +
-            "WinUI returns only connected parts with existing TemplatedParent binding evidence. Check complete, " +
+            "WinUI checks existing TemplatedParent bindings or a direct ItemsView or ScrollView template root " +
+            "identified by the control. Check evidence, complete, " +
             "namesVerified and skippedBranches. Never applies a template.",
             session.TemplateTree, true),
         Tool("element_screenshot", "Request one offscreen PNG of the selected WPF element and its rendered children. " +

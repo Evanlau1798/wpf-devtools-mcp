@@ -270,7 +270,7 @@ internal sealed partial class PreviewSession
         "FieldNotVisible" => "Check regionVisibility, parentVisibility and visibility. Verify the record ID.",
         "InvalidField" => "Use text, textBinding, regionVisibility, parentVisibility or visibility. Append Source to a visibility field for its origin.",
         "UnsupportedProperty" => "Use Width or Visibility. For WinUI Button, try local Height or the Style and Template sources.",
-        "TemplateUnavailable" => "No bounded, connected subtree with live TemplatedParent binding evidence was verified.",
+        "TemplateUnavailable" => "No realized template root was verified by an existing TemplatedParent binding or a supported framework part.",
         "StylesUnavailable" => "A complete explicit chain of up to 32 built-in target types could not be verified.",
         "ValueUnavailable" => "No verified pair of current and animation base values was available.",
         "MetadataUnavailable" => "No verified built-in default was available for this type.",

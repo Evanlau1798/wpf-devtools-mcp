@@ -6,6 +6,8 @@ internal sealed record WinUiTemplate(string OwnerType, WinUiPart[] Nodes, int Sk
 {
     internal const int Limit = 256;
 
+    internal bool HasFrameworkRoot => Nodes[0].EvidenceProperty is "ItemsView.ScrollView" or "ScrollView.ScrollPresenter";
+
     internal bool Valid()
     {
         if (!WinUiMessage.ValidName(OwnerType) || Nodes is not { Length: > 0 and <= Limit } ||
@@ -16,9 +18,13 @@ internal sealed record WinUiTemplate(string OwnerType, WinUiPart[] Nodes, int Sk
             var row = Nodes[i];
             if (row == null || row.Instance == Guid.Empty || !seen.Add(row.Instance) ||
                 !WinUiMessage.ValidName(row.Type) || row.Name != null && !WinUiMessage.ValidName(row.Name) ||
-                (i == 0 ? row.ParentIndex != null : row.ParentIndex is not int p || p < 0 || p >= i) ||
-                row.EvidenceProperty is not ("FrameworkElement.Width" or "FrameworkElement.Height" or
-                    "UIElement.Opacity" or "UIElement.Visibility")) return false;
+                (i == 0 ? row.ParentIndex != null : row.ParentIndex is not int p || p < 0 || p >= i)) return false;
+            if (row.EvidenceProperty is "FrameworkElement.Width" or "FrameworkElement.Height" or
+                "UIElement.Opacity" or "UIElement.Visibility") continue;
+            if (i != 0 || Nodes.Length != 1 ||
+                (OwnerType, row.Type, row.Name, row.EvidenceProperty) is not
+                    (("ItemsView", "ScrollView", "PART_ScrollView", "ItemsView.ScrollView") or
+                    ("ScrollView", "ScrollPresenter", "PART_ScrollPresenter", "ScrollView.ScrollPresenter"))) return false;
         }
         return true;
     }

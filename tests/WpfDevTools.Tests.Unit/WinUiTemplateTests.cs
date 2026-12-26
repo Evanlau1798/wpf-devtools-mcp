@@ -7,6 +7,21 @@ namespace WpfDevTools.Tests.Unit;
 
 public sealed class WinUiTemplateTests
 {
+    [Theory]
+    [InlineData("ItemsView", "ScrollView", "ItemsView.ScrollView")]
+    [InlineData("ScrollView", "ScrollPresenter", "ScrollView.ScrollPresenter")]
+    public void AFrameworkPartMustBeTheExpectedRoot(string owner, string type, string property)
+    {
+        var root = new WinUiPart(Guid.NewGuid(), null, type, "PART_" + type, property);
+        var report = new WinUiTemplate(owner, [root], 1);
+        Assert.True(report.Valid());
+        Assert.False((report with { OwnerType = "Button" }).Valid());
+        Assert.False((report with { Nodes = [root with { Name = "Different" }] }).Valid());
+        Assert.False((report with { Nodes = [root with { Type = "Grid" }] }).Valid());
+        var grid = new WinUiPart(Guid.NewGuid(), null, "Grid", null, "FrameworkElement.Width");
+        Assert.False((report with { Nodes = [grid, root with { ParentIndex = 0 }] }).Valid());
+    }
+
     [Fact]
     public void ATemplateNeedsAnOrderedRootedSetOfDistinctOwnerWitnesses()
     {

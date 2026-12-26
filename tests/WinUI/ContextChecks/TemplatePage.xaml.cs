@@ -28,8 +28,57 @@ public sealed partial class TemplatePage : Page
     {
         var page = new TemplatePage();
         parent.Children.Insert(0, page);
-        try { await page.Inspect(client); }
+        try
+        {
+            await page.Inspect(client);
+            await page.InspectFrameworkParts(client);
+        }
         finally { parent.Children.Remove(page); }
+    }
+
+    private async Task InspectFrameworkParts(Client client)
+    {
+        var list = new ItemsView { Name = "ItemsForInspection", Width = 135, Height = 70 };
+        var view = new ScrollView { Name = "ViewerForInspection", Width = 135, Height = 70,
+            Template = (ControlTemplate)Resources["Direct"] };
+        Targets.Children.Add(list);
+        Targets.Children.Add(view);
+        await Task.Delay(220);
+
+        async Task<Guid> Check(string id, Control owner, FrameworkElement? part, string property)
+        {
+            if (part is not { IsLoaded: true } ||
+                !ReferenceEquals(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(owner, 0), part))
+                throw new InvalidOperationException("The framework did not realize the expected part.");
+            var result = await client.Read("get_template_tree", id);
+            var nodes = result.GetProperty("nodes");
+            if (nodes.GetArrayLength() != 1 || nodes[0].GetProperty("name").GetString() != part.Name ||
+                result.GetProperty("complete").GetBoolean() || result.GetProperty("namesVerified").GetBoolean() ||
+                result.GetProperty("evidence").GetString() != "FrameworkTemplatePart" ||
+                nodes[0].GetProperty("evidenceProperty").GetString() != property ||
+                !ReferenceEquals(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(owner, 0), part))
+                throw new InvalidOperationException("Invalid direct framework part report.");
+            return nodes[0].GetProperty("instance").GetGuid();
+        }
+
+        string itemsId = await client.Select("sdkName", list.Name);
+        await Check(itemsId, list, list.ScrollView, "ItemsView.ScrollView");
+        string viewId = await client.Select("sdkName", view.Name);
+        await client.Read("get_template_tree", itemsId, stale: true);
+        var first = await Check(viewId, view, view.ScrollPresenter, "ScrollView.ScrollPresenter");
+        view.Template = (ControlTemplate)Resources["Unrelated"];
+        await Task.Delay(200);
+        var fake = (FrameworkElement)Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(view, 0);
+        fake.Name = "PART_ScrollPresenter";
+        view.SetValue(ScrollView.ScrollPresenterProperty, fake);
+        if (view.ScrollPresenter != null || !ReferenceEquals(view.GetValue(ScrollView.ScrollPresenterProperty), fake))
+            throw new InvalidOperationException("Expected a spoofed dependency property with no real presenter.");
+        await client.RejectTemplate(viewId, "TemplateUnavailable");
+        view.Template = (ControlTemplate)Resources["Direct"];
+        await Task.Delay(200);
+        if (await Check(viewId, view, view.ScrollPresenter, "ScrollView.ScrollPresenter") == first)
+            throw new InvalidOperationException("Rebuilt presenter kept the old identity.");
+        Console.WriteLine("WinUI template: framework parts, spoofed name and property, rebuild and stale selection verified.");
     }
 
     private async Task Inspect(Client client)

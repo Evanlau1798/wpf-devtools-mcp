@@ -4,6 +4,7 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media.Media3D;
 using WpfDevTools.Inspector;
 using ObjectMap = System.Collections.Generic.Dictionary<string, object>;
 
@@ -15,6 +16,10 @@ internal static class Program
         if (args.Length != 1 || !File.Exists(args[0])) return 2;
         var app = new Application();
         var panel = new StackPanel();
+        var save = new Button { Name = "Save", DataContext = new Row(1) };
+        var group = new StackPanel { Name = "Gate", IsEnabled = false, Children = { save } };
+        panel.Children.Add(group);
+        panel.Children.Add(new Button { Name = "Save" });
         var window = new Window { Content = panel, ShowActivated = false, ShowInTaskbar = false };
         window.ContentRendered += Run;
         return app.Run(window);
@@ -24,7 +29,7 @@ internal static class Program
             window.ContentRendered -= Run;
             try
             {
-                await Check(args[0], window, panel);
+                await Check(args[0], window, panel, group, save);
                 Console.WriteLine("CLR4 window checks passed.");
                 app.Shutdown(0);
             }
@@ -36,7 +41,45 @@ internal static class Program
         }
     }
 
-    private static async Task Check(string executable, Window window, StackPanel panel)
+    private sealed class CustomPanel : StackPanel
+    {
+        public int Reads;
+        protected override int VisualChildrenCount
+        {
+            get { Reads++; return base.VisualChildrenCount; }
+        }
+    }
+
+    private sealed class Count3D : UIElement3D
+    {
+        public int Reads;
+        protected override int Visual3DChildrenCount
+        {
+            get { Reads++; return base.Visual3DChildrenCount; }
+        }
+    }
+
+    private sealed class Child3D : UIElement3D
+    {
+        public int Reads;
+        private readonly ModelVisual3D child = new();
+        public Child3D() => AddVisual3DChild(child);
+        protected override int Visual3DChildrenCount => 1;
+        protected override Visual3D GetVisual3DChild(int index)
+        {
+            Reads++;
+            return index == 0 ? child : throw new ArgumentOutOfRangeException(nameof(index));
+        }
+    }
+
+    private sealed class Row(int key)
+    {
+        private int Key => key;
+        public override bool Equals(object? obj) => obj is Row other && other.Key == key;
+        public override int GetHashCode() => key;
+    }
+
+    private static async Task Check(string executable, Window window, StackPanel panel, StackPanel group, Button save)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var listener = WpfInspectionHost.ListenAsync(window, executable, stop.Token);
@@ -69,6 +112,52 @@ internal static class Program
             panel.Children.Add(new Border { Child = new Border(), Visibility = Visibility.Collapsed });
             int after = (int)(await Tool("get_visual_count", target))["total"];
             if (before < 2 || after != before + 2) throw new InvalidDataException();
+            var count3D = new Count3D();
+            var child3D = new Child3D();
+            var viewport = new Viewport3D { Height = 12, Children = { count3D, child3D } };
+            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            viewport.Loaded += (_, _) => ready.TrySetResult(true);
+            panel.Children.Add(viewport);
+            await Bounded(ready.Task);
+            int counts = count3D.Reads, children = child3D.Reads;
+            var projected = new WindowInspection(window).Summarize();
+            if (!viewport.IsVisible || count3D.Reads != counts || child3D.Reads != children ||
+                !projected.Truncated || projected.Elements.Count != 2)
+                throw new InvalidDataException($"3D reads {count3D.Reads - counts}/{child3D.Reads - children}, truncated {projected.Truncated}.");
+            var model = await Tool("get_ui_summary", target);
+            if (model["truncated"] is not true) throw new InvalidDataException();
+            panel.Children.Remove(viewport);
+            var custom = new CustomPanel { Children = { new Button { Name = "SkipMe" } } };
+            var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            custom.Loaded += (_, _) => loaded.TrySetResult(true);
+            panel.Children.Add(custom);
+            await Bounded(loaded.Task);
+            int reads = custom.Reads;
+            var direct = new WindowInspection(window).Summarize();
+            if (!custom.IsLoaded || custom.Reads != reads || !direct.Truncated || direct.Elements.Count != 2)
+                throw new InvalidDataException($"Custom read delta {custom.Reads - reads}, loaded {custom.IsLoaded}, truncated {direct.Truncated}, buttons {direct.Elements.Count}.");
+            var scene = await Tool("get_ui_summary", target);
+            if (scene["success"] is not true) throw new InvalidDataException("Missing CLR4 button summary.");
+            if (scene["elements"] is not System.Collections.IList { Count: 2 } buttons || scene["truncated"] is not true)
+                throw new InvalidDataException();
+            var first = (ObjectMap)buttons[0]!;
+            var second = (ObjectMap)buttons[1]!;
+            if ((string)first["name"] != "Save" || (string)second["name"] != "Save" ||
+                Equals(first["location"], second["location"])) throw new InvalidDataException();
+            var selected = new { target.targetId, elementId = (string)first["elementId"] };
+            var disabled = await Tool("get_interaction_readiness", selected);
+            if (disabled["path"] is not System.Collections.IList { Count: 3 } path ||
+                ((ObjectMap)path[0]!)["effective"] is not false ||
+                ((ObjectMap)path[1]!)["localValue"] is not false ||
+                (string)((ObjectMap)path[1]!)["name"] != "Gate" || disabled["commandEvaluated"] is not false)
+                throw new InvalidDataException();
+            group.IsEnabled = true;
+            var enabled = await Tool("get_interaction_readiness", selected);
+            if (enabled["path"] is not System.Collections.IList { Count: 1 } updated ||
+                ((ObjectMap)updated[0]!)["effective"] is not true) throw new InvalidDataException();
+            save.DataContext = new Row(1);
+            var replaced = await Tool("get_interaction_readiness", selected);
+            if ((string)replaced["code"] != "StaleElement") throw new InvalidDataException();
             stop.Cancel();
             await Bounded(listener);
             var stale = await Tool("ping", target);

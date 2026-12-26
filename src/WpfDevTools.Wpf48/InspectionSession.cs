@@ -28,6 +28,9 @@ internal static class InspectionSession
         [DataMember] public Guid targetId;
         [DataMember(EmitDefaultValue = false)] public string? error;
         [DataMember(EmitDefaultValue = false)] public string? mode;
+        [DataMember(EmitDefaultValue = false)] public bool? namedButtons;
+        [DataMember(EmitDefaultValue = false)] public ButtonList? summary;
+        [DataMember(EmitDefaultValue = false)] public EnabledReport? observation;
         [DataMember(EmitDefaultValue = false)] public Runtime? runtime;
         [DataMember(EmitDefaultValue = false)] public Count? visuals;
     }
@@ -57,6 +60,7 @@ internal static class InspectionSession
         life.CancelAfter(5000);
         var token = life.Token;
         var target = Guid.NewGuid();
+        var scope = new WindowInspection(window);
         Task<byte[]>? pending = null;
         try
         {
@@ -64,11 +68,9 @@ internal static class InspectionSession
             for (long id = 1; ; id++)
             {
                 var bytes = await pending.ConfigureAwait(false);
-                bool Matches(string method) => bytes.SequenceEqual(Encode(new Request
-                    { id = id, targetId = id == 1 ? Guid.Empty : target, method = method }));
-                string? method = id == 1 ? Matches("connect") ? "connect" : null :
-                    Matches("count") ? "count" : Matches("ping") ? "ping" : null;
-                if (method == null) return;
+                var request = Match(bytes, id, id == 1 ? Guid.Empty : target);
+                if (request == null) return;
+                var method = request.method;
                 pending = Read();
                 using var action = CancellationTokenSource.CreateLinkedTokenSource(token, CancellationToken.None);
                 action.CancelAfter(5000);
@@ -77,7 +79,14 @@ internal static class InspectionSession
                     action.Token.ThrowIfCancellationRequested();
                     if (!current()) return id == 1 ? new Response { id = 1, error = "Denied" } : null;
                     var answer = new Response { id = id, targetId = target };
-                    if (method == "connect") answer.mode = "wpf-sdk-net48";
+                    if (method == "connect")
+                    {
+                        answer.mode = "wpf-sdk-net48";
+                        answer.namedButtons = true;
+                    }
+                    else if (method == "summary") answer.summary = new(scope.Summarize(action.Token));
+                    else if (method == "inspect")
+                        answer.observation = new(scope.InspectButton(request.elementId!, action.Token));
                     else if (method == "ping") answer.runtime = new Runtime();
                     else
                     {
@@ -90,6 +99,7 @@ internal static class InspectionSession
                 action.Token.ThrowIfCancellationRequested();
                 if (id == 1) life.CancelAfter(TimeSpan.FromMinutes(30));
                 var body = Encode(reply);
+                if (body.Length > 128 * 1024) return;
                 await Write(BitConverter.GetBytes(body.Length), action.Token).ConfigureAwait(false);
                 await Write(body, action.Token).ConfigureAwait(false);
                 if (reply.error != null) return;
@@ -142,6 +152,26 @@ internal static class InspectionSession
             }
             return data;
         }
+    }
+
+    private static Request? Match(byte[] bytes, long sequence, Guid target)
+    {
+        var candidate = new Request { id = sequence, targetId = target };
+        bool Matches(string method)
+        {
+            candidate.method = method;
+            return bytes.SequenceEqual(Encode(candidate));
+        }
+        if (sequence == 1) return Matches("connect") ? candidate : null;
+        if (Matches("count") || Matches("ping") || Matches("summary")) return candidate;
+
+        // The .NET 10 writer ends inspect with a 32-digit identifier, closing quote and brace.
+        // This is only a candidate. Verify the entire frame, sequence and grant before use.
+        if (bytes.Length < 34) return null;
+        var key = System.Text.Encoding.ASCII.GetString(bytes, bytes.Length - 34, 32);
+        if (!Guid.TryParseExact(key, "N", out _)) return null;
+        candidate.elementId = key;
+        return Matches("inspect") ? candidate : null;
     }
 
     private static byte[] Encode<T>(T message)

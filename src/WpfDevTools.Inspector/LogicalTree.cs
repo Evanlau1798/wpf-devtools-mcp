@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -172,23 +171,5 @@ public sealed partial class WindowInspection
                 pending.Push((children[i], index, item.Depth + 1));
         }
         return true;
-    }
-
-    private static string? SkipChildren(object node, bool visual)
-    {
-        if (node is PasswordBox or TextBoxBase) return "Protected";
-        if (node is not DependencyObject) return null;
-        // LogicalTreeHelper and VisualTreeHelper can invoke application overrides.
-        // Check all declaring types so a hidden property cannot mask an override.
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic |
-            BindingFlags.Public | BindingFlags.DeclaredOnly;
-        for (var t = node.GetType(); t != null && t != typeof(DependencyObject); t = t.BaseType)
-        {
-            if (t.Assembly == typeof(FrameworkElement).Assembly || t.Assembly == typeof(Visual).Assembly) continue;
-            if (visual ? t.GetMethod("get_VisualChildrenCount", flags) != null ||
-                t.GetMethod("GetVisualChild", flags) != null : t.GetMethod("get_LogicalChildren", flags) != null)
-                return "CustomChildren";
-        }
-        return null;
     }
 }

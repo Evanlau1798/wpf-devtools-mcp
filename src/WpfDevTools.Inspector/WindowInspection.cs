@@ -27,6 +27,9 @@ public sealed partial class WindowInspection(Window window)
     internal ButtonSummary Summarize(SummaryKind kind, CancellationToken cancellation = default)
     {
         window.VerifyAccess();
+#if NETFRAMEWORK
+        selections.Clear();
+#else
         ClearHighlight();
         ClearWatch();
         ClearDispatch();
@@ -35,6 +38,7 @@ public sealed partial class WindowInspection(Window window)
         selections.Clear();
         tree.Clear();
         ClearLogicalTree();
+#endif
         cancellation.ThrowIfCancellationRequested();
         if (!Available(window) || PresentationSource.FromVisual(window)?.RootVisual != window)
             return new([], true);
@@ -62,13 +66,24 @@ public sealed partial class WindowInspection(Window window)
             {
                 if (result.Count == MaxElements) return false;
                 var id = Guid.NewGuid().ToString("N");
-                result.Add(new(id, name, string.Join('.', path.Select(p => p.Index)),
+                result.Add(new(id, name, string.Join(".", path.Select(p => p.Index)),
                     kind == SummaryKind.Commands ? element.GetType().Name : null));
-                pending.Add(id, new(name, path.ToArray(),
-                    element.DataContext is object row ? new WeakReference<object>(row) : null,
-                    binding == null ? null : new BindingSelection(binding)));
+                var data = element.DataContext is object row ? new WeakReference<object>(row) : null;
+#if NETFRAMEWORK
+                pending.Add(id, new(name, path.ToArray(), data));
+#else
+                pending.Add(id, new(name, path.ToArray(), data, binding == null ? null : new BindingSelection(binding)));
+#endif
             }
 
+#if NETFRAMEWORK
+            // A CLR4 summary cannot offer an ID through an application-defined child accessor.
+            if (SkipChildren(current, true) != null)
+            {
+                unresolved = true;
+                return true;
+            }
+#endif
             int count = VisualTreeHelper.GetChildrenCount(current);
             for (int i = 0; i < count; i++)
             {
@@ -89,6 +104,9 @@ public sealed partial class WindowInspection(Window window)
         name = NameOf(element);
         if (name.Length > 128 || name.Length == 0 && kind != SummaryKind.Commands) return false;
         if (kind == SummaryKind.Buttons) return element is Button;
+#if NETFRAMEWORK
+        return false;
+#else
         bool unknown = false;
         binding = kind switch
         {
@@ -100,6 +118,7 @@ public sealed partial class WindowInspection(Window window)
         };
         unresolved |= unknown;
         return binding != null;
+#endif
     }
 
     public EnabledObservation InspectButton(string elementId, CancellationToken cancellation = default)
@@ -108,15 +127,24 @@ public sealed partial class WindowInspection(Window window)
         try
         {
             cancellation.ThrowIfCancellationRequested();
+#if !NETFRAMEWORK
             if (tree.Find(elementId) is { } anchor) return InspectVisualButton(elementId, anchor, cancellation);
+#endif
             if (selections.TryGetValue(elementId, out var selected) && Resolve(selected) is ButtonBase button)
             {
                 cancellation.ThrowIfCancellationRequested();
                 var report = ButtonInspection.Read(window, button);
                 cancellation.ThrowIfCancellationRequested();
-                var command = selected.Binding?.ReadCommand(button);
-                if ((selected.Binding == null || command != null && selected.Binding.IsCurrent(button)) &&
-                    ReferenceEquals(button, Resolve(selected)))
+                CommandBindingInfo? command = null;
+#if !NETFRAMEWORK
+                command = selected.Binding?.ReadCommand(button);
+                if (selected.Binding != null && (command == null || !selected.Binding.IsCurrent(button)))
+                {
+                    selections.Remove(elementId);
+                    return new(ObservationStatus.StaleTarget, []);
+                }
+#endif
+                if (ReferenceEquals(button, Resolve(selected)))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     return report with { CommandBinding = command };
@@ -133,6 +161,7 @@ public sealed partial class WindowInspection(Window window)
         return new(ObservationStatus.StaleTarget, []);
     }
 
+#if !NETFRAMEWORK
     internal BindingObservation? InspectText(string elementId, CancellationToken cancellation = default,
         bool offerSourceRead = true)
     {
@@ -183,6 +212,8 @@ public sealed partial class WindowInspection(Window window)
         return new("StaleElement");
     }
 
+#endif
+
     private FrameworkElement? Resolve(Selection selection)
     {
         if (!Available(window) || PresentationSource.FromVisual(window)?.RootVisual != window)
@@ -215,5 +246,9 @@ public sealed partial class WindowInspection(Window window)
     private static bool Available(DependencyObject current) => VisualCounter.Available(current);
 
     private sealed record Step(int Index, WeakReference<DependencyObject> Instance);
+#if NETFRAMEWORK
+    private sealed record Selection(string Name, Step[] Path, WeakReference<object>? Context);
+#else
     private sealed record Selection(string Name, Step[] Path, WeakReference<object>? Context, BindingSelection? Binding);
+#endif
 }

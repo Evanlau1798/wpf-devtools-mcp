@@ -16,7 +16,7 @@ public sealed partial class McpProcessTests
     [WpfTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Net48AcceptsOnlyAnExactHelloAndWholeWindowRequests(bool addsCapability)
+    public async Task Net48CountOnlySdkAcceptsOnlyAnExactHelloAndWholeWindowRequests(bool addsCapability)
     {
         await using var client = new Client();
         await client.Initialize();
@@ -69,9 +69,11 @@ public sealed partial class McpProcessTests
 
 #if LOCAL_HTTP
     [WpfTheory]
-    [InlineData("streamable", "2025-11-25")]
-    [InlineData("sse", "2024-11-05")]
-    public async Task LocalHttpRefusesNet48BeforeIssuingAnUnusableTarget(string mode, string version)
+    [InlineData("streamable", "2025-11-25", null)]
+    [InlineData("sse", "2024-11-05", null)]
+    [InlineData("streamable", "2025-11-25", true)]
+    [InlineData("sse", "2024-11-05", true)]
+    public async Task LocalHttpRefusesNet48BeforeIssuingAnUnusableTarget(string mode, string version, bool? buttons)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var token = limit.Token;
@@ -111,7 +113,8 @@ public sealed partial class McpProcessTests
             Assert.Equal(process.Id, peer);
             Assert.Equal(new InspectionRequest(1, "connect", Guid.Empty, null),
                 await InspectionProtocol.ReadAsync<InspectionRequest>(host, token));
-            await InspectionProtocol.WriteAsync(host, new InspectionResponse(1, Guid.NewGuid(), Mode: "wpf-sdk-net48"), token);
+            await InspectionProtocol.WriteAsync(host, new InspectionResponse(1, Guid.NewGuid(),
+                Mode: "wpf-sdk-net48", NamedButtons: buttons), token);
             var result = await opening;
             Assert.True(result.IsError);
             var body = result.StructuredContent!.Value;

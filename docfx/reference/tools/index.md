@@ -105,9 +105,9 @@ In a trusted .NET 10 x64 development build, reference the DLL at `$preview.WpfSd
 
 Verified on .NET 10.0.16 with both framework-dependent and self-contained executables. The self-contained sample used `IncludeNativeLibrariesForSelfExtract=true` and extracted native libraries to disk. Native AOT has not been verified.
 
-## Count visuals in a .NET Framework 4.8 WPF app
+## Inspect a .NET Framework 4.8 WPF app
 
-For an x64 development project targeting **net48**, use the embedded SDK with the matching .NET 10 STDIO server. This preview checks Dispatcher responsiveness and counts realized visuals in a whole window. It does not offer element inspection, automatic launch or late attach for CLR4. Tested on a 4.8.1-family Windows installation. The original 4.8 runtime remains unverified. Even with an HTTP-enabled server, use STDIO for CLR4. HTTP and SSE return `Unsupported` on `connect` without issuing a target ID.
+For an x64 development project targeting **net48**, use the embedded SDK with the matching .NET 10 STDIO server. This preview checks Dispatcher responsiveness, counts realized visuals across one window and shows which ancestors can affect a named button’s `IsEnabled` state. Automatic launch and late attach remain unavailable for CLR4. Tested on a 4.8.1-family Windows installation. The original 4.8 runtime remains unverified. Even with an HTTP-enabled server, use STDIO for CLR4. HTTP and SSE return `Unsupported` on `connect` without issuing a target ID.
 
 From the repository root in PowerShell 7.4+ with the .NET 10 SDK, choose an unused name and stop on errors.
 
@@ -130,8 +130,10 @@ var listening = WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(
     this, serverExe, stop.Token);
 ```
 
-1. Run the app. Call `get_processes` with its process ID, then `connect` with the same `processId` and the intended `windowHandle`. Expect `wpf-sdk-net48` and only `visualCount`. For `Denied`, check window visibility and that both sides use the same server path. For `InvalidHandshake`, check the matching slot.
+1. Run the app. Call `get_processes` with its process ID, then `connect` with the same `processId` and the intended `windowHandle`. Expect `wpf-sdk-net48`. Check `capabilities` for `namedButtons`, `isEnabled` and `visualCount`. Older SDKs advertise only `visualCount`. For `Denied`, check window visibility and that both sides use the same server path. For `InvalidHandshake`, check the matching slot. If the new SDK gets `StaleTarget` on the initial connection, check whether the host is still running an older server.
 2. Pass the returned `targetId` to `ping` and `get_visual_count`. Omit `elementId`. The total includes the root, template parts and realized collapsed descendants. Above 12,000 visuals you get `TreeLimit` without a partial count.
+   - With `namedButtons` and `isEnabled`, call `get_ui_summary` with the same `targetId` and `kind` set to `buttons`. Use `location` to distinguish duplicate names. A true `truncated` flag can indicate skipped protected input, custom child accessors or a traversal limit.
+   - Pass `targetId` and the chosen `elementId` to `get_interaction_readiness`. Read `path` from the button up. This checks `IsEnabled` only. It never calls `CanExecute` and cannot prove clickability. Select again after refreshing the summary, moving the control or changing rows. CLR4 does not expose binding, command or visual tree queries.
 3. `disconnect` ends one connection. To withdraw the window while the app stays open, call `stop.Cancel()` and `await listening` before disposing the token source. Closing the window also stops listening. The SDK assembly can remain loaded. Reconnect with a fresh target after any disconnect or the 30-minute session limit.
 4. After withdrawal, call `get_processes` with the same `processId` and `windowHandle`. Check for an empty `windows` list and `truncated: false`. If you create the window in a static `Main`, pass that instance instead of `this`. See the [complete window check](https://github.com/Evanlau1798/wpf-devtools-mcp/blob/master/tests/Wpf48/WindowChecks/Program.cs) for startup, error handling and shutdown.
 

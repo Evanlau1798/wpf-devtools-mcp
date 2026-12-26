@@ -25,6 +25,7 @@ internal sealed partial class PreviewSession : IDisposable
     internal bool IsLocalHttp { get; init; }
     private bool wpf8;
     private bool wpf48;
+    private bool wpf48Buttons;
     private bool catalogBindings;
     private sealed class UnsupportedProfileMethod : Exception;
 
@@ -90,7 +91,9 @@ internal sealed partial class PreviewSession : IDisposable
                 or InspectionProtocol.Wpf8AttachMode;
             bool legacy = reply.Mode == "wpf-sdk-net48";
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                legacy && reply != new InspectionResponse(1, reply.TargetId, Mode: "wpf-sdk-net48") ||
+                !legacy && reply.NamedButtons != null ||
+                legacy && reply != new InspectionResponse(1, reply.TargetId, Mode: "wpf-sdk-net48",
+                    NamedButtons: reply.NamedButtons == true ? true : null) ||
                 !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost, reply.CatalogBindings == true) ||
@@ -138,7 +141,9 @@ internal sealed partial class PreviewSession : IDisposable
             address = Guid.NewGuid().ToString("N");
             wpf8 = limited;
             wpf48 = legacy;
-            string[] capabilities = wpf48 ? ["visualCount"] : wpf8 ? ["namedButtons", "isEnabled", "visualCount", "visualTree", "logicalTree"] :
+            wpf48Buttons = reply.NamedButtons == true;
+            string[] capabilities = wpf48Buttons ? ["namedButtons", "isEnabled", "visualCount"] :
+                wpf48 ? ["visualCount"] : wpf8 ? ["namedButtons", "isEnabled", "visualCount", "visualTree", "logicalTree"] :
                 ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
@@ -265,7 +270,13 @@ internal sealed partial class PreviewSession : IDisposable
         BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null,
         RoutedQuery? routed = null, RouteRequest? trace = null, RetentionRequest? retention = null)
     {
-        if (wpf48 && (method is not ("ping" or "count") || elementId != null))
+        if (wpf48 && !(method switch
+            {
+                "ping" or "count" => elementId == null,
+                "summary" => wpf48Buttons && elementId == null,
+                "inspect" => wpf48Buttons && elementId != null,
+                _ => false
+            }))
             throw new UnsupportedProfileMethod();
         if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings))
             throw new UnsupportedProfileMethod();
@@ -288,7 +299,7 @@ internal sealed partial class PreviewSession : IDisposable
             (method is "scroll" or "nestedScroll") != (reply.Scroll != null) ||
             reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null || reply.DecimalCommandParameter != null ||
-            reply.CatalogBindings != null ||
+            reply.CatalogBindings != null || reply.NamedButtons != null ||
             wpf8 && reply.Property?.Scan is { } scan && (scan.Coverage != "wpf-catalog" || scan.Update != null) ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
@@ -332,7 +343,7 @@ internal sealed partial class PreviewSession : IDisposable
         catch (UnsupportedProfileMethod)
         {
             return Failure("Unsupported", wpf48
-                ? "Use ping or get_visual_count without elementId for this .NET Framework window."
+                ? "Use ping or get_visual_count without elementId. For buttons, check namedButtons in connect."
                 : "Use the capabilities listed by connect for this .NET 8 WPF window.");
         }
         catch (OperationCanceledException)
@@ -373,6 +384,7 @@ internal sealed partial class PreviewSession : IDisposable
         grant = default;
         wpf8 = false;
         wpf48 = false;
+        wpf48Buttons = false;
         catalogBindings = false;
         wpfModelCommands = false;
         wpfExecution = false;

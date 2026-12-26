@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Runtime.Serialization" />
+    <Compile Include="$(Source)/ChildAccess.cs;$(Source)/ButtonInspection.cs;$(Source)/WindowInspection.cs" />
     <Compile Include="$(Source)/PeerIdentity.cs;$(Source)/WindowEndpoint.cs;$(Source)/WindowEndpoint.Wpf.cs;$(Source)/VisualTally.cs;$(Source)/VisualCounter.cs" />
   </ItemGroup>
 </Project>

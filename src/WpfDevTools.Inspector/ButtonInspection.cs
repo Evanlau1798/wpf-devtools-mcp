@@ -35,7 +35,7 @@ public static class ButtonInspection
         while (path.Count < MaxElements)
         {
             path.Add(Observe(current, path.Count));
-            if (path[^1].Effective || current == scope)
+            if (path[path.Count - 1].Effective || current == scope)
                 return new(ObservationStatus.Observed, path);
 
             // An intervening ContentElement can supply the enabled state instead of

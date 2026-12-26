@@ -35,7 +35,7 @@ internal sealed record TreeResult(TreePage? Page, string? Error = null)
 {
     internal static TreeResult Failure(string error) => new(null, error);
 
-    internal bool ValidContent(TreeQuery query)
+    internal bool ValidContent(TreeQuery query, bool visual = false)
     {
         if (Page is not { } page)
             return Error is "StaleElement" or "StaleCursor" or "TreeChanged" or "TreeLimit" or "TreeUnavailable";
@@ -59,6 +59,13 @@ internal sealed record TreeResult(TreePage? Page, string? Error = null)
             if (link.Skipped != null && (link.Skipped is not ("Protected" or "Deferred" or "Unverified" or "Items") ||
                 node.ChildCount != null || page.SkippedBranches == 0)) return false;
             if (link.Skipped == "Protected" && node.Name != null) return false;
+            if (visual)
+            {
+                if (link.Side != "Visual" || link.Presence != null || link.OtherIndex != null ||
+                    link.Skipped is not (null or "Protected" or "Items") || (node.Index == 0) != (node.Depth == 0))
+                    return false;
+                continue;
+            }
             if (query.Cursor == null && (query.CompareVisual == true) != (link.Presence != null)) return false;
             if (link.Presence == null && link.Side != "Logical") return false;
             if ((link.Presence == "Both") != link.OtherIndex.HasValue ||

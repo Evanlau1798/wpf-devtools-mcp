@@ -379,6 +379,7 @@ internal sealed partial class PreviewSession : IDisposable
         validationSelection = null;
         stateRoot = null;
         sdkElement = null;
+        visualContinuation = null;
         fieldId = null;
         fieldPath = null;
         pipe?.Dispose();

@@ -97,13 +97,16 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         return connected() && active.Current() && active.NameMap == WinUiNameMap.Version(active.Field) ? result : stale;
     }
 
-    internal WinUiMessage Logical(WinUiMessage request, Func<bool> connected, CancellationToken token)
+    internal WinUiMessage InspectTree(WinUiMessage request, Func<bool> connected, CancellationToken token)
     {
         var reply = request with { Query = null, Tree = TreeResult.Failure("StaleElement") };
         if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
-            !connected() || !active.CurrentInstance()) return reply;
-        var result = active.Tree.Inspect(active.Field, request.Query!,
-            () => connected() && active.CurrentInstance(), token);
+            !connected()) return reply;
+        bool visual = request.Method == "visual";
+        bool Current() => connected() && (visual ? active.CurrentVisual() : active.CurrentInstance());
+        if (!Current()) return reply;
+        var tree = visual ? active.VisualTree : active.Tree;
+        var result = tree.Inspect(active.Field, request.Query!, Current, token);
         return reply with { Tree = result };
     }
 
@@ -316,6 +319,7 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         internal readonly WinUiRoute Route;
         internal readonly WinUiRetention Retention;
         internal readonly WinUiContentTree Tree = new();
+        internal readonly WinUiContentTree VisualTree = new(visualOnly: true);
         internal readonly Guid? NameMap;
         internal readonly Guid Session;
         internal readonly long Generation;
@@ -453,6 +457,7 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         internal bool ListOnly => element is ListView or ListBox or ComboBox;
         internal bool CurrentList() => ListOnly && HasLivePath() &&
             ReferenceEquals(owner.Find(name, out _, listsOnly: true).Element, element);
+        internal bool CurrentVisual() => items == null ? CurrentInstance() : CurrentForScroll();
         internal bool CurrentInstance() => !ListOnly && items == null && HasLivePath();
 
         private bool HasLivePath() => ReferenceEquals(this, owner.selected) &&

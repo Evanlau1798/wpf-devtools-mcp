@@ -8,6 +8,30 @@ namespace WpfDevTools.Tests.Unit;
 public sealed class ContentTreeWireTests
 {
     [Fact]
+    public void SdkVisualsAreBoundToOneSelectionAndNeverIssueDescendantIds()
+    {
+        var request = new WinUiMessage(1, 5, Guid.NewGuid(), Guid.NewGuid(), "visual",
+            Generation: 3, Query: new TreeQuery(PageSize: 2));
+        Assert.False(request.ValidRequest(false, elementsAvailable: true, contentTrees: true));
+        TreeNode root = new(0, null, 0, "Border", null, "Row", 1, new("Visual", null, null, null));
+        TreeNode child = new(1, 0, 1, "TextBox", null, Relation: new("Visual", null, null, "Protected"));
+        TreePage page = new(Guid.NewGuid().ToString("N"), "element", 2, 2, 2, false, null, [root, child], 1);
+        WinUiMessage Reply(TreePage value) => request with { Query = null, Tree = new(value) };
+        bool Valid(TreeNode second) => Reply(page with { Nodes = [root, second] }).ValidResponse(request);
+
+        Assert.True(Valid(child));
+        Assert.False(Valid(child with { Name = "Private" }));
+        Assert.False(Valid(child with { ElementId = Guid.NewGuid().ToString("N") }));
+        Assert.False(Valid(child with { Relation = new("Logical", null, null, null) }));
+        Assert.False(Valid(child with { Relation = new("Visual", "Both", 0, null) }));
+        Assert.False(Valid(child with { Relation = null }));
+        Assert.False(Valid(child with { ParentIndex = null, Depth = 0 }));
+        Assert.False((Reply(page) with { Generation = 4 }).ValidResponse(request));
+        Assert.False((Reply(page) with { Duration = 5 }).ValidResponse(request));
+        Assert.False(Reply(page).ValidResponse(request with { Query = new(CompareVisual: false) }));
+    }
+
+    [Fact]
     public void LogicalTreeChecksTheSelectionAndBlocksMixedOrAddressableNodes()
     {
         var initial = new WinUiMessage(1, 5, Guid.NewGuid(), Guid.NewGuid(), "logical", Generation: 3);

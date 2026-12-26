@@ -33,8 +33,8 @@ internal sealed partial class WinUiElements
             }
             if (node is PasswordBox or TextBox or RichEditBox or NumberBox or AutoSuggestBox or
                 (ItemsControl and not ListView)) continue;
-            // A virtualized item is a scroll target only. Stop at the row;
-            // never walk a data template or use its context as a model.
+            // A realized row can be a scroll target or visual root. Selection
+            // stops here; descendants and row models are never selectable.
             if (owner is ItemsRepeater || owner is ListView && node is ListViewItem)
             {
                 if (node is FrameworkElement { IsLoaded: true } row && row.Name == name &&

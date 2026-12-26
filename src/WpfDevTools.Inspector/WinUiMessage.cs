@@ -100,6 +100,8 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? DecimalCommandParameter { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? VisualSubtrees { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ButtonState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PublishedButton? Button { get; init; }
@@ -123,8 +125,13 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         bool xamlSnippets = false, bool declaredNames = false, bool metadataAvailable = false,
         bool stylesAvailable = false, bool layoutBindings = false, bool templateBindings = false,
         bool layoutValues = false, bool registeredHandlers = false, bool listBindings = false, bool bindingRows = false,
-        bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false)
+        bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false,
+        bool visualSubtrees = false)
     {
+        if (Method == "visual")
+            return elementsAvailable && visualSubtrees && Generation > 0 && Query?.Valid(null) == true &&
+                this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation, Query: Query);
+        if (VisualSubtrees != null) return false;
         if (Method == "buttonState")
             return elementsAvailable && buttonState && Generation > 0 &&
                 this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation);
@@ -254,6 +261,10 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
+        if (Method == "visual")
+            return request.ValidRequest(false, elementsAvailable: true, visualSubtrees: true) &&
+                this == (request with { Query = null, Tree = Tree }) && Tree?.ValidContent(request.Query!, visual: true) == true;
+        if (VisualSubtrees != null && (Method != "connect" || VisualSubtrees != true || NamedElements != true)) return false;
         if (Method == "buttonState")
             return request.ValidRequest(false, elementsAvailable: true, buttonState: true) &&
                 this == (request with { Button = Button, Error = Error }) &&

@@ -79,6 +79,10 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         string? cursor = null, string? error = null) =>
         Call("get_logical_tree", new { targetId, elementId = id, pageSize = size, compareVisual = compare, cursor }, error);
 
+    internal Task<JsonElement> Visual(string? id = null, int? size = null, string? cursor = null,
+        string? error = null, string? filter = null, int? depth = null, bool? compact = null) =>
+        Call("get_visual_tree", new { targetId, elementId = id, pageSize = size, cursor, filter, depth, compact }, error);
+
     internal async Task ResumeAfterCollection(JsonElement first)
     {
         string cursor = first.GetProperty("nextCursor").GetString()!;

@@ -8,7 +8,7 @@ namespace WpfDevTools.WinUI;
 
 // The object graph is rooted in a live SDK selection. A page retains only weak
 // references and structure. Template-generated visual parents are not owners.
-internal sealed class WinUiContentTree
+internal sealed class WinUiContentTree(bool visualOnly = false)
 {
     private sealed class Stamp(object node)
     {
@@ -35,8 +35,8 @@ internal sealed class WinUiContentTree
                 original = query;
             }
             var rows = new List<LogicalRow>();
-            if (!Collect(root, original.Depth, false, rows, token)) return Limit();
-            int logical = rows.Count;
+            if (!Collect(root, original.Depth, visualOnly, rows, token)) return Limit();
+            int logical = visualOnly ? 0 : rows.Count;
             if (original.CompareVisual == true && !Collect(root, original.Depth, true, rows, token)) return Limit();
             var entries = new List<TreeEntry<Stamp>>(rows.Count);
             TreeProjection.Append(entries, rows, logical, original, static _ => true,

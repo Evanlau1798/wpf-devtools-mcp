@@ -32,6 +32,26 @@ internal static class ContentTreeChecks
         {
             await Task.Delay(200);
             string id = await client.Select("sdkName", button.Name);
+            var start = await client.Visual(id, size: 1);
+            var cursor = start.GetProperty("nextCursor").GetString();
+            if (start.GetProperty("source").GetString() != "sdk" ||
+                start.GetProperty("nodes")[0].GetProperty("type").GetString() != "Button")
+                throw new InvalidOperationException("Incorrect SDK root.");
+            await client.Tree(cursor: cursor, error: "StaleCursor");
+            var rest = await client.Visual(cursor: cursor);
+            if (start.GetProperty("snapshotId").GetString() != rest.GetProperty("snapshotId").GetString() ||
+                rest.GetProperty("nodes")[0].GetProperty("index").GetInt32() != 1)
+                throw new InvalidOperationException("SDK visual page jumped snapshots.");
+            await client.Visual(cursor: cursor, error: "StaleCursor");
+            var narrow = await client.Visual(id, depth: 0, compact: true);
+            if (!narrow.GetProperty("depthLimited").GetBoolean() || narrow.GetProperty("visited").GetInt32() != 1 ||
+                narrow.GetRawText().Contains("StructureRoot"))
+                throw new InvalidOperationException("Depth or compact visual projection lost.");
+            var filtered = await client.Visual(id, filter: "ContentPresenter");
+            if (!filtered.GetProperty("nodes").EnumerateArray().Any() ||
+                filtered.GetProperty("nodes").EnumerateArray().Any(x => x.GetProperty("type").GetString() != "ContentPresenter"))
+                throw new InvalidOperationException("Visual filter missed the presenter.");
+
             var page = await client.Tree(id, size: 2, compare: true);
             var nodes = new List<JsonElement>();
             string snapshot = page.GetProperty("snapshotId").GetString()!;
@@ -71,9 +91,11 @@ internal static class ContentTreeChecks
 
             // A live, same-name replacement in the unread part is a confirmed change.
             var deeper = await client.Tree(id, size: 1);
+            var pending = await client.Visual(id, size: 1);
             var oldChild = inside.Child;
             inside.Child = new TextBlock { Name = "NestedContent", Text = "unpublished sample" };
             await client.Tree(cursor: deeper.GetProperty("nextCursor").GetString(), error: "TreeChanged");
+            await client.Visual(cursor: pending.GetProperty("nextCursor").GetString(), error: "TreeChanged");
             GC.KeepAlive(oldChild);
 
             var initial = await client.Tree(id, size: 1);
@@ -83,6 +105,10 @@ internal static class ContentTreeChecks
 
             string group = await client.Select("sdkName", panel.Name);
             int reads = custom.Reads;
+            var view = await client.Visual(group);
+            if (view.GetRawText().Contains("unpublished") || view.GetRawText().Contains("SensitiveBranch") ||
+                view.GetProperty("skippedBranches").GetInt32() == 0 || !view.GetProperty("truncated").GetBoolean())
+                throw new InvalidOperationException("Protected visual branch leaked.");
             var report = await client.Tree(group);
             var raw = report.GetRawText();
             var rows = report.GetProperty("nodes").EnumerateArray().ToArray();

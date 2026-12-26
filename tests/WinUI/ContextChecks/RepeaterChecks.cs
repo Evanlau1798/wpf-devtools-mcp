@@ -56,9 +56,18 @@ internal static class RepeaterChecks
             Console.WriteLine($"Repeater initial index={panel.GetElementIndex(row)} y={Y()} changes={changes} unload={unloaded} data={data}");
             await client.RequireSkipped("NestedRowText");
             var id = await client.Select("sdkName", row.Name);
+            var first = await client.Visual(id, size: 1);
+            var second = await client.Visual(cursor: first.GetProperty("nextCursor").GetString());
+            if (second.GetProperty("nodes")[0].GetProperty("name").GetString() != "NestedRowText" ||
+                second.GetProperty("nodes")[0].TryGetProperty("elementId", out var child) &&
+                    child.ValueKind != System.Text.Json.JsonValueKind.Null)
+                throw new InvalidOperationException("An SDK row child was missing or became actionable.");
+            var pending = await client.Visual(id, size: 1);
             if (panel.TryGetElement(910) != null || Y() < viewer.ViewportHeight || viewer.VerticalOffset != 0)
                 throw new InvalidOperationException("Lookup scrolled or realized the distant row.");
             Shift();
+            await client.Visual(cursor: pending.GetProperty("nextCursor").GetString(), error: "StaleElement");
+            await client.Visual(id, error: "StaleElement");
             await client.Scroll(id, "StaleElement");
             if (requests != 0 || viewer.VerticalOffset != 0)
                 throw new InvalidOperationException("The original row was scrolled after an index round trip.");
@@ -97,10 +106,12 @@ internal static class RepeaterChecks
                 throw new InvalidOperationException("Unnecessary second view request.");
             Console.WriteLine($"Repeated row key=5 offset={viewer.VerticalOffset} y={Y()} size={row.ActualHeight}/{viewer.ViewportHeight} requests={requests}");
 
+            var previous = await client.Visual(fresh, size: 1);
             viewer.ChangeView(null, 910 * 32, null, true);
             for (int n = 0; n < 30 && panel.TryGetElement(910) == null; n++) await Task.Delay(50);
             if (panel.TryGetElement(910) == null || cleared == 0 || panel.TryGetElement(5) != null)
                 throw new InvalidOperationException("Expected a virtualized row transition.");
+            await client.Visual(cursor: previous.GetProperty("nextCursor").GetString(), error: "StaleElement");
             await client.Scroll(fresh, "StaleElement");
             int index = panel.GetElementIndex(row);
             Console.WriteLine($"Recycling index={index} clearing={cleared} prepared={prepared} requests={requests}");
@@ -108,6 +119,7 @@ internal static class RepeaterChecks
             if (index < 0 || prepared == 0 || !ReferenceEquals(row.DataContext, rows[index]))
                 throw new InvalidOperationException("Did not observe reuse with a new record.");
             var recycled = await client.Select("sdkName", row.Name);
+            await client.Visual(recycled);
             var next = await client.Scroll(recycled);
             if (recycled == fresh || panel.GetElementIndex(row) != index || !ReferenceEquals(row.DataContext, rows[index]) ||
                 next.GetProperty("status").GetString() is not ("Scrolled" or "AlreadyVisible") ||

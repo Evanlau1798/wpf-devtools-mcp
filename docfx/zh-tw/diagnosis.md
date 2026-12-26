@@ -29,14 +29,14 @@
 
 ## 定位同名控制項
 
-1. 呼叫 `get_visual_tree(targetId, pageSize=32)`。WPF 從視窗開始，WinUI 從已連線的 DevTools Surface 開始。根節點的 `index` 與 `depth` 都是 0。每頁預設 48 個節點，最多 64 個。
+1. 呼叫 `get_visual_tree(targetId, pageSize=32)`。WPF 從視窗開始，WinApp 從已連線的 DevTools Surface 開始。WinUI SDK 有 `visualSubtree` 時，先以 `select_winui_field` 的 `sdkName` 選取，再於首個樹查詢傳入該 `elementId`。同窗雙來源省略根時走 WinApp。SDK 頁面標記 `source="sdk"`，只列結構，不核發子項操作代號。遇受保護輸入或巢狀清單會停止深入，判斷缺項前請查 `relation.skipped`。實例無法核實而回覆 `TreeUnavailable` 時請重新查詢。根節點的 `index` 與 `depth` 都是 0。每頁預設 48 個節點，最多 64 個。
 2. 用 `parentIndex` 追溯各候選所在容器。若有 `nextCursor`，只帶 `targetId` 與 `cursor=nextCursor` 繼續呼叫。每個游標只可使用一次。只合併 `snapshotId` 相同的頁面。遇到 `TreeChanged` 或 `StaleCursor` 請重新查詢。
 3. 如需縮小範圍，另開查詢並指定 `elementId`、深度上限 `depth` 或型別短名 `filter`，例如 `Button`。型別須完全符合。設定 `compact=true` 會省略名稱與子節點數。篩選請用工具顯示的型別。WinUI DevTools 顯示的模板子項型別可能比應用端的 .NET 型別更具體。篩選保留前序走訪的索引，父節點可能位於其他頁或不在篩選結果內。需要追溯路徑時請保留完整結果。
 4. 非空的樹節點代號可交給 `get_visual_count` 或當作新樹的根。可見的 WPF 按鈕也能查 `get_interaction_readiness`。命令資訊仍須使用命令摘要。查文字時請使用 WPF 綁定文字摘要或以 `select_winui_field` 選取靜態 WinUI 欄位。
 
 另開樹查詢會取代樹代號和游標。重新取得 WPF 摘要或重新選定 WinUI 欄位也會清除它們。密碼控制項和下層節點不提供名稱及代號。樹查詢不回傳文字值。代號為空的節點只提供結構，包含 WinUI 已辨識的回收分支。WinUI 樹代號只識別視覺物件。同一物件可以換綁資料而保留 handle，請勿用樹代號、名稱或位置推斷資料列身分。
 
-`visited` 是指定深度內篩選前的節點數，`matched` 是所有頁面符合條件的數量。WinUI 的 `scanned` 包含整個 Surface。`elapsedMs` 是這次查詢的時間。若還能翻頁或 `depthLimited` 為真，`truncated` 就會為真。若受深度限制，須另開查詢調整深度。省略深度可走訪 12,000 個節點及傳輸限制內的所有層級。超限失敗時不會回傳部分樹。
+`visited` 是指定深度內篩選前的節點數，`matched` 是所有頁面符合條件的數量。WinApp 的 `scanned` 包含整個 Surface，SDK 子樹則等於 `visited`。`elapsedMs` 是這次查詢的時間。若還能翻頁、`depthLimited` 為真或 `skippedBranches` 大於零，`truncated` 就會為真。若受深度限制，須另開查詢調整深度。省略深度可走訪 12,000 個節點及傳輸限制內的所有層級。超限失敗時不會回傳部分樹。
 
 ## 比對 WPF 邏輯父層和視覺父層
 
@@ -52,7 +52,7 @@
 
 ## 核對 WinUI 3 SDK 子樹的內容歸屬
 
-確認 SDK 能力含 `logicalTree`。用 `select_winui_field` 的 `sdkName` 選取唯一已載入的元素，將取得的 `elementId` 傳給 `get_logical_tree`。僅供捲動的清單回收列不能當作根。WinApp 視覺代號無法定位 SDK 元素。同窗雙來源時也只由 SDK 提供這份結果。
+確認 SDK 能力含 `logicalTree`。用 `select_winui_field` 的 `sdkName` 選取唯一已載入的元素，將取得的 `elementId` 傳給 `get_logical_tree`。已選取的清單回收列不能當作根。WinApp 視覺代號無法定位 SDK 元素。同窗雙來源時也只由 SDK 提供這份結果。
 
 邏輯側涵蓋 Panel 子項、Border 子項、直接設在本機的內容元素，以及 TextBlock 和 Span 的行內集合。SDK 核對各框架元素的擁有者。可設 `compareVisual=true`，看 Button 和內容之間在視覺側多出的 ContentPresenter。即使跨頁也可用 `relation.otherIndex` 配對。不回傳文字、項目資料或新的元素代號。
 
@@ -144,7 +144,7 @@ SDK 略過輸入分支（`Protected`）、項目控制項與重複器（`Items`�
 2. 用 `connect(framework="winui")` 連入目標視窗。確認 SDK 來源有 `namedElements` 和 `highlightElement`。只連入 WinApp 或舊 SDK 未宣告能力時會回覆 `Unsupported`。
 3. 呼叫 `select_winui_field(targetId, sdkName="SaveButton")`。僅傳入專案中的確切名稱作為選取條件。將回傳的 `elementId` 交給 `highlight_element`。WinApp 樹代號、驗證欄位與狀態根的代號不能用來標示。
 
-SDK 搜尋視窗內已載入的內容，保留延遲載入，除下述僅供捲動的列元素外，略過 TextBox、PasswordBox、RichEditBox、NumberBox、AutoSuggestBox、ItemsControl 和 ItemsRepeater 分支。在這個範圍內名稱須唯一，最多 128 個字母、數字或底線，開頭限字母或底線。同名會回覆 `AmbiguousElement`。搜尋上限為 12,000 個節點，選取路徑最多檢查 128 層。
+SDK 搜尋視窗內已載入的內容，保留延遲載入，除下述已實現的列元素外，略過 TextBox、PasswordBox、RichEditBox、NumberBox、AutoSuggestBox、ItemsControl 和 ItemsRepeater 分支。在這個範圍內名稱須唯一，最多 128 個字母、數字或底線，開頭限字母或底線。同名會回覆 `AmbiguousElement`。搜尋上限為 12,000 個節點，選取路徑最多檢查 128 層。
 
 選擇可見、至少 8 × 8 DIP 的元素。應用已占用合成子視覺位置時會回覆 `HighlightUnavailable`。若應用在標示期間換上自己的視覺，清除時會保留它。應用自行擷取的影像可能包含線框。重選、隱藏、卸載、資料切換、斷線或停止監聽時會清除標示。選取兩分鐘後失效，再次標示不會延長期限。換資料或收到 `StaleElement` 後請重新選取。
 
@@ -244,7 +244,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 連線提供 `scrollToElement` 時，呼叫 `scroll_to_element(targetId, elementId)`。請選取當前 WPF 視覺元素，或以 `sdkName` 選取 WinUI 3 SDK 元素。這個動作可能執行應用程式的事件處理常式，不會傳送桌面輸入。
 
-- 元素須已建立，預設要能完整放進單一 ScrollViewer。若剛好有兩層，確認 WPF Inspector 或 WinUI 3 SDK 有 `nestedScroll` 後傳入 `nested=true`。WinUI 每一層的檢視器與內容呈現器必須指向同一個視覺內容實例。工具最多向目標要求一次捲動（WPF 的 `BringIntoView` 或 WinUI 的 `StartBringIntoView`）。用 `before`、`after` 核對內層位移、單位與變換後邊界，再用 `before.outer`、`after.outer` 核對外層。超過兩層、可視範圍內另設明確裁切、WinUI 內容縮放均不支援。WinUI SDK 可選取已建立且名稱唯一的 ListViewItem，或 ItemsRepeater 的直接列元素（型別限 Border、Grid、StackPanel），僅供捲動。SDK 核對所屬容器和索引，不搜尋列範本，也不把繼承的 DataContext 當成資料列身分。ListViewItem 內容改變、ItemsRepeater 索引改變（即使立刻復原）或回收後，請重新選取。兩個框架都不依列號建立容器。
+- 元素須已建立，預設要能完整放進單一 ScrollViewer。若剛好有兩層，確認 WPF Inspector 或 WinUI 3 SDK 有 `nestedScroll` 後傳入 `nested=true`。WinUI 每一層的檢視器與內容呈現器必須指向同一個視覺內容實例。工具最多向目標要求一次捲動（WPF 的 `BringIntoView` 或 WinUI 的 `StartBringIntoView`）。用 `before`、`after` 核對內層位移、單位與變換後邊界，再用 `before.outer`、`after.outer` 核對外層。超過兩層、可視範圍內另設明確裁切、WinUI 內容縮放均不支援。WinUI SDK 可選取已建立且名稱唯一的 ListViewItem，或 ItemsRepeater 的直接列元素（型別限 Border、Grid、StackPanel）。有 `visualSubtree` 時也可用該列查 `get_visual_tree`。若 ListView 索引往返而內容未變，可能無法察覺。SDK 選取時核對所屬容器和索引，不搜尋列範本，也不把繼承的 DataContext 當成資料列身分。ListViewItem 內容改變、ItemsRepeater 索引改變（即使立刻復原）或回收後，請重新選取。兩個框架都不依列號建立容器。
 - `AlreadyVisible` 表示未送出請求。其餘情況最多請求捲動一次。`Scrolled` 需要位移改變，且連續兩次觀察位置穩定、外框完整進入可視範圍。比較 `before` 和 `after`。邊界及可視範圍尺寸以 DIP 表示。請查看 `offsetUnit`，WPF 的位移可能採用內容邏輯單位。結果無法證明桌面可見性、其他物件是否遮蔽或移動原因。
 - `ScrollUnavailable` 表示無法確認先決條件。`StaleElement` 表示需重新選取預定項目。應用程式攔截請求時，可能收到 `ScrollNotConfirmed`。遇到此結果、`ScrollInterrupted`、取消或斷線時，請先核對畫面及資料列身分。畫面可能已移動，切勿自動重試。
 

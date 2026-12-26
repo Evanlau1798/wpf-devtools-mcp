@@ -22,6 +22,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool BindingRows { get; private set; }
     internal bool Scrolling { get; private set; }
     internal bool NestedScrolling { get; private set; }
+    internal bool VisualSubtrees { get; private set; }
     internal bool ContentTrees { get; private set; }
     internal bool XamlSnippets { get; private set; }
     internal bool DeclaredNames { get; private set; }
@@ -65,6 +66,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.BindingRows = hello.BindingRows == true;
             client.Scrolling = hello.Scrolling == true;
             client.NestedScrolling = hello.NestedScrolling == true;
+            client.VisualSubtrees = hello.VisualSubtrees == true;
             client.ContentTrees = hello.ContentTrees == true;
             client.XamlSnippets = hello.XamlSnippets == true;
             client.DeclaredNames = hello.DeclaredNames == true;
@@ -166,8 +168,8 @@ internal sealed class WinUiSdkClient : IDisposable
     internal Task<WinUiMessage> Xaml(long generation, CancellationToken token) =>
         Exchange("xaml", token, generation: generation);
 
-    internal async Task<TreeResult> Logical(long generation, TreeQuery query, CancellationToken token) =>
-        (await Exchange("logical", token, generation: generation, treeQuery: query)).Tree!;
+    internal async Task<TreeResult> Tree(long generation, TreeQuery query, bool logical, CancellationToken token) =>
+        (await Exchange(logical ? "logical" : "visual", token, generation: generation, treeQuery: query)).Tree!;
 
     internal async Task<ScrollReport> Scroll(long generation, CancellationToken token, bool nested) =>
         (await Exchange(nested ? "nestedScroll" : "scroll", token, generation: generation)).Scroll!;
@@ -200,7 +202,7 @@ internal sealed class WinUiSdkClient : IDisposable
             metadataAvailable: PropertyMetadata, stylesAvailable: ExplicitStyles, layoutBindings: LayoutBindings,
             templateBindings: TemplateBindings, layoutValues: LayoutValues, registeredHandlers: RegisteredHandlers,
             listBindings: ListBindings, bindingRows: BindingRows, nestedScrolling: NestedScrolling, buttonState: ButtonState,
-            decimalCommandParameter: DecimalCommandParameter))
+            decimalCommandParameter: DecimalCommandParameter, visualSubtrees: VisualSubtrees))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

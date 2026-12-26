@@ -109,6 +109,7 @@ internal sealed partial class PreviewSession
             if (winSdk.BindingRows) sdk.Add("bindingRows");
             if (winSdk.Scrolling) sdk.Add("scrollToElement");
             if (winSdk.NestedScrolling) sdk.Add("nestedScroll");
+            if (winSdk.VisualSubtrees) sdk.Add("visualSubtree");
             if (winSdk.ContentTrees) sdk.Add("logicalTree");
             if (winSdk.XamlSnippets) sdk.Add("serializeToXaml");
             if (winSdk.DeclaredNames) sdk.Add("declaredNames");
@@ -148,6 +149,7 @@ internal sealed partial class PreviewSession
         if (!reselect && (sdkElement != null || winSdk?.BindingRows == true))
             await winSdk!.ClearElement(token);
         sdkElement = null;
+        visualContinuation = null;
         validationSelection = null;
         fieldId = null;
         fieldPath = null;

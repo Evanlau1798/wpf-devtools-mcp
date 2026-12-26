@@ -105,7 +105,7 @@ public static class WinUiInspectionHost
                         geometryAvailable: true, dataAvailable: true, commandsAvailable: true, executionAvailable: true,
                         updatesAvailable: true, invalidationAvailable: true, watchesAvailable: true,
                         tracingAvailable: true, framesAvailable: true, retentionAvailable: true, scrollAvailable: true,
-                        contentTrees: true, xamlSnippets: true, declaredNames: true, metadataAvailable: true,
+                        contentTrees: true, visualSubtrees: true, xamlSnippets: true, declaredNames: true, metadataAvailable: true,
                         stylesAvailable: true, layoutBindings: true, templateBindings: true, layoutValues: true,
                         registeredHandlers: true, listBindings: true, bindingRows: true, nestedScrolling: true,
                         buttonState: true, decimalCommandParameter: true) ||
@@ -171,7 +171,7 @@ public static class WinUiInspectionHost
                         LayoutInvalidation = true, PropertyWatches = true, BooleanWatches = true,
                         EventTracing = true, RenderStats = true,
                         BindingRetention = true, BindingRows = true, Scrolling = true, NestedScrolling = true,
-                        ContentTrees = true, XamlSnippets = true, ButtonState = true,
+                        ContentTrees = true, VisualSubtrees = true, XamlSnippets = true, ButtonState = true,
                         DeclaredNames = true, PropertyMetadata = true, ExplicitStyles = true, LayoutBindings = true,
                         TemplateBindings = true, LayoutValues = true, RegisteredHandlers = true, ListBindings = true,
                         DataInspection = true, ModelCommands = true, CommandExecution = true,
@@ -184,7 +184,7 @@ public static class WinUiInspectionHost
                     "registeredHandlers" => elements.Registrations(request, () => !token.IsCancellationRequested && clientConnected()),
                     "scope" => elements.Names(request, () => !token.IsCancellationRequested && clientConnected()),
                     "xaml" => elements.Xaml(request, clientConnected, token),
-                    "logical" => elements.Logical(request, clientConnected, token),
+                    "logical" or "visual" => elements.InspectTree(request, clientConnected, token),
                     "retention" or "rowRetention" or "traceRoute" or "watchProperty" or "invalidateLayout" =>
                         elements.Inspect(request, () => !token.IsCancellationRequested && clientConnected()),
                     "updateBinding" =>

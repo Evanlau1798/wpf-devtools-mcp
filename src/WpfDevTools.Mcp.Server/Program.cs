@@ -36,7 +36,7 @@ var options = new McpServerOptions
             "A WinApp surface alone does not prove UI responsiveness. elapsedMs covers all provider checks. " +
             "processStartMs is inside cliElapsedMs, itself inside surfaceElapsedMs. Not a CLI-ready or UI-only time.", session.Ping, true),
         Tool("get_visual_tree", "List realized visuals in preorder for the connected window, WinUI surface or a current elementId. " +
-            "Use depth (root 0), filter (exact short type), compact or pageSize (1-64). For the next page send only targetId and cursor. " +
+            "For SDK visualSubtree pass an sdkName selection, including a realized row. No SDK child IDs. Use depth (root 0), filter (exact short type), compact or pageSize (1-64). For the next page send only targetId and cursor. " +
             "A fresh tree replaces earlier tree IDs. Null IDs are structural only. No text values are included.",
             session.VisualTree, true),
         Tool("get_logical_tree", "Inspect WPF logical children from the window or a visual elementId. On WinUI 3 " +
@@ -230,7 +230,7 @@ var options = new McpServerOptions
             "alone for an SDK validation TextBox, or rootKey alone for a registered SDK visual state root. " +
             "Use sdkName alone for a unique, loaded SDK element. Check provider capabilities. " +
             "With listBindings, listName alone selects a named ListView, ListBox or ComboBox for get_bindings only. " +
-            "A realized ListViewItem or direct Border, Grid or StackPanel item in an ItemsRepeater is for scrolling only. " +
+            "A realized ListViewItem or direct Border, Grid or StackPanel item in an ItemsRepeater supports scrolling and, with visualSubtree, structural visual reads. " +
             "Replaces the last field selection and clears visual IDs. No text is returned.", session.SelectWinUi, true),
         Tool("read_winui_field", "Read regionVisibility (grandparent), parentVisibility, visibility or text. " +
             "For a visible field, textBinding returns Binding or Unknown without the text. Unknown includes compiled x:Bind. " +

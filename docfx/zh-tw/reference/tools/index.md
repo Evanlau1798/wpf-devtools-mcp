@@ -93,6 +93,16 @@ $preview.ManifestHash
 - 要測試本機事件傳輸，還原及建置都要加上 `-p:LocalHttp=true`，建立預覽副本時再加 `-LocalHttp`。主機還需要 ASP.NET Core 10 執行階段。這個選項不會啟動監聽。
 - 下一版另取名稱。要切回舊版，先用原雜湊值驗證舊版目錄，接著中斷目標連線、停用應用程式目前的監聽，再用舊版路徑重新開啟測試主機和監聽。若 SDK 版本不同，先重建測試應用程式。請重新選取目標，舊代號不能沿用。
 
+## 尋找 WPF 單檔開發程式
+
+在受信任的 .NET 10 x64 開發組建中參考 `$preview.WpfSdk` 指向的 DLL，再用 `PublishSingleFile=true` 發佈，保持裁剪停用。視窗載入後，在該視窗的 Dispatcher 上啟動一次 `WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(window, serverExecutable, stopToken)`。傳入 `$preview.Server` 的絕對路徑，並處理傳回工作回報的錯誤。正式組建不要啟用監聽。
+
+1. 正常啟動應用程式。用相同 Server 的主機呼叫 `get_processes(processId=...)`。未啟用監聽的視窗即使可見，也可能不在清單內。
+2. 用回傳的程序和視窗代號呼叫 `connect(processId=..., windowHandle=...)`。模式應為 `wpf-sdk`。即使 `runtimeModule` 是 null，仍可用 `ping(targetId)` 確認執行階段。
+3. 取消監聽的權杖或關窗即可撤銷存取。只呼叫 `disconnect` 仍可重新連線。
+
+已驗 .NET 10.0.16 依賴共用執行階段和自含式兩種單檔。自含式樣本使用 `IncludeNativeLibrariesForSelfExtract=true`，會將原生程式庫解壓到磁碟。尚未驗證 Native AOT。
+
 <a id="wpf8"></a>
 
 ## 檢查 .NET 8 WPF 應用程式

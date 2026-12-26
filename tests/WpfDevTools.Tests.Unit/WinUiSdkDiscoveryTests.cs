@@ -32,6 +32,9 @@ public sealed partial class McpProcessTests
                 var listed = await client.Tool("get_processes", args);
                 var entry = Assert.Single(listed.GetProperty("windows").EnumerateArray());
                 Assert.Equal(windowHandle, entry.GetProperty("windowHandle").GetInt64());
+                Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
+                    entry.GetProperty("architecture").GetString());
+                Assert.Equal("coreclr.dll", entry.GetProperty("runtimeModule").GetString());
                 Assert.Equal("sdk", Assert.Single(entry.GetProperty("sources").EnumerateArray()).GetString());
                 Assert.DoesNotContain(Environment.UserName, listed.GetRawText(), StringComparison.OrdinalIgnoreCase);
                 Assert.False(sdk.IsConnected);

@@ -93,6 +93,16 @@ $preview.ManifestHash
 - For the opt-in event transport, pass `-p:LocalHttp=true` to **both** restore and build, then add `-LocalHttp` when staging. The host also needs the ASP.NET Core 10 runtime. The flag does not start a listener.
 - Stage the next build under another name. To roll back, verify the retained slot with its original digest, disconnect, stop the current app listener and reopen the test host and listener using the retained paths. Rebuild the test app if its SDK changed. Select the target again. Old IDs cannot move with the session.
 
+## Find a single-file WPF development app
+
+In a trusted .NET 10 x64 development build, reference the DLL at `$preview.WpfSdk` before publishing with `PublishSingleFile=true`. Keep trimming disabled. On the loaded window's Dispatcher, start `WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(window, serverExecutable, stopToken)` once. Pass the absolute path from `$preview.Server` and observe the returned task for errors. Keep this listener out of production builds.
+
+1. Start the app normally. In the host using the same Server, call `get_processes(processId=...)`. An app without a listener can be absent even when its window is visible.
+2. Call `connect(processId=..., windowHandle=...)` with the returned pair. Expect `wpf-sdk`. Use `ping(targetId)` to verify the runtime even if `runtimeModule` is null.
+3. Cancel the listener token or close the window to revoke access. A `disconnect` alone lets the host reconnect.
+
+Verified on .NET 10.0.16 with both framework-dependent and self-contained executables. The self-contained sample used `IncludeNativeLibrariesForSelfExtract=true` and extracted native libraries to disk. Native AOT has not been verified.
+
 ## Inspect a .NET 8 WPF app
 
 You can select a running app or launch an existing Debug executable without changing the project. To choose a window from your code, embed the SDK. All three paths require a trusted, self-contained Windows x64 WPF development build on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep these tools out of production.

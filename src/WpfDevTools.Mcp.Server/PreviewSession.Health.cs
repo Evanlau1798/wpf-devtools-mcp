@@ -29,29 +29,21 @@ internal sealed partial class PreviewSession
         // Enumerate only advertised development endpoints. This is independent of
         // connect's short-lived choices and never opens an Inspector connection.
         var scope = new TargetScope(processId, windowHandle);
+        var listing = new ProcessListing(cancellationToken);
         try
         {
             if (framework == "winui")
             {
                 var targets = WinUiTarget.Discover(scope.Matches);
                 cancellationToken.ThrowIfCancellationRequested();
-                var available = targets.Select(w => new
-                {
-                    processId = w.Endpoint.Owner.Id, windowHandle = w.Endpoint.Handle,
-                    executableName = Path.GetFileName(w.Endpoint.Owner.Executable), w.Sources
-                });
+                var available = targets.Select(w => listing.Describe(w.Endpoint, w.Sources)).ToArray();
                 return Task.FromResult(Result(new { success = true, framework, windows = available, truncated = false }));
             }
             var endpoints = discoverWindows();
             cancellationToken.ThrowIfCancellationRequested();
             var matches = endpoints.Where(scope.Matches).OrderBy(e => e.Owner.Id)
                 .ThenBy(e => e.Handle).Take(65).ToArray();
-            var windows = matches.Take(64).Select(e => new
-            {
-                processId = e.Owner.Id,
-                windowHandle = e.Handle,
-                executableName = Path.GetFileName(e.Owner.Executable)
-            });
+            var windows = matches.Take(64).Select(e => listing.Describe(e)).ToArray();
             var result = Result(new { success = true, framework, windows, truncated = matches.Length > 64 });
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(result);

@@ -27,7 +27,8 @@ var options = new McpServerOptions
             "pass windowHandle or processId. These only narrow enabled targets. Reuse the framework with choiceId. Never guess.",
             session.Connect, false),
         Tool("get_processes", "List enabled debug windows for wpf (default) or winui. Optional processId and windowHandle narrow " +
-            "the list. Does not select or enable a target. A listing does not establish responsiveness.", session.Processes, true),
+            "the list. architecture and runtimeModule may be null. Use WPF ping after connecting for the runtime version. " +
+            "Does not select or enable a target. A listing does not establish responsiveness.", session.Processes, true),
         Tool("ping", "Check the WPF Dispatcher or the connected WinUI providers. The SDK checks the UI thread. " +
             "A WinApp surface alone does not prove UI responsiveness. elapsedMs covers all provider checks. " +
             "processStartMs is inside cliElapsedMs, itself inside surfaceElapsedMs. Not a CLI-ready or UI-only time.", session.Ping, true),

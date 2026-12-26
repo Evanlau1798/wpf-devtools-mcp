@@ -10,6 +10,19 @@ namespace WpfDevTools.Tests.Unit;
 public sealed partial class McpProcessTests
 {
     [Fact]
+    public void ProcessListingNeverReusesFactsForAnotherGenerationOfTheSamePid()
+    {
+        var self = PeerProcess.FromId(Environment.ProcessId)!;
+        var listing = new ProcessListing(CancellationToken.None);
+        var actual = listing.Describe(new WindowEndpoint(self, 1));
+        Assert.Equal("coreclr.dll", actual.RuntimeModule);
+        var stale = listing.Describe(new WindowEndpoint(self with { Started = self.Started - 1 }, 1));
+        Assert.Null(stale.Architecture);
+        Assert.Null(stale.RuntimeModule);
+        Assert.Null(stale.Sources);
+    }
+
+    [Fact]
     public async Task DiscoveryNeverWidensAnInvalidScopeOrEnablesAnUnselectedProcess()
     {
         await using var client = new Client();
@@ -56,6 +69,9 @@ public sealed partial class McpProcessTests
             Assert.All(listed, w =>
             {
                 Assert.Equal(processId, w.GetProperty("processId").GetInt32());
+                Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
+                    w.GetProperty("architecture").GetString());
+                Assert.Equal("coreclr.dll", w.GetProperty("runtimeModule").GetString());
                 Assert.Equal(System.IO.Path.GetFileName(Environment.ProcessPath), w.GetProperty("executableName").GetString());
             });
             var missing = await client.Tool("get_processes", new { processId,

@@ -6,15 +6,15 @@
 
 每個 Server 同時只能保留一個事後選取的專案。要換專案，請先停止前一個選取工作。
 
-如果故障已經出現，請保留程式與 MCP Server。依[原始碼建置說明](https://github.com/Evanlau1798/wpf-devtools-mcp#try-the-wpf-source-build)，在開發主機用 `Select-WpfDebugProject.ps1` 選定本機專案的執行檔。限自己信任的 .NET 10 x64 WPF 偵錯專案，使用已安裝的框架，保留偵錯符號並關閉最佳化。主機必須能辨識這次使用的 Server。連線時使用選取結果中的程序與主視窗。若 Windows 未提供主視窗代號，請只保留 WPF 主視窗可見。即使設定了 `ShowInTaskbar="False"`，仍可用相同方式選取。`connect` 本身不會啟用程式。
+自含式 .NET 8.0.34 請依[既有視窗接入說明](reference/tools/index.md#wpf8)操作。以下是 .NET 10 流程。如果故障已經出現，請保留程式與 MCP Server。依[原始碼建置說明](https://github.com/Evanlau1798/wpf-devtools-mcp#try-the-wpf-source-build)，在開發主機用 `Select-WpfDebugProject.ps1` 選定本機專案的執行檔。限自己信任的 .NET 10 x64 WPF 偵錯專案，使用已安裝的框架，保留偵錯符號並關閉最佳化。主機必須能辨識這次使用的 Server。連線時使用選取結果中的程序與主視窗。若 Windows 未提供主視窗代號，請只保留 WPF 主視窗可見。即使設定了 `ShowInTaskbar="False"`，仍可用相同方式選取。`connect` 本身不會啟用程式。
 
 使用 `wpf-attach` 時可在原視窗查具名按鈕、命令綁定及具名 TextBlock 的文字綁定。在 `get_ui_summary` 選擇 `buttons`、`commands` 或 `boundText`，再依下方相應步驟查詢。即使屬性有標記，事後接入也會回報 `sourceReadAvailable=false`，並拒絕 `read_binding_number`。選取工作最多持續 30 分鐘，停止工作、關閉視窗或 Server 退出都會撤銷存取。檢查器可能留到應用程式結束。同一工作內重連會保留接入方式並回報 `reusedExistingHost`，請重新取得目標及元素代號。
 
-開始新的偵錯工作時，也可用 `Start-WpfDebugApp.ps1` 啟動程式，或在指定視窗啟用 SDK。偵錯啟動會在子程序載入檢查器，只開放主視窗。請使用依賴共用執行階段的 .NET 10 WPF 完整建置輸出，執行檔旁須有同一次建置的 `.runtimeconfig.json`。檔案遺漏或無法讀取時，請重新建置。這個啟動器無法讓 .NET Framework 4.8 專案使用目前的檢查器。
+開始新的偵錯工作時，也可用 `Start-WpfDebugApp.ps1` 啟動程式，或在指定視窗啟用 SDK。偵錯啟動會在子程序載入檢查器，只開放主視窗。使用 .NET 10 時，請保留依賴共用執行階段的 WPF 完整建置輸出，執行檔旁須有同一次建置的 `.runtimeconfig.json`。檔案遺漏或無法讀取時，請重新建置。這個啟動器無法讓 .NET Framework 4.8 專案使用目前的檢查器。
 
 工具是否需要確認由 MCP 主機決定，DevTools 不會另外彈窗。SDK 會核對實際 Server 執行檔路徑。兩個框架都核對 Windows 使用者 SID、完整性 SID 與 Windows 工作階段（Process.SessionId）。請使用同一互動桌面。未驗證同一工作階段內不同登入身分之間的隔離。能以您的身分執行該 Server 的其他用戶端，也能查詢已啟用的視窗。
 
-任務已指定程序或視窗時，請在 `connect` 帶入已知的 `processId`、`windowHandle` 或兩者，也可搭配 `framework="winui"`。這些條件只會縮小已啟用的候選範圍。收到 `TargetNotEnabled` 時，保留原程序並停止，不要省略條件重試或自行另開程式。.NET 10 WPF 直接整合 SDK 會回報 `wpf-sdk`，透過偵錯啟動則為 `wpf-launch`。請一併重建 Server 與 Inspector。自含式 .NET 8.0.34 x64 開發程式可選擇[偵錯啟動或隔離式 WPF SDK](reference/tools/index.md#wpf8)。模式分別為 `wpf-launch-net8` 和 `wpf-sdk-net8`，請先核對 `connect` 回傳的能力，再選用下方的診斷步驟。
+任務已指定程序或視窗時，請在 `connect` 帶入已知的 `processId`、`windowHandle` 或兩者，也可搭配 `framework="winui"`。這些條件只會縮小已啟用的候選範圍。收到 `TargetNotEnabled` 時，保留原程序並停止，不要省略條件重試或自行另開程式。.NET 10 WPF 直接整合 SDK 會回報 `wpf-sdk`，透過偵錯啟動則為 `wpf-launch`。請一併重建 Server 與 Inspector。自含式 .NET 8.0.34 x64 開發程式可選擇[事後接入、偵錯啟動或隔離式 WPF SDK](reference/tools/index.md#wpf8)。模式分別為 `wpf-attach-net8`、`wpf-launch-net8` 和 `wpf-sdk-net8`，請先核對 `connect` 回傳的能力，再選用下方的診斷步驟。
 
 如果想先列出候選視窗，WPF 可呼叫 `get_processes()`，WinUI 3 則用 `get_processes(framework="winui")`。清單只列已提供診斷端點的視窗，每筆包含程序代號、視窗控制代碼及執行檔名稱，省略完整路徑與視窗標題。清單本身無法保證可連線。可沿用 `connect` 的 `processId` 與 `windowHandle` 縮小範圍。判定視窗不存在前須先確認 `truncated`。
 

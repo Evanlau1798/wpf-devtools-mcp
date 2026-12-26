@@ -14,7 +14,9 @@ internal static class StartupHook
         string? expected = Environment.GetEnvironmentVariable(key);
         if (string.IsNullOrEmpty(expected))
         {
-#if !NET8_0
+#if NET8_0
+            WpfInspectionHost.TryAccept();
+#else
             ProjectSelection.TryAccept();
 #endif
             return;

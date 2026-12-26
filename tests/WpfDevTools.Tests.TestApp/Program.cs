@@ -27,6 +27,13 @@ internal static class Program
         }
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern nint CreateWindowEx(int exStyle, string className, string? title, uint style,
+        int x, int y, int width, int height, nint parent, nint menu, nint instance, nint param);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool DestroyWindow(nint window);
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -49,7 +56,7 @@ internal static class Program
             ShowActivated = false,
             Width = 280, Height = 170, Left = -10000, Top = -10000
         };
-        if (args is ["taskbarless"] or ["ambiguous"])
+        if (args is ["taskbarless"] or ["ambiguous"] or ["indicator"])
         {
             window.ShowInTaskbar = false;
             window.ContentRendered += async (_, _) =>
@@ -57,8 +64,13 @@ internal static class Program
                 if (args[0] == "ambiguous")
                     new Window { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000,
                         Width = 140, Height = 100 }.Show();
+                // A visible, unowned native popup can be returned as Process.MainWindowHandle.
+                nint indicator = args[0] == "indicator"
+                    ? CreateWindowEx(0x08000080, "STATIC", null, 0x90000000, -10000, -10000, 50, 50, 0, 0, 0, 0)
+                    : 0;
                 Console.WriteLine(new System.Windows.Interop.WindowInteropHelper(window).Handle.ToInt64());
                 await Task.Run(Console.ReadLine);
+                if (indicator != 0) DestroyWindow(indicator);
                 app.Shutdown();
             };
         }

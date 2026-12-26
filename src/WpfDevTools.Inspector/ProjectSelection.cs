@@ -26,13 +26,17 @@ internal sealed record ProjectSelection(WindowEndpoint App, PeerProcess Controll
     internal static void TryAccept()
     {
         // Keep all work off the runtime diagnostic thread.
-        _ = Task.Run(AcceptAsync);
+        _ = Task.Run(() => AcceptAsync(Path.Join(Path.GetDirectoryName(typeof(ProjectSelection).Assembly.Location),
+            "WpfDevTools.Mcp.Server.exe"), CurrentBuild));
     }
 
-    private static async Task AcceptAsync()
+    internal static async Task AcceptAsync(string serverFile, Guid build)
     {
         try
         {
+#if NET8_0
+            if (!StoredValue.Available) return;
+#endif
             if (Application.Current is not { } app ||
                 Assembly.GetEntryAssembly()?.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled != true)
                 return;
@@ -41,14 +45,13 @@ internal sealed record ProjectSelection(WindowEndpoint App, PeerProcess Controll
             using var control = new NamedPipeClientStream(".", Channel(Environment.ProcessId), PipeDirection.InOut,
                 PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
             await control.ConnectAsync(2000, token).ConfigureAwait(false);
-            var serverFile = Path.Join(Path.GetDirectoryName(typeof(ProjectSelection).Assembly.Location),
-                "WpfDevTools.Mcp.Server.exe");
+
             if (!WindowEndpoint.GetNamedPipeServerProcessId(control.SafePipeHandle, out int pid) ||
                 PeerProcess.FromId(pid) is not { } controller ||
                 !StringComparer.OrdinalIgnoreCase.Equals(controller.Executable, serverFile))
                 return;
             var selection = await InspectionProtocol.ReadAsync<ProjectSelection>(control, token).ConfigureAwait(false);
-            if (selection.Controller != controller || selection.Build != CurrentBuild ||
+            if (selection.Controller != controller || selection.Build != build ||
                 selection.Server.Executable != controller.Executable || selection.Server.Id == pid ||
                 selection.App.Owner != PeerProcess.FromId(Environment.ProcessId) ||
                 selection.App.SelectedServer != null || !selection.App.IsCurrent())
@@ -66,7 +69,7 @@ internal sealed record ProjectSelection(WindowEndpoint App, PeerProcess Controll
                     return WindowEndpoint.ListenAsync(window, serverFile, lifetime.Token, selection: selection);
                 }, DispatcherPriority.Background, lifetime.Token).Task.WaitAsync(token).ConfigureAwait(false);
                 if (listening.IsCompleted) { await listening.ConfigureAwait(false); return; }
-                await InspectionProtocol.WriteAsync(control, CurrentBuild, token).ConfigureAwait(false);
+                await InspectionProtocol.WriteAsync(control, build, token).ConfigureAwait(false);
                 limit.CancelAfter(Timeout.InfiniteTimeSpan);
                 await listening.ConfigureAwait(false);
             }

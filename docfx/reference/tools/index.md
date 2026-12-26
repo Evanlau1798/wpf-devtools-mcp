@@ -95,7 +95,7 @@ $preview.ManifestHash
 
 ## Inspect a .NET 8 WPF app
 
-Use this SDK only for trusted, self-contained Windows x64 WPF development builds on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep the SDK out of production. For a new debugging run, you can use your existing Debug output without editing the project. Attaching to an already running app without an SDK still requires .NET 10.
+You can select a running app or launch an existing Debug executable without changing the project. To choose a window from your code, embed the SDK. All three paths require a trusted, self-contained Windows x64 WPF development build on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep these tools out of production.
 
 Run these commands from the repository root with PowerShell 7.4+ and the .NET 10 SDK. Stop on errors and choose a fresh slot name each time.
 
@@ -111,6 +111,23 @@ $slot.ManifestHash
 ```
 
 Save the hash separately. Register `$slot.Server` as the test host's STDIO command. Choose one of the following paths.
+
+**Select an already running project.** Keep the affected window and the STDIO server running. In a separate PowerShell process, select the exact local executable. If several servers use this installation, add `-ServerProcessId` with the PID provided by your MCP host.
+
+```powershell
+$select = Join-Path (Split-Path $slot.Server) 'Select-WpfDebugProject.ps1'
+& $select -ApplicationPath 'C:\dev\Orders\bin\Debug\net8.0-windows\win-x64\Orders.exe'
+```
+
+Use a single instance from `bin/<configuration>/net8.0-windows/win-x64` with symbols, optimizations off, runtime diagnostics enabled, one C# project declaring `UseWPF` and no DevTools SDK. Wait for the selection receipt. Pass its `processId` and `windowHandle` to `connect`. Expect `wpf-attach-net8`. Verify the main window with `ping`. All three paths offer the same limited .NET 8 tools.
+
+For example, given this receipt, confirm the server PID belongs to your host and call `connect(processId=1234, windowHandle=5678)`. Substitute the values from your own receipt.
+
+```json
+{"mode":"wpf-attach-net8","processId":1234,"windowHandle":5678,"serverProcessId":9012}
+```
+
+Keep the selection job running. Reconnecting gives a new target ID. Stopping the job, closing the window or ending the selected server revokes access. The limit is 30 minutes. The loader stays in the app until exit.
 
 **Start an unmodified development app.** Use the complete unoptimized build directory, including the matching runtime files. Replace the example path with your executable.
 

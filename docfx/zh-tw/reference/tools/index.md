@@ -97,7 +97,7 @@ $preview.ManifestHash
 
 ## 檢查 .NET 8 WPF 應用程式
 
-僅供受信任的 Windows x64 自含式 **.NET 8.0.34** WPF 開發程式使用。[.NET 8 已停止支援](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，請勿把 SDK 放入正式產品。開始新的偵錯工作時，可以沿用現有的 Debug 建置，無須更動專案。未整合 SDK 的執行中程式仍須 .NET 10 才能事後接入。
+已執行的程式可直接選取主視窗，也可另行啟動既有 Debug 執行檔，兩者都無須修改專案。需要由程式選定視窗時，可整合 SDK。三種方式僅供受信任的 Windows x64 自含式 **.NET 8.0.34** WPF 開發程式使用。[.NET 8 已停止支援](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，請勿用於正式環境。
 
 使用 PowerShell 7.4 以上版本和 .NET 10 SDK，在儲存庫根目錄執行以下命令。遇到錯誤就先停止。每次請使用新的組建名稱。
 
@@ -112,7 +112,24 @@ $slot.Wpf8Sdk
 $slot.ManifestHash
 ```
 
-將雜湊另存。在測試用 MCP 主機把 `$slot.Server` 設為 STDIO 命令。以下兩種方式擇一使用。
+將雜湊另存。在測試用 MCP 主機把 `$slot.Server` 設為 STDIO 命令。以下三種方式擇一使用。
+
+**選取執行中的專案**。保留出現故障的視窗及 STDIO Server，另開 PowerShell 程序選定本機執行檔。同一安裝有多個 Server 時，加上 `-ServerProcessId` 指定主機提供的 Server PID。
+
+```powershell
+$select = Join-Path (Split-Path $slot.Server) 'Select-WpfDebugProject.ps1'
+& $select -ApplicationPath 'C:\dev\Orders\bin\Debug\net8.0-windows\win-x64\Orders.exe'
+```
+
+請使用專案下 `bin/<configuration>/net8.0-windows/win-x64` 目錄的單一執行個體。專案目錄只能有一個宣告 `UseWPF` 的 C# 專案。須保留偵錯符號、關閉最佳化、啟用執行階段診斷，且未引用 DevTools SDK。等待選取結果，將其中的 `processId` 和 `windowHandle` 一起傳給 `connect`。確認模式為 `wpf-attach-net8`，用 `ping` 核對主視窗。三種接入方式都限於相同的 .NET 8 診斷範圍。
+
+例如，收到下列結果時，先確認 Server PID 屬於目前主機，再呼叫 `connect(processId=1234, windowHandle=5678)`。請換成實際收到的數值。
+
+```json
+{"mode":"wpf-attach-net8","processId":1234,"windowHandle":5678,"serverProcessId":9012}
+```
+
+保留選取工作，同一工作內重連會取得新的目標代號。停止工作、關窗或結束選定的 Server 都會撤銷存取，最長三十分鐘。載入用的 DLL 仍會留在程式內直到結束。
 
 **直接啟動既有的開發程式**。使用未最佳化的完整建置目錄，保留配套的執行階段檔案。範例路徑請換成自己的執行檔。
 

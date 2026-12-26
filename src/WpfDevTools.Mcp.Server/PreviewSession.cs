@@ -82,11 +82,13 @@ internal sealed partial class PreviewSession : IDisposable
             sequence = 1;
             await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
-            bool limited = reply.Mode is InspectionProtocol.Wpf8Mode or InspectionProtocol.Wpf8LaunchMode;
+            bool limited = reply.Mode is InspectionProtocol.Wpf8Mode or InspectionProtocol.Wpf8LaunchMode
+                or InspectionProtocol.Wpf8AttachMode;
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
                 !limited && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
-                limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId, reply.Mode == InspectionProtocol.Wpf8LaunchMode) ||
-                (reply.Mode == "wpf-attach") != selected.SelectedServer.HasValue ||
+                limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
+                    reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost) ||
+                (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
                 reply.Runtime != null || reply.Visuals != null || reply.Tree != null || reply.Property != null || reply.Highlight != null ||

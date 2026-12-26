@@ -68,8 +68,11 @@ internal static class InspectionProtocol
 
     internal const string Wpf8LaunchMode = "wpf-launch-net8";
 
-    internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false) =>
-        new(1, target, Mode: launch ? Wpf8LaunchMode : Wpf8Mode, PropertyWatches: true);
+    internal const string Wpf8AttachMode = "wpf-attach-net8";
+
+    internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false, bool? reuse = null) =>
+        new(1, target, Mode: reuse.HasValue ? Wpf8AttachMode : launch ? Wpf8LaunchMode : Wpf8Mode,
+            ReusedExistingHost: reuse, PropertyWatches: true);
 
     internal static bool SupportsWpf8(string method) =>
         method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty";

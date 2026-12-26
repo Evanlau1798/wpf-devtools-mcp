@@ -17,22 +17,49 @@ public static class WpfInspectionHost
     {
         ArgumentNullException.ThrowIfNull(window);
         window.VerifyAccess();
+        VerifyRuntime();
+        await RunAsync(inspector =>
+        {
+            var host = inspector.GetType(typeof(WpfInspectionHost).FullName!, throwOnError: true)!;
+            var listen = host.GetMethod(nameof(ListenAsync), BindingFlags.Static | BindingFlags.NonPublic)!
+                .CreateDelegate<Func<Window, string, CancellationToken, bool, Task>>();
+            return listen(window, serverExecutable, stop, debugLaunch);
+        }).ConfigureAwait(false);
+    }
+
+    internal static void TryAccept() => _ = Task.Run(async () =>
+    {
+        try
+        {
+            VerifyRuntime();
+            var sdk = typeof(WpfInspectionHost).Assembly;
+            var directory = Path.GetDirectoryName(sdk.Location);
+            if (string.IsNullOrEmpty(directory) || Path.GetFileName(directory) != "sdk") return;
+            var server = Path.GetFullPath(Path.Join(directory, "..", "server", "WpfDevTools.Mcp.Server.exe"));
+            await RunAsync(inspector => inspector.GetType("WpfDevTools.Inspector.ProjectSelection", true)!
+                .GetMethod("AcceptAsync", BindingFlags.NonPublic | BindingFlags.Static)!
+                .CreateDelegate<Func<string, Guid, Task>>()(server, sdk.ManifestModule.ModuleVersionId));
+        }
+        catch (Exception)
+        {
+            // A rejected selection must not escape into the application.
+        }
+    });
+
+    private static void VerifyRuntime()
+    {
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64 ||
             Environment.Version != new Version(8, 0, 34) ||
             !Local(typeof(object).Assembly) ||
             !Desktop(typeof(Window).Assembly) || !Desktop(typeof(UIElement).Assembly) ||
             !Desktop(typeof(DependencyProperty).Assembly))
             throw new PlatformNotSupportedException("Use a self-contained Windows x64 .NET 8.0.34 WPF development build.");
+    }
 
+    private static async Task RunAsync(Func<Assembly, Task> run)
+    {
         var context = new InspectorContext();
-        try
-        {
-            var host = context.Payload("WpfDevTools.Inspector")
-                .GetType(typeof(WpfInspectionHost).FullName!, throwOnError: true)!;
-            var listen = host.GetMethod(nameof(ListenAsync), BindingFlags.Static | BindingFlags.NonPublic)!
-                .CreateDelegate<Func<Window, string, CancellationToken, bool, Task>>();
-            await listen(window, serverExecutable, stop, debugLaunch).ConfigureAwait(false);
-        }
+        try { await run(context.Payload("WpfDevTools.Inspector")).ConfigureAwait(false); }
         finally { context.Unload(); }
     }
 

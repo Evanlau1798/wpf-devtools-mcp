@@ -44,7 +44,7 @@ internal static class InspectionSession
             scope = new WindowInspection(window) { IncludeResourceReports = reports };
             pending = ReceiveAsync();
 #if NET8_0
-            await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId, debugLaunch)).ConfigureAwait(false);
+            await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId, debugLaunch, attachedReuse)).ConfigureAwait(false);
 #else
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,

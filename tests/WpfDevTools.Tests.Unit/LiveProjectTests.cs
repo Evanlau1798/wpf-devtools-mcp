@@ -160,7 +160,8 @@ public sealed partial class McpProcessTests
     [Theory]
     [InlineData("taskbarless")]
     [InlineData("ambiguous")]
-    public async Task WithoutTaskbarOnlyOneVisibleWindowCanIdentifyTheMainWindow(string scenario)
+    [InlineData("indicator")]
+    public async Task WithoutTaskbarOnlyOneVisibleWpfWindowCanIdentifyTheMainWindow(string scenario)
     {
         await using var client = new Client();
         await client.Initialize();
@@ -175,7 +176,12 @@ public sealed partial class McpProcessTests
         {
             var ready = await app.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(7));
             Assert.True(long.TryParse(ready, out long windowHandle) && windowHandle != 0);
-            Assert.Equal(0, app.MainWindowHandle);
+            if (scenario == "indicator")
+            {
+                Assert.NotEqual(0, app.MainWindowHandle);
+                Assert.NotEqual(windowHandle, app.MainWindowHandle.ToInt64());
+            }
+            else Assert.Equal(0, app.MainWindowHandle);
             using var selection = SelectProject(client, path);
             var receipt = await selection.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
             if (scenario == "ambiguous")

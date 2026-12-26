@@ -16,6 +16,17 @@ public class Wpf8ProfileTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SelectedWpf8WindowReportsReconnectWithoutGrantingExtraTools(bool reused)
+    {
+        var id = Guid.NewGuid();
+        var expected = new InspectionResponse(1, id, Mode: "wpf-attach-net8",
+            ReusedExistingHost: reused, PropertyWatches: true);
+        Assert.Equal(expected, InspectionProtocol.Wpf8Hello(id, reuse: reused));
+    }
+
+    [Theory]
     [InlineData("summary", true)]
     [InlineData("inspect", true)]
     [InlineData("ping", true)]

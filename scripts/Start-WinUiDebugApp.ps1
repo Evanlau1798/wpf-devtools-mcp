@@ -57,6 +57,23 @@ $info.Environment['WINAPP_CLI_TELEMETRY_OPTOUT'] = '1'
 $info.Environment['DOTNET_CLI_TELEMETRY_OPTOUT'] = '1'
 $info.Environment['WINAPP_DEVTOOLS_MUTATION'] = 'deny'
 
+function Invoke-WinAppJson([string[]]$Arguments) {
+    $info.ArgumentList.Clear()
+    foreach ($arg in $Arguments) { $info.ArgumentList.Add($arg) }
+
+    $launch = [Diagnostics.Process]::Start($info)
+    try {
+        $errors = $launch.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
+        $data = [byte[]]::new(16385)
+        $read = $launch.StandardOutput.BaseStream.ReadAtLeastAsync([Memory[byte]]$data, $data.Length, $false).AsTask()
+        if (!$launch.WaitForExit(60000)) { $launch.Kill(); throw 'WinApp timed out.' }
+        if ($launch.ExitCode -ne 0 -or !$read.Wait(3000) -or $read.Result -ge $data.Length) {
+            throw 'WinApp failed. Check the Debug project or select a window with WinApp already enabled.'
+        }
+        return [Text.Encoding]::UTF8.GetString($data, 0, $read.Result) | ConvertFrom-Json
+    } finally { $launch.Dispose() }
+}
+
 $owner = $app = $null
 try {
     if ($existing) {
@@ -68,54 +85,41 @@ try {
         $app = Get-Process -Id $ProcessId
         $null = $owner.SafeHandle
         $null = $app.SafeHandle
-        if ($app.HasExited -or $app.SessionId -ne (Get-Process -Id $PID).SessionId -or
-            $app.MainWindowHandle.ToInt64() -ne $WindowHandle) { throw 'Check the process and window.' }
-        $info.WorkingDirectory = $cli.DirectoryName
-        $arguments = @('devtools', 'call', 'Surface.list', '-a', "$ProcessId", '--json')
     } else {
         $info.WorkingDirectory = $projectFile.DirectoryName
-        $arguments = @('run', $projectFile.FullName, '--arch', 'x64', '-c', $Configuration,
+        $started = [DateTime]::UtcNow.ToFileTimeUtc()
+        $reply = Invoke-WinAppJson @('run', $projectFile.FullName, '--arch', 'x64', '-c', $Configuration,
             '--no-build', '--no-restore', '--devtools', 'headless', '--detach', '--json')
-    }
-    foreach ($arg in $arguments) { $info.ArgumentList.Add($arg) }
-
-    $started = [DateTime]::UtcNow.ToFileTimeUtc()
-    $launch = [Diagnostics.Process]::Start($info)
-    try {
-        $errors = $launch.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
-        $data = [byte[]]::new(16385)
-        $read = $launch.StandardOutput.BaseStream.ReadAtLeastAsync([Memory[byte]]$data, $data.Length, $false).AsTask()
-        if (!$launch.WaitForExit(60000)) { $launch.Kill(); throw 'WinApp timed out.' }
-        if ($launch.ExitCode -ne 0 -or !$read.Wait(3000) -or $read.Result -ge $data.Length) {
-            throw 'WinApp failed. Check the Debug project or select a window with WinApp already enabled.'
-        }
-        $reply = [Text.Encoding]::UTF8.GetString($data, 0, $read.Result) | ConvertFrom-Json
-    } finally { $launch.Dispose() }
-
-    $prefix = 'winui-'
-    if ($existing) {
-        $app.Refresh()
-        $surface = $reply.result.surfaces
-        if ($owner.HasExited -or $app.HasExited -or $app.MainWindowHandle.ToInt64() -ne $WindowHandle -or
-            $reply.ok -isnot [bool] -or !$reply.ok -or $reply.processId -ne $ProcessId -or
-            $reply.method -cne 'Surface.list' -or $surface.Count -ne 1 -or !$surface[0].hostVisible -or
-            $surface[0].window -cne "$WindowHandle" -or $surface[0].rootHandle -cnotmatch '^[1-9][0-9]{0,19}$') {
-            throw 'Select a single visible window with WinApp already enabled.'
-        }
-        $prefix = 'existing-winui-'
-    } else {
         if ($reply.devTools.mode -cne 'headless' -or $reply.devTools.overlayShown -ne $false -or
             $reply.devTools.nodeCount -le 0 -or $reply.ProcessId -le 0) { throw 'No live headless session.' }
-        $app = Get-Process -Id $reply.ProcessId
+        $ProcessId = $reply.ProcessId
+        $app = Get-Process -Id $ProcessId
+        $null = $app.SafeHandle
         if ($app.StartTime.ToFileTimeUtc() -lt $started) { throw 'Expected a newly launched application.' }
     }
-    if (!$app.Path -or !$app.MainWindowHandle -or $app.Path.StartsWith('\\') -or
+
+    if ($app.HasExited -or !$app.Path -or $app.Path.StartsWith('\\') -or
         $app.SessionId -ne (Get-Process -Id $PID).SessionId) { throw 'Expected a local application window.' }
+    $info.WorkingDirectory = $cli.DirectoryName
+    $reply = Invoke-WinAppJson @('devtools', 'call', 'Surface.list', '-a', "$ProcessId", '--json')
+    $surface = $reply.result.surfaces
+    if ($app.HasExited -or ($existing -and $owner.HasExited) -or
+        $reply.ok -isnot [bool] -or !$reply.ok -or $reply.processId -ne $ProcessId -or
+        $reply.method -cne 'Surface.list' -or $surface -isnot [array] -or $surface.Count -ne 1 -or
+        $surface[0].hostVisible -isnot [bool] -or !$surface[0].hostVisible -or
+        $surface[0].window -isnot [string] -or $surface[0].window -cnotmatch '^[1-9][0-9]{0,18}$' -or
+        $surface[0].rootHandle -isnot [string] -or $surface[0].rootHandle -cnotmatch '^[1-9][0-9]{0,19}$' -or
+        ($existing -and $surface[0].window -cne "$WindowHandle")) {
+        throw 'Select a single visible window with WinApp enabled.'
+    }
+    $WindowHandle = [long]$surface[0].window
+    $null = [ulong]$surface[0].rootHandle
+    $prefix = if ($existing) { 'existing-winui-' } else { 'winui-' }
     $record = [ordered]@{
         Id = $app.Id
         Started = $app.StartTime.ToFileTimeUtc()
         Executable = $app.Path
-        Window = $app.MainWindowHandle.ToInt64()
+        Window = $WindowHandle
         Cli = $cli.FullName
     }
     if ($existing) {
@@ -125,6 +129,8 @@ try {
             Root = [string]$surface[0].rootHandle
             Expires = [Environment]::TickCount64 + 1800000
         }
+    } else {
+        $record.SurfaceRoot = $surface[0].rootHandle
     }
     $path = Join-Path $PSScriptRoot ($prefix + [guid]::NewGuid().ToString('N') + ".lease")
     $lease = [IO.FileStream]::new($path, 'CreateNew', 'Write', 'Read, Delete', 4096, [IO.FileOptions]::DeleteOnClose)

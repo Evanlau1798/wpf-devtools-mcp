@@ -64,7 +64,7 @@
 ./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678
 ```
 
-保持此工作執行。同一安裝有多個 Server 時，用 `-ServerProcessId` 指定主機對應的 Server PID。應用程式只能有一個可見視窗，先結束同窗的 SDK 或啟動器登錄。
+保持此工作執行。同一安裝有多個 Server 時，用 `-ServerProcessId` 指定主機對應的 Server PID。使用應用回報或唯一可見 WinApp Surface 的 HWND。程序主視窗代號可能指向輸入指示視窗。先結束同窗的 SDK 或啟動器登錄。
 
 1. 呼叫 `connect(framework="winui", processId=1234, windowHandle=5678)`，確認回傳 `winui-existing`。`providers` 中的 `externalMutation=true` 表示連線當下 WinApp 回報允許變更。此 MCP 連線僅提供唯讀診斷。
 2. 用 `get_visual_count(targetId)` 與 `get_visual_tree(targetId)` 查視覺樹。用當前樹上的元素識別呼叫 `get_layout_info`。如需具名欄位、綁定或來源宣告，請另選合適的啟動方式。

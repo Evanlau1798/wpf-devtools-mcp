@@ -15,6 +15,19 @@ internal static class VisibleWindow
             name.ToString() == prefix;
     }
 
+    // A native input service can own visible helper HWNDs in the app process.
+    // With a pinned official surface, count all desktop XAML hosts, not helper windows.
+    internal static bool SingleWinUiHost(int processId, nint expected)
+    {
+        static bool IsHost(nint hwnd)
+        {
+            const string host = "WinUIDesktopWin32WindowClass";
+            var name = new System.Text.StringBuilder(host.Length + 2);
+            return GetClassName(hwnd, name, name.Capacity) == host.Length && name.ToString() == host;
+        }
+        return expected != 0 && UniqueFor(processId, IsHost(expected) ? IsHost : null) == expected;
+    }
+
     internal static nint UniqueFor(int processId, Func<nint, bool>? matches = null)
     {
         nint found = 0;

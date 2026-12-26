@@ -44,9 +44,9 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
                 _ => throw new WinUiFault("WinAppVersion")
             };
             client.root = (await client.Surface(token)).Root;
-            if (entry.Existing is { } existing)
+            if (entry.PinnedRoot is { } pinned && client.root != pinned) throw new WinUiFault("WinUiWindowChanged");
+            if (entry.Existing != null)
             {
-                if (client.root != existing.Root) throw new WinUiFault("WinUiWindowChanged");
                 using var reply = await client.Call("DevTools.negotiate", [], token);
                 var result = reply.RootElement.GetProperty("result");
                 if (result.GetProperty("processId").GetInt32() != entry.Id ||

@@ -64,7 +64,7 @@ Keep the current fault visible in one trusted, unpackaged WinUI 3 window with Wi
 ./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678
 ```
 
-Keep the job open. If several servers use this installation, add `-ServerProcessId` with the intended host's server PID. Start from a single visible window without an active SDK or launcher registration.
+Keep the job open. If several servers use this installation, add `-ServerProcessId` with the intended host's server PID. Use the HWND from the app or the single visible WinApp surface. The process main handle can belong to an input indicator. End any active SDK or launcher registration for the same window first.
 
 1. Call `connect(framework="winui", processId=1234, windowHandle=5678)`. Check for `winui-existing`. In `providers`, `externalMutation=true` means WinApp reported that changes were enabled at connection time. MCP offers read-only diagnostics here.
 2. Use `get_visual_count(targetId)` and `get_visual_tree(targetId)`. Pass a current tree element ID to `get_layout_info`. Named field reads, binding and source declarations require a different workflow.

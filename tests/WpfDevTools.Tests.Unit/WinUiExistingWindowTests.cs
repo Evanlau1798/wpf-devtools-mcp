@@ -23,7 +23,7 @@ public sealed partial class McpProcessTests
             object Selection(int server, long generation, long expires, string root = "39") =>
                 new { ServerId = server, ServerStarted = generation, Expires = expires, Root = root };
 
-            FileStream Publish(object? existing, string prefix = "existing-winui-")
+            FileStream Publish(object? existing, string prefix = "existing-winui-", string? surfaceRoot = null)
             {
                 var path = Path.Combine(AppContext.BaseDirectory, $"{prefix}{Guid.NewGuid():N}.lease");
                 var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete,
@@ -31,7 +31,7 @@ public sealed partial class McpProcessTests
                 stream.Write(JsonSerializer.SerializeToUtf8Bytes(new
                 {
                     Id = id, Started = started, Executable = host.MainModule!.FileName, Window = hwnd,
-                    Cli = Path.Join(AppContext.BaseDirectory, "winapp.exe"), Existing = existing
+                    Cli = Path.Join(AppContext.BaseDirectory, "winapp.exe"), Existing = existing, SurfaceRoot = surfaceRoot
                 }));
                 stream.Flush();
                 return stream;
@@ -46,7 +46,13 @@ public sealed partial class McpProcessTests
             using var expired = Publish(Selection(id, started, Environment.TickCount64));
             using var invalid = Publish(Selection(id, started, deadline, "0"));
             using var active = Publish(current);
+            using var pinned = Publish(null, "winui-", "39");
+            using var emptyRoot = Publish(null, "winui-", "0");
+            using var mixed = Publish(current, surfaceRoot: "39");
             var found = WinUiLease.Discover();
+            Assert.Contains(pinned.Name, found.Keys);
+            Assert.DoesNotContain(emptyRoot.Name, found.Keys);
+            Assert.DoesNotContain(mixed.Name, found.Keys);
             Assert.Contains(active.Name, found.Keys);
             Assert.Contains(legacy.Name, found.Keys);
             foreach (var file in new[] { wrong, missing, other, reused, expired, invalid })

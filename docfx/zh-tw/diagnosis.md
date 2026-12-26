@@ -405,7 +405,7 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, form);
 
 SDK 追蹤登錄欄位取得資料的路徑。即使父層攔下通知並立刻換回原物件，繼承的資料曾經變更就會使舊票失效。本機來源變更也可能使相同有效值的選取失效。欄位有穩定的本機資料來源時，更高層的不相關變化不會清除結果。失效後請重新選取並確認是否已有新結果。重連無法取回過期的發布批次。
 
-同一視窗即使也由下方 WinApp 啟動，仍只列一筆。`winui-sdk` 不需要 WinApp。`winui-headless` 保留 WinApp 工具，也可同時包含 SDK。`ping` 會核對已連線的 SDK Dispatcher 和原 Surface。只有 SDK 時回 `winui-dispatcher`，兩者並用時分列 `dispatcherElapsedMs` 和 `surfaceElapsedMs`。新增來源須重連才可使用。任一來源消失時請重連並重新選取。兩個來源各自核發元素代號。切換選取的欄位會清除前次欄位和視覺代號。只有 WinApp 選取的欄位可查視覺樹及文字。
+同一視窗即使也由下方 WinApp 啟動，仍只列一筆。`winui-sdk` 不需要 WinApp。`winui-headless` 保留 WinApp 工具，也可同時包含 SDK。`ping` 會核對已連線的 SDK Dispatcher 和原 Surface。只有 SDK 時回 `winui-dispatcher`，兩者並用時分列 `dispatcherElapsedMs` 和 `surfaceElapsedMs`。新增來源須重連才可使用。任一來源消失時請重連並重新選取。兩個來源各自核發元素代號。切換選取的欄位會清除前次欄位和視覺代號。SDK 有 `visualSubtree` 時，將選取代號傳給 `get_visual_tree`。靜態欄位文字仍由 WinApp 讀取。啟動器會固定唯一可見的 WinApp Surface 和根。輸入指示視窗可能另有代號，請使用應用或 `Surface.list` 回報的視窗代號。出現第二個可見的桌面 XAML 主視窗時，原選取會中斷。
 
 ## 查 WinUI 3 根元素的視覺狀態
 

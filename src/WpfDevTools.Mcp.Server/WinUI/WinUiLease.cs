@@ -15,8 +15,9 @@ internal sealed record ExistingWindow(int ServerId, long ServerStarted, long Exp
 // Written only by the companion launcher in the trusted local installation.
 // The launcher holds the lease open with DeleteOnClose for its own lifetime.
 internal sealed record WinUiLease(int Id, long Started, string Executable, long Window, string Cli,
-    ExistingWindow? Existing = null)
+    ExistingWindow? Existing = null, string? SurfaceRoot = null)
 {
+    internal string? PinnedRoot => Existing?.Root ?? SurfaceRoot;
     internal WindowEndpoint Endpoint => new(new PeerProcess(Id, Started, Executable), Window);
 
     internal static Dictionary<string, WinUiLease> Discover()
@@ -44,7 +45,8 @@ internal sealed record WinUiLease(int Id, long Started, string Executable, long 
             var entry = JsonSerializer.Deserialize<WinUiLease>(bytes);
             bool existing = Path.GetFileName(file).StartsWith("existing-winui-", StringComparison.OrdinalIgnoreCase);
             return entry is { Id: > 0, Started: > 0, Window: > 0 } &&
-                (existing ? entry.Existing?.IsCurrent() == true : entry.Existing == null) &&
+                (existing ? entry.Existing?.IsCurrent() == true && entry.SurfaceRoot == null :
+                    entry.Existing == null && (entry.SurfaceRoot == null || WinUiResponse.ValidHandle(entry.SurfaceRoot))) &&
                 Local(entry.Cli) && Local(entry.Executable) && Path.GetFileName(entry.Cli) == "winapp.exe"
                 ? entry : null;
         }
@@ -54,9 +56,12 @@ internal sealed record WinUiLease(int Id, long Started, string Executable, long 
     private static bool Local(string? path) => !string.IsNullOrEmpty(path) &&
         Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\", StringComparison.Ordinal);
 
+    private bool HasSingleHost() => PinnedRoot == null ? VisibleWindow.UniqueFor(Id) == Window :
+        VisibleWindow.SingleWinUiHost(Id, (nint)Window);
+
     internal void Check(string file, Process app)
     {
-        if (app.HasExited || this != TryRead(file) || !Endpoint.IsCurrent() || VisibleWindow.UniqueFor(Id) != Window)
+        if (app.HasExited || this != TryRead(file) || !Endpoint.IsCurrent() || !HasSingleHost())
             throw new WinUiFault("WinUiWindowChanged");
     }
 }

@@ -45,12 +45,12 @@ internal static class InspectionSession
             pending = ReceiveAsync();
 #if NET8_0
             await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId, debugLaunch, attachedReuse,
-                catalogBindings: true)).ConfigureAwait(false);
+                catalogBindings: true, booleanWatches: true)).ConfigureAwait(false);
 #else
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
                 ModelCommands: true, CommandExecution: true, DecimalCommandParameter: true,
-                LayoutInvalidation: true, PropertyWatches: true,
+                LayoutInvalidation: true, PropertyWatches: true, BooleanWatches: true,
                 RoutedEvents: true, RenderStats: true, BindingRetention: true, BindingRows: true,
                 Scrolling: true, NestedScrolling: true, ResourceReports: reports ? true : null))
                 .ConfigureAwait(false);

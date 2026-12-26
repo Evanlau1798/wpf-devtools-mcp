@@ -4,8 +4,44 @@ namespace ContextChecks;
 
 internal static class WatchChecks
 {
+    private static async Task VerifyFlags(StackPanel parent, Client client)
+    {
+        var button = new Button { Name = "WatchButton" };
+        var peer = new Button();
+        parent.Children.Insert(0, button);
+        parent.Children.Insert(1, peer);
+        try
+        {
+            await Task.Delay(100);
+            string id = await client.Select("sdkName", button.Name);
+            foreach (string name in new[] { "IsEnabled", "IsHitTestVisible" })
+            {
+                var property = name == "IsEnabled" ? Button.IsEnabledProperty : Button.IsHitTestVisibleProperty;
+                var start = await client.Watch(id, propertyName: name);
+                string key = start.GetProperty("subscriptionId").GetString()!;
+                peer.SetValue(property, false);
+                button.SetValue(property, false);
+                button.SetValue(property, false);
+                button.SetValue(property, true);
+                var result = await client.Watch(id, "stop", key, propertyName: name);
+                if (!start.GetProperty("initial").GetBoolean() ||
+                    !result.GetProperty("changes").EnumerateArray().Select(x => x.GetProperty("value").GetBoolean())
+                        .SequenceEqual(new[] { false, true }))
+                    throw new InvalidOperationException($"Incorrect {name} transitions from {start.GetProperty("initial")}: {result.GetProperty("changes")}.");
+                await client.Watch(id, "read", key, error: "StaleSubscription", propertyName: name);
+            }
+            Console.WriteLine("WinUI watch: two Boolean properties, duplicate and peer excluded, stopped.");
+        }
+        finally
+        {
+            parent.Children.Remove(button);
+            parent.Children.Remove(peer);
+        }
+    }
+
     internal static async Task Verify(StackPanel parent, Client client)
     {
+        await VerifyFlags(parent, client);
         var field = new Border { Name = "WatchField", Width = 125 };
         var peer = new Border { Width = 125 };
         parent.Children.Insert(0, field);

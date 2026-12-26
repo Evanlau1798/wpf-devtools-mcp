@@ -96,7 +96,8 @@ internal sealed partial class PreviewSession : IDisposable
                     NamedButtons: reply.NamedButtons == true ? true : null) ||
                 !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
-                    reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost, reply.CatalogBindings == true) ||
+                    reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
+                    reply.CatalogBindings == true, reply.BooleanWatches == true) ||
                 !limited && reply.CatalogBindings != null ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
@@ -106,6 +107,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Updated != null || reply.Changed != null ||
                 reply.Invalidation != null || reply.LayoutInvalidation == false ||
                 reply.Route != null || reply.History != null || reply.PropertyWatches == false ||
+                reply.BooleanWatches != null && (reply.BooleanWatches != true || reply.PropertyWatches != true) ||
                 reply.Events != null || reply.RoutedEvents == false ||
                 reply.Frames != null || reply.RenderStats == false ||
                 reply.Retention != null || reply.BindingRetention == false ||
@@ -160,6 +162,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfInvalidation) capabilities = [.. capabilities, "invalidateLayout"];
             wpfWatches = reply.PropertyWatches == true;
             if (wpfWatches) capabilities = [.. capabilities, "watchDpChanges"];
+            wpfBooleanWatches = reply.BooleanWatches == true;
+            if (wpfBooleanWatches) capabilities = [.. capabilities, "watchBooleanChanges"];
             wpfEvents = reply.RoutedEvents == true;
             if (wpfEvents) capabilities = [.. capabilities, "routedEvents"];
             wpfFrames = reply.RenderStats == true;
@@ -290,7 +294,7 @@ internal sealed partial class PreviewSession : IDisposable
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
-            reply.PropertyWatches != null || (method == "watchProperty") != (reply.History != null) ||
+            reply.PropertyWatches != null || reply.BooleanWatches != null || (method == "watchProperty") != (reply.History != null) ||
             (method == "traceRoute") != (reply.Route != null) ||
             reply.RenderStats != null || (method == "renderStats") != (reply.Frames != null) ||
             reply.BindingRetention != null || (method is "retention" or "rowRetention") != (reply.Retention != null) ||
@@ -391,6 +395,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpfCommandDecimal = false;
         wpfInvalidation = false;
         wpfWatches = false;
+        wpfBooleanWatches = false;
         wpfEvents = false;
         wpfFrames = false;
         wpfRetention = false;

@@ -8,6 +8,23 @@ public sealed class PropertyWatchWireTests
 {
     private static readonly string Id = Guid.NewGuid().ToString("N");
 
+    [Theory]
+    [InlineData("IsEnabled")]
+    [InlineData("IsHitTestVisible")]
+    public void WatchBooleanDomainRejectsNonBooleanWireValues(string property)
+    {
+        var request = new WatchRequest(property, "read", Id, 0);
+        Assert.True(request.Valid());
+        var reply = new WatchReply("active", Id, property, 1, 9, 1, 0, [new(1, 4, 0)]);
+        Assert.True(reply.Valid(request));
+        Assert.False((reply with { Changes = [new(1, 4, 1)] }).Valid(request));
+        foreach (var invalid in new[] { 0.5, -1, 2, double.NaN, double.PositiveInfinity })
+        {
+            Assert.False((reply with { Initial = invalid }).Valid(request));
+            Assert.False((reply with { Changes = [new(1, 4, invalid)] }).Valid(request));
+        }
+    }
+
     [Fact]
     public void WatchReplyMustDescribeTheRequestedSequenceAndNumericDomain()
     {
@@ -31,6 +48,27 @@ public sealed class PropertyWatchWireTests
         Assert.False((valid with { Status = "StaleElement" }).Valid(request));
         Assert.False(new WatchReply("StaleSubscription", Changes: []).Valid(request));
         Assert.True(new WatchReply("StaleSubscription").Valid(request));
+    }
+
+    [Fact]
+    public void WatchBooleanHistoryCountsTransitionsAcrossTheOverflowBoundary()
+    {
+        var request = new WatchRequest("IsEnabled", "start", null, 0);
+        var history = new WatchHistory(request, 1);
+        Assert.True(history.Record(true));
+        for (int i = 0; i < 66; ++i)
+        {
+            Assert.True(history.Record(i % 2 != 0));
+            Assert.True(history.Record(i % 2 != 0));
+        }
+        var read = request with { Action = "read", SubscriptionId = history.Started().SubscriptionId };
+        var result = history.Read(read);
+        Assert.True(result.Valid(read));
+        Assert.Equal(66, result.LastSequence);
+        Assert.Equal(2, result.Missed);
+        Assert.False(history.Record(1.0));
+        Assert.Equal(0, result.Changes![0].Value);
+        Assert.Equal(1, result.Changes![^1].Value);
     }
 
     [Fact]

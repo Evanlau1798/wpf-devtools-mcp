@@ -24,6 +24,8 @@ internal sealed class WinUiWatch(FrameworkElement element, Func<bool> sameTarget
         if (history != null) return new("WatchActive");
         var dp = request.PropertyName switch
         {
+            "IsEnabled" when element is Microsoft.UI.Xaml.Controls.Control => Microsoft.UI.Xaml.Controls.Control.IsEnabledProperty,
+            "IsHitTestVisible" => UIElement.IsHitTestVisibleProperty,
             "Width" => FrameworkElement.WidthProperty,
             "Height" => FrameworkElement.HeightProperty,
             "MinWidth" => FrameworkElement.MinWidthProperty,
@@ -33,7 +35,7 @@ internal sealed class WinUiWatch(FrameworkElement element, Func<bool> sameTarget
             "Opacity" => UIElement.OpacityProperty,
             _ => null
         };
-        if (dp == null || element.GetValue(dp) is not double value || !request.Accepts(value))
+        if (dp == null || !request.TryRead(element.GetValue(dp), out double value))
             return new("WatchUnavailable");
         timer = element.DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(WatchHistory.Lifetime);
@@ -51,7 +53,7 @@ internal sealed class WinUiWatch(FrameworkElement element, Func<bool> sameTarget
         if (history is not { } active || dp != property) return;
         try
         {
-            if (sameTarget() && node.GetValue(dp) is double value && active.Record(value)) return;
+            if (sameTarget() && active.Record(node.GetValue(dp))) return;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {

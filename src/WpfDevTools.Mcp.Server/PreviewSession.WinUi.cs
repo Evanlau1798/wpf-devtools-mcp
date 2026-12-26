@@ -101,6 +101,7 @@ internal sealed partial class PreviewSession
             if (winSdk.DecimalCommandParameter) sdk.Add("decimalCommandParameter");
             if (winSdk.LayoutInvalidation) sdk.Add("invalidateLayout");
             if (winSdk.PropertyWatches) sdk.Add("watchDpChanges");
+            if (winSdk.BooleanWatches) sdk.Add("watchBooleanChanges");
             if (winSdk.RegisteredHandlers) sdk.Add("registeredHandlers");
             if (winSdk.EventTracing) sdk.Add("traceRoutedEvents");
             if (winSdk.RenderStats) sdk.Add("renderStats");

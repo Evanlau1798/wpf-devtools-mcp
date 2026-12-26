@@ -98,7 +98,8 @@ var options = new McpServerOptions
             "evidence after a full collection (default 100). Candidates are not proof of a leak.",
             session.FindBindingLeaks, false),
         Tool("watch_dp_changes", "Observe numeric Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight or " +
-            "Opacity on one current WPF element or WinUI SDK selection. Start by default. For action read, follow or " +
+            "Opacity on one current WPF element or WinUI SDK selection. With watchBooleanChanges, observe " +
+            "IsHitTestVisible or IsEnabled (WinUI Control only for IsEnabled). Start by default. For action read, follow or " +
             "stop repeat the same IDs and propertyName with subscriptionId and optional afterSequence " +
             "(exclusive, default 0). Last 64 callbacks, missed counts overwritten entries. Expires after 60 s. " +
             "Follow sends notifications/wpf-devtools/changes over 10 intervals of 100 ms plus transport time. " +

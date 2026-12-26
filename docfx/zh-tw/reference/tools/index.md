@@ -42,7 +42,7 @@
 | `scroll_to_element` | `targetId`, `elementId`，選填 `nested` | 預設在單一捲動區內顯示已建立的 WPF 或 WinUI 3 SDK 元素。WPF Inspector 或 WinUI SDK 提供 `nestedScroll` 且剛好兩層時，傳入 `nested=true`，核對 `before` 和 `after` 的內層及 `outer` 外層位置。可能執行應用程式碼。 |
 | `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
 | `find_binding_leaks` | `targetId`、`elementId`、`propertyName`，可選 `action`、`observationId`、`threshold`、`processId`、`sampleRows` | 取樣指定 WPF 或 WinUI 3 SDK 綁定的來源留存情況，預設門檻 100 個。重新整理 WPF 摘要或視覺樹前須先停止預設定時觀察。若連線提供 `bindingRows`，每次可傳 `sampleRows=true`，換列後重新選取同一個控制項。WinUI 用同一個 `sdkName` 直接重選，改選其他欄位會結束觀察，清單自動產生的列不適用。這個模式只在呼叫時取樣。 |
-| `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一數值屬性的監看。用 `follow` 接收通知。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆回呼。 持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
+| `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一屬性的監看。有 `watchBooleanChanges` 時可監看 `IsEnabled`（WinUI 僅限 Control）和 `IsHitTestVisible`。用 `follow` 接收通知。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆紀錄。持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。用 `follow` 接收通知。最多 60 秒，保留 64 筆節點回呼。 持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `get_event_handlers` | `targetId`、`elementId`、`eventName`，可選 `ownerType`、`declarationOnly`（預設 false） | 列出 WPF 單一元素的事件註冊，或 WinUI 3 SDK 持有的部分。請查 `complete` 和 `unavailable`。WinApp 有 `eventDeclaration` 時，`declarationOnly=true` 只查所選 TextBlock 是否明寫 `BringIntoViewRequested` 屬性，不能判斷目前的註冊。 |
 | `fire_routed_event` | 相同事件查詢參數及 `dispatchId` | 合成派送一次 WPF 路由事件。會執行應用程式碼，不能代替真實輸入。 |
@@ -193,7 +193,7 @@ $appId
 await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable, stopToken);
 ```
 
-採用 SDK 整合時，啟動應用程式。用 `get_processes` 和 `connect` 指定已知的程序和視窗，確認模式為 `wpf-sdk-net8`，再用 `ping` 核對 .NET 8.0.34 和 X64。以 `connect` 回傳的能力為準，可查具名按鈕、IsEnabled 限制鏈、視覺節點數、視覺樹、邏輯樹，並監測數值屬性變化。收到 `Unsupported` 後可沿用同一連線呼叫支援的工具。`disconnect` 結束本次連線，取消監聽或關窗才會停止接受新連線。
+採用 SDK 整合時，啟動應用程式。用 `get_processes` 和 `connect` 指定已知的程序和視窗，確認模式為 `wpf-sdk-net8`，再用 `ping` 核對 .NET 8.0.34 和 X64。以 `connect` 回傳的能力為準，可查具名按鈕、IsEnabled 限制鏈、視覺節點數、視覺樹、邏輯樹，並監測數值與布林屬性變化。收到 `Unsupported` 後可沿用同一連線呼叫支援的工具。`disconnect` 結束本次連線，取消監聽或關窗才會停止接受新連線。
 
 三種接入模式都先檢查 `connect` 的 `capabilities`。有 `bindings` 才能用 `get_bindings(targetId, recursive=true)` 掃描視窗，或用 `get_bindings(targetId, elementId, propertyName="Content")` 查選定按鈕。舊版 SDK 可能沒有這項能力。
 

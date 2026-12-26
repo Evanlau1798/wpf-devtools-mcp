@@ -61,6 +61,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteRequest? Trace = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteReply? Route = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BooleanWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null,
@@ -142,7 +143,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
             return false;
         if (LayoutInvalidation != null) return false;
         if (Reading != null || Edited != null || BindingUpdates != null || Updated != null) return false;
-        if (PropertyWatches != null || History != null) return false;
+        if (PropertyWatches != null || BooleanWatches != null || History != null) return false;
         if (EventTracing != null || Route != null || RenderStats != null || Frames != null) return false;
         if (BindingRetention != null || BindingRows != null || Cohort != null) return false;
         if (Scrolling != null || NestedScrolling != null || Scroll != null) return false;
@@ -279,6 +280,7 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (BindingUpdates != null && (Method != "connect" || BindingUpdates != true || DataInspection != true))
             return false;
         if (ModelRead != null || Edit != null || Update != null) return false;
+        if (BooleanWatches != null && (BooleanWatches != true || PropertyWatches != true)) return false;
         if (Watch != null || PropertyWatches != null &&
             (Method != "connect" || PropertyWatches != true || NamedElements != true)) return false;
         if (RenderStats != null && (Method != "connect" || RenderStats != true || NamedElements != true) ||

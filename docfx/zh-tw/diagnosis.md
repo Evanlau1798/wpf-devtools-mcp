@@ -252,15 +252,15 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 呼叫 `invalidate_layout(targetId, elementId)`。WPF 省略元素時作用於已連線視窗。WinUI 3 需要支援 `invalidateLayout` 的開發 SDK 及以 `sdkName` 選定的元素。工具只呼叫一次 `InvalidateMeasure`。收到 `Requested` 後，等待正常排版，再以 `get_layout_info` 查詢原元素。框架可能合併請求，重算後尺寸也可能相同。若收到 `LayoutInterrupted` 或失聯，請先核對畫面，勿自動重送。 WPF 版面要求可指定已載入且透明度為零的元素。
 
-## 監看數值屬性
+## 監看數值或布林屬性
 
-連線列出 `watchDpChanges` 時，可用 `watch_dp_changes` 監看單一元素。WPF 使用目前樹或摘要的元素代號。WinUI 3 以 `sdkName` 選取 SDK 內的具名元素。可選 `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight` 或 `Opacity`。自動尺寸會顯示為 `"NaN"`，無上限會顯示為 `"Infinity"`。
+連線列出 `watchDpChanges` 時，可用 `watch_dp_changes` 監看單一元素。WPF 使用目前樹或摘要的元素代號。WinUI 3 以 `sdkName` 選取 SDK 內的具名元素。可選 `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight` 或 `Opacity`。自動尺寸會顯示為 `"NaN"`，無上限會顯示為 `"Infinity"`。 若有 `watchBooleanChanges`，也能監看 `IsEnabled`（WinUI 僅限 `Control`）或 `IsHitTestVisible`。初始值和後續值都是 JSON 布林值，值改變時才增加序號。`true` 仍可能受到祖先或遮擋影響。布林監看請搭配同版 Server 與 SDK。新版 Server 仍可使用舊版的數值監看。
 
 1. 呼叫 `watch_dp_changes(targetId, elementId, propertyName="Width")`，保留回傳的 `subscriptionId` 及初始值 `initial`。同一視窗連線同時只保留一筆訂閱。
 2. 重現問題後，沿用相同目標、元素和屬性，帶入 `action="read"`、訂閱代號及 `afterSequence=0`。之後讀取可帶入上次的 `lastSequence`。讀取不會刪除紀錄，超前的序號會被拒絕。
 3. 改用 `action="stop"` 並帶入相同參數，取回最後一批紀錄並解除監看。過期或失效後不能再取回歷史。關閉連線也會解除監看。
 
-每筆紀錄包含順序、從開始經過的毫秒數、框架回呼當下的生效值。重複指定相同值可能不會產生通知，重入時也可能已讀到後續值。從開始起最多保留 60 秒內最新的 64 筆回呼。`missed` 只統計指定序號之後被覆蓋的筆數，無法計算未觸發通知的寫入。實例或資料身分改變、隱藏、卸載或重新選取都可能提早結束監看。WPF 重新查樹或摘要會停止監看。若 STDIO 用戶端可接收自訂通知，可將 `read` 改成 `follow`，監聽 `notifications/wpf-devtools/changes`（路由事件為 `notifications/wpf-devtools/visits`）。伺服器先讀取回呼紀錄，再讀十次，每次間隔 100 毫秒，另計處理時間。僅有新紀錄時才在回覆前傳送。等回覆後再呼叫其他工具，訂閱不因這次請求而停止或延長。請用 `notificationCount`、`lastSequence`、`missed` 核對實收批次。同一訂閱內以序號排序，不能依用戶端回呼順序推斷。漏收時以最後確認的游標讀取。取消請求可能結束整段連線。
+每筆紀錄包含順序、從開始經過的毫秒數、框架回呼當下的生效值。重複指定相同值可能不會產生通知，重入時也可能已讀到後續值。從開始起最多保留 60 秒內最新的 64 筆紀錄。`missed` 只統計指定序號之後被覆蓋的筆數，無法計算未觸發通知的寫入。實例或資料身分改變、隱藏、卸載或重新選取都可能提早結束監看。WPF 重新查樹或摘要會停止監看。若 STDIO 用戶端可接收自訂通知，可將 `read` 改成 `follow`，監聽 `notifications/wpf-devtools/changes`（路由事件為 `notifications/wpf-devtools/visits`）。伺服器先讀取回呼紀錄，再讀十次，每次間隔 100 毫秒，另計處理時間。僅有新紀錄時才在回覆前傳送。等回覆後再呼叫其他工具，訂閱不因這次請求而停止或延長。請用 `notificationCount`、`lastSequence`、`missed` 核對實收批次。同一訂閱內以序號排序，不能依用戶端回呼順序推斷。漏收時以最後確認的游標讀取。取消請求可能結束整段連線。
 
 ## 調查綁定來源留存
 
@@ -295,7 +295,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 2. 重現操作。以原參數加上訂閱代號、`action="read"` 和 `afterSequence=0` 讀取。下次沿用上次的 `lastSequence` 作為游標。以 `action="stop"` 取回最後一批並解除監聽。
 3. 按序閱讀 `visits`。每筆代表監聽節點的一次回呼，含已處理的事件。`distance` 是沿視覺樹向上幾層，選取元素為零。`handled` 是當下的處理狀態。不收集事件內容與按鍵值。
 
-一次只追蹤一種事件，最長 60 秒，保留最近 64 筆回呼。`missed` 計算游標之後已覆寫的筆數。同一路由可能分布在不同批次。紀錄沒有逐次派送的識別碼，也無法據此判定特定應用處理常式有執行。僅監聽視覺路徑上的 UI 元素。直接事件只監聽選取元素。選取消失、逾時或中斷連線可能使未讀紀錄失效。需要通知時可用 `action="follow"`，用法見「監看數值屬性」。
+一次只追蹤一種事件，最長 60 秒，保留最近 64 筆回呼。`missed` 計算游標之後已覆寫的筆數。同一路由可能分布在不同批次。紀錄沒有逐次派送的識別碼，也無法據此判定特定應用處理常式有執行。僅監聽視覺路徑上的 UI 元素。直接事件只監聽選取元素。選取消失、逾時或中斷連線可能使未讀紀錄失效。需要通知時可用 `action="follow"`，用法見「監看數值或布林屬性」。
 
 **WinUI 3 註冊清單。** 有 `registeredHandlers` 能力時，先以 `sdkName` 選取元素，再呼叫 `get_event_handlers`，例如指定 `eventName="BringIntoViewRequested"`。也支援 Tapped、KeyDown、KeyUp、PreviewKeyDown、PreviewKeyUp。SDK 依註冊順序列出應用程式透過 `WinUiRoutedHandler` 掛上的處理常式。例如元素載入後，在 UI 執行緒保留 `new WinUiRoutedHandler(panel, "Tapped", "OpenDetails", new TappedEventHandler(OnTapped), handledEventsToo: true)`，不要再另外掛一次。每個元素最多 48 筆，同一事件的識別鍵須唯一且不含敏感資料（ASCII 字母開頭，限英數及底線，最多 64 字元）。請在同一執行緒 Dispose，元素卸載也會解除。`scope="sdkRegistrations"` 固定回覆 `complete=false`。即使清單是空的，應用程式仍可能有其他處理常式。查詢不觸發事件，也不提供 `dispatchId`。若 WinApp 有 `eventDeclaration`，以 `name` 與 `automationId` 選取 TextBlock，再用 `get_event_handlers` 指定 `eventName="BringIntoViewRequested"` 和 `declarationOnly=true`。`attribute=Present` 或 `Absent` 只表示核實過的自閉合 XAML 標記中有無這個直接屬性，屬性可分行書寫。程式可以解除原始註冊，也可以另行新增，因此 `currentRegistration` 和 `invocation` 都是 `Unknown`。只接受簡單的處理常式識別字，不會回傳名稱。無法核實的標記回 `SourceUnavailable`。
 ## 查 WPF 路由事件

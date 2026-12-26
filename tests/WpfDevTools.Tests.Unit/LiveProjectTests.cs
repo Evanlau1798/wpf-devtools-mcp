@@ -33,7 +33,8 @@ public sealed partial class McpProcessTests
                     "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree",
                     "nameScope", "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain",
                     "layoutInfo", "clippingInfo", "highlightElement", "elementScreenshot", "modelCommands", "evaluateCommands",
-                    "decimalCommandParameter", "executeCommand", "invalidateLayout", "watchDpChanges", "routedEvents", "renderStats",
+                    "decimalCommandParameter", "executeCommand", "invalidateLayout", "watchDpChanges", "watchBooleanChanges",
+                    "routedEvents", "renderStats",
                     "bindingRetention", "bindingRows", "scrollToElement", "nestedScroll" },
                 connected.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()));
             string targetId = connected.GetProperty("targetId").GetString()!;

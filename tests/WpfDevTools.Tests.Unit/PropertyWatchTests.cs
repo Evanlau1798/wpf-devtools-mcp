@@ -9,6 +9,38 @@ public sealed partial class McpProcessTests
     private const string WatchTool = "watch_dp_changes";
 
     [WpfFact]
+    public async Task PropertyWatchReturnsEffectiveBooleanValuesWithoutPeerOrDuplicateChanges()
+    {
+        var panel = new StackPanel();
+        var peer = new Border();
+        panel.Children.Add(peer);
+        await WithPropertyTarget(panel, async (client, targetId, elementId) =>
+        {
+            foreach (var propertyName in new[] { "IsEnabled", "IsHitTestVisible" })
+            {
+                var property = propertyName == "IsEnabled" ? Panel.IsEnabledProperty : Panel.IsHitTestVisibleProperty;
+                var started = await client.Tool(WatchTool, new { targetId, elementId, propertyName });
+                Assert.True(started.GetProperty("initial").GetBoolean());
+                var subscriptionId = started.GetProperty("subscriptionId").GetString();
+                peer.SetValue(property, false);
+                panel.SetValue(property, false);
+                panel.SetValue(property, false);
+                panel.SetValue(property, true);
+                var read = new { targetId, elementId, propertyName, action = "read", subscriptionId };
+                var history = await client.Tool(WatchTool, read);
+                Assert.Equal(new[] { false, true }, history.GetProperty("changes").EnumerateArray()
+                    .Select(change => change.GetProperty("value").GetBoolean()));
+                var end = await client.Tool(WatchTool, read with { action = "stop" });
+                Assert.Equal(2, end.GetProperty("lastSequence").GetInt64());
+                panel.SetValue(property, false);
+                var stale = await client.Tool(WatchTool, read, false);
+                Assert.Equal("StaleSubscription", stale.GetProperty("code").GetString());
+                panel.ClearValue(property);
+            }
+        });
+    }
+
+    [WpfFact]
     public async Task PropertyWatchRecordsTheBurstAndReturnsOnlyTheRequestedInterval()
     {
         var panel = new StackPanel { Width = 125 };

@@ -14,6 +14,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool NamedElements { get; private set; }
     internal bool LayoutGeometry { get; private set; }
     internal bool LayoutInvalidation { get; private set; }
+    internal bool BooleanWatches { get; private set; }
     internal bool PropertyWatches { get; private set; }
     internal bool EventTracing { get; private set; }
     internal bool RenderStats { get; private set; }
@@ -56,6 +57,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.NamedElements = hello.NamedElements == true;
             client.LayoutGeometry = hello.LayoutGeometry == true;
             client.LayoutInvalidation = hello.LayoutInvalidation == true;
+            client.BooleanWatches = hello.BooleanWatches == true;
             client.PropertyWatches = hello.PropertyWatches == true;
             client.EventTracing = hello.EventTracing == true;
             client.RenderStats = hello.RenderStats == true;

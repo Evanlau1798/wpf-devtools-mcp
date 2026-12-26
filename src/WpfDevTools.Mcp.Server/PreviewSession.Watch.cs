@@ -8,6 +8,7 @@ namespace WpfDevTools.Mcp.Server;
 internal sealed partial class PreviewSession
 {
     private bool wpfWatches;
+    private bool wpfBooleanWatches;
 
     public Task<CallToolResult> WatchProperty(string targetId, string elementId, string propertyName,
         CancellationToken cancellationToken, string action = "start", string? subscriptionId = null,
@@ -22,6 +23,8 @@ internal sealed partial class PreviewSession
         var request = new WatchRequest(propertyName, operation, subscriptionId, cursor);
         if (!request.Valid())
             return Failure("InvalidWatch", "Use a listed property. Start without a subscription. Read or stop with its ID and a nonnegative cursor.");
+        if (request.IsBoolean && !(HasWinUi ? winSdk?.BooleanWatches == true : wpfBooleanWatches))
+            return Failure("Unsupported", "Use a provider with watchBooleanChanges.");
         if (HasWinUi)
         {
             if (winSdk?.PropertyWatches != true)
@@ -62,9 +65,11 @@ internal sealed partial class PreviewSession
             return Result(new
             {
                 success = true, source, targetId, elementId, propertyName, reply.Status, reply.SubscriptionId,
-                initial = double.IsFinite(initial) ? (object)initial : double.IsNaN(initial) ? "NaN" : "Infinity",
+                initial = request.IsBoolean ? initial == 1 : double.IsFinite(initial) ? (object)initial : double.IsNaN(initial) ? "NaN" : "Infinity",
                 reply.ElapsedMs, lifetimeMs = WatchHistory.Lifetime, capacity = WatchHistory.Capacity,
-                reply.LastSequence, reply.Missed, reply.Changes
+                reply.LastSequence, reply.Missed,
+                changes = request.IsBoolean ? (object)reply.Changes.Select(change =>
+                    new { change.Sequence, change.ElapsedMs, value = change.Value == 1 }).ToArray() : reply.Changes
             });
         }
     }

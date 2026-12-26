@@ -25,6 +25,8 @@ public sealed partial class WindowInspection
             return new("StaleElement");
         var property = request.PropertyName switch
         {
+            "IsEnabled" => UIElement.IsEnabledProperty,
+            "IsHitTestVisible" => UIElement.IsHitTestVisibleProperty,
             "Width" => FrameworkElement.WidthProperty,
             "Height" => FrameworkElement.HeightProperty,
             "MinWidth" => FrameworkElement.MinWidthProperty,
@@ -35,7 +37,7 @@ public sealed partial class WindowInspection
             _ => null
         };
         if (property == null || DependencyPropertyDescriptor.FromProperty(property, typeof(FrameworkElement))
-            is not { } descriptor || target.GetValue(property) is not double value || !request.Accepts(value))
+            is not { } descriptor || !request.TryRead(target.GetValue(property), out double value))
             return new("WatchUnavailable");
         cancellation.ThrowIfCancellationRequested();
         var next = new PropertyObserver(this, id, path, target, property, descriptor, new(request, value));
@@ -99,7 +101,7 @@ public sealed partial class WindowInspection
             if (!ReferenceEquals(owner.observing, this)) return;
             try
             {
-                if (Current() && element.GetValue(property) is double value && History.Record(value)) return;
+                if (Current() && History.Record(element.GetValue(property))) return;
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {

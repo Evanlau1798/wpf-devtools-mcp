@@ -168,7 +168,8 @@ public static class WinUiInspectionHost
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
-                        LayoutInvalidation = true, PropertyWatches = true, EventTracing = true, RenderStats = true,
+                        LayoutInvalidation = true, PropertyWatches = true, BooleanWatches = true,
+                        EventTracing = true, RenderStats = true,
                         BindingRetention = true, BindingRows = true, Scrolling = true, NestedScrolling = true,
                         ContentTrees = true, XamlSnippets = true, ButtonState = true,
                         DeclaredNames = true, PropertyMetadata = true, ExplicitStyles = true, LayoutBindings = true,

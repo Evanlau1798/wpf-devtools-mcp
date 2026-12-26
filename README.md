@@ -39,6 +39,8 @@ Use `get_visual_count(targetId)` for a WPF window or a WinUI DevTools surface. S
 
 ## Try the WPF source build
 
+For an existing .NET 8 project, follow [Inspect a .NET 8 WPF app](#inspect-a-net-8-wpf-app).
+
 Use Windows x64 and .NET 10. Run `dotnet restore --locked-mode` and `dotnet build --no-restore`. Register the absolute path of `src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/WpfDevTools.Mcp.Server.exe` with your MCP host over STDIO.
 
 **Already running and cannot restart?** For your own trusted local .NET 10 x64 WPF development project, leave the app and its MCP server running. From the host, start a PowerShell 7.2+ job for the specific project output. No project edits or startup settings are needed.
@@ -149,6 +151,48 @@ $preview.ManifestHash
 ```
 
 Keep the hash separately. Use `$preview.Server` for STDIO and the SDK listener. For another build choose another name. To switch back, verify the original slot, disconnect the current target and start a fresh session with the original paths. [How to switch builds](https://wpf-mcptools.evanlau1798.com/reference/tools/#private-builds)
+
+## Inspect a .NET 8 WPF app
+
+Use this SDK only for trusted, self-contained Windows x64 WPF development builds on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep the SDK out of production. This requires rebuilding the app. Launch and late attach still require .NET 10.
+
+Run these commands from the repository root with PowerShell 7.4+ and the .NET 10 SDK. Stop on errors and choose a fresh slot name each time.
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+dotnet restore src/WpfDevTools.Wpf8 --locked-mode
+dotnet build src/WpfDevTools.Wpf8 -c Release --no-restore
+$slot = ./scripts/ci/Invoke-PreviewLayout.ps1 -Stage -Wpf8 -Name wpf8
+$slot.Server
+$slot.Wpf8Sdk
+$slot.ManifestHash
+```
+
+Save the hash separately. Register `$slot.Server` as the test host's STDIO command. In your development app, reference **only the DLL at `$slot.Wpf8Sdk`** from this slot. It includes the inspector and its JSON dependencies. Keep the app's JSON references unchanged.
+
+From the window's `Loaded` handler, start the listener once on the UI thread. Set `serverExecutable` to the absolute path printed by `$slot.Server`. Use your own cancellation token or `CancellationToken.None` for the window lifetime. Handle errors from the returned task. It stays pending while the listener is available.
+
+```csharp
+await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable, stopToken);
+```
+
+Run the app. Use `get_processes` and `connect` with the known process and window. Expect `wpf-sdk-net8`. Check `ping` for .NET 8.0.34 and X64. Follow the capabilities from `connect`. Inspect named buttons, their IsEnabled chain, visual counts, visual and logical trees, and numeric property changes. Binding inspection and edits are unavailable. After `Unsupported`, keep the connection and choose a supported tool. `disconnect` ends the session. Cancel the listener or close the window to stop accepting connections.
+
+To check a disabled button, call `get_ui_summary(targetId)` and match the intended button by name and location. Pass its `elementId` to `get_interaction_readiness(targetId, elementId)`. Follow `path` from the button to its parents. A parent with `localValue=false` can disable a button even if the button has `localValue=true`.
+
+The optional local HTTP build also works with the .NET 8 SDK. For that combination, add `-p:LocalHttp=true` to the solution restore and build above, then stage with `-LocalHttp -Wpf8`. Use the [private Host protocol](docfx/reference/tools/index.md#local-event-transport). After `connect`, use `ping`, `get_visual_tree`, `watch_dp_changes` and `disconnect`. Only use tools present in both the transport and the connected window. Use STDIO for the button summary and IsEnabled chain.
+
+### Run the WPF 8 isolation checks
+
+On a development machine with the prerequisites above, run these checks separately from other window tests. They open a test window, exercise the embedded inspector, and check that the app keeps JSON 8 and can release the inspector after cancellation.
+
+```powershell
+dotnet restore tests/Wpf8/IsolationChecks --locked-mode
+dotnet build tests/Wpf8/IsolationChecks -c Release --no-restore
+dotnet run --project tests/Wpf8/IsolationChecks -c Release --no-build
+./tests/PreviewLayout.Checks.ps1 -Wpf8
+```
 
 ## Build the documentation
 

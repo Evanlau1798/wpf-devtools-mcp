@@ -93,6 +93,39 @@ $preview.ManifestHash
 - 要測試本機事件傳輸，還原及建置都要加上 `-p:LocalHttp=true`，建立預覽副本時再加 `-LocalHttp`。主機還需要 ASP.NET Core 10 執行階段。這個選項不會啟動監聽。
 - 下一版另取名稱。要切回舊版，先用原雜湊值驗證舊版目錄，接著中斷目標連線、停用應用程式目前的監聽，再用舊版路徑重新開啟測試主機和監聽。若 SDK 版本不同，先重建測試應用程式。請重新選取目標，舊代號不能沿用。
 
+<a id="wpf8"></a>
+
+## 檢查 .NET 8 WPF 應用程式
+
+僅供受信任的 Windows x64 自含式 **.NET 8.0.34** WPF 開發程式使用。[.NET 8 已停止支援](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，請勿把 SDK 放入正式產品。使用前須重建開發程式。偵錯啟動和事後接入仍須 .NET 10。
+
+使用 PowerShell 7.4 以上版本和 .NET 10 SDK，在儲存庫根目錄執行以下命令。遇到錯誤就先停止。每次請使用新的組建名稱。
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+dotnet restore src/WpfDevTools.Wpf8 --locked-mode
+dotnet build src/WpfDevTools.Wpf8 -c Release --no-restore
+$slot = ./scripts/ci/Invoke-PreviewLayout.ps1 -Stage -Wpf8 -Name wpf8
+$slot.Server
+$slot.Wpf8Sdk
+$slot.ManifestHash
+```
+
+將雜湊另存。在測試用 MCP 主機把 `$slot.Server` 設為 STDIO 命令。開發程式從這份組建**只參照 `$slot.Wpf8Sdk` 指向的 DLL**。SDK 已內含 Inspector 和獨立的 JSON 相依套件，保留應用程式原有的 JSON 參照。
+
+在視窗的 `Loaded` 事件處理常式中，從 UI 執行緒啟動一次監聽。將 `serverExecutable` 設成 `$slot.Server` 印出的絕對路徑。`stopToken` 可使用您管理的取消權杖，或用 `CancellationToken.None` 監聽到關窗為止。請處理回傳工作的例外。監聽期間工作會持續執行。
+
+```csharp
+await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable, stopToken);
+```
+
+啟動應用程式。用 `get_processes` 和 `connect` 指定已知的程序和視窗，確認模式為 `wpf-sdk-net8`，再用 `ping` 核對 .NET 8.0.34 和 X64。以 `connect` 回傳的能力為準，可查具名按鈕、IsEnabled 限制鏈、視覺節點數、視覺樹、邏輯樹，並監測數值屬性變化。尚未提供 Binding 診斷或編輯。收到 `Unsupported` 後可沿用同一連線呼叫支援的工具。`disconnect` 結束本次連線，取消監聽或關窗才會停止接受新連線。
+
+檢查按鈕為何停用時，先呼叫 `get_ui_summary(targetId)`，用名稱和位置確認按鈕，再將它的 `elementId` 傳給 `get_interaction_readiness(targetId, elementId)`。從 `path` 的按鈕往父層查找。即使按鈕的 `localValue=true`，父層的 `localValue=false` 仍可能讓它停用。
+
+如需搭配本機 HTTP，請在上方方案的還原與建置指令加上 `-p:LocalHttp=true`，建立組建時同時指定 `-LocalHttp -Wpf8`。依下方流程使用 Host 私有管道。`connect` 後僅使用傳輸和該視窗都支援的工具，可用 `ping`、`get_visual_tree`、`watch_dp_changes` 和 `disconnect`。查詢按鈕摘要和 IsEnabled 限制鏈請走 STDIO。
+
 ## 本機事件傳輸
 
 要使用完整工具清單，請走 STDIO。若 Host 要讓 HTTP 客戶端監測**一個已知的開發視窗**，可選配 ASP.NET Core 10 共用執行階段，建置同一個執行檔。這是單次本機診斷，不是共用服務。Host 必須持有私有管道，只有網址或瀏覽器不能建立連線。

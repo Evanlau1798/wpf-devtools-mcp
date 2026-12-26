@@ -64,6 +64,14 @@ internal static class InspectionProtocol
 {
     internal const int MaxHighlightMilliseconds = 30_000;
 
+    internal const string Wpf8Mode = "wpf-sdk-net8";
+
+    internal static InspectionResponse Wpf8Hello(Guid target) =>
+        new(1, target, Mode: Wpf8Mode, PropertyWatches: true);
+
+    internal static bool SupportsWpf8(string method) =>
+        method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty";
+
     // Explicit command operations never authorize a binding getter read.
     internal static bool SupportsAttach(string method) =>
         IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands" or "executeCommand"

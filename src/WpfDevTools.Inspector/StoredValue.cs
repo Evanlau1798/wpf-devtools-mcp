@@ -18,11 +18,21 @@ internal static class StoredValue
     internal static object? LocalExpression(DependencyObject node, DependencyProperty property) =>
         Local?.Invoke(node, property);
 
+#if NET8_0
+    internal static bool Available => Read != null && Local != null;
+#endif
+
     private static Func<DependencyObject, DependencyProperty, object?>? Bind(bool raw)
     {
         var target = typeof(DependencyObject);
         var wpf = target.Assembly;
+#if NET8_0
+        if (wpf.GetName().Version?.Major != 8 ||
+            wpf.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                .StartsWith("8.0.34-servicing.", StringComparison.Ordinal) != true ||
+#else
         if (wpf.GetName().Version?.Major != 10 ||
+#endif
             wpf.GetType("System.Windows.EntryIndex") is not { } index ||
             wpf.GetType("System.Windows.EffectiveValueEntry") is not { } entry ||
             wpf.GetType("System.Windows.RequestFlags") is not { IsEnum: true } flags ||

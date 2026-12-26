@@ -93,6 +93,37 @@ $preview.ManifestHash
 - For the opt-in event transport, pass `-p:LocalHttp=true` to **both** restore and build, then add `-LocalHttp` when staging. The host also needs the ASP.NET Core 10 runtime. The flag does not start a listener.
 - Stage the next build under another name. To roll back, verify the retained slot with its original digest, disconnect, stop the current app listener and reopen the test host and listener using the retained paths. Rebuild the test app if its SDK changed. Select the target again. Old IDs cannot move with the session.
 
+## Inspect a .NET 8 WPF app
+
+Use this SDK only for trusted, self-contained Windows x64 WPF development builds on **.NET 8.0.34**. [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). Keep the SDK out of production. This requires rebuilding the app. Launch and late attach still require .NET 10.
+
+Run these commands from the repository root with PowerShell 7.4+ and the .NET 10 SDK. Stop on errors and choose a fresh slot name each time.
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+dotnet restore src/WpfDevTools.Wpf8 --locked-mode
+dotnet build src/WpfDevTools.Wpf8 -c Release --no-restore
+$slot = ./scripts/ci/Invoke-PreviewLayout.ps1 -Stage -Wpf8 -Name wpf8
+$slot.Server
+$slot.Wpf8Sdk
+$slot.ManifestHash
+```
+
+Save the hash separately. Register `$slot.Server` as the test host's STDIO command. In your development app, reference **only the DLL at `$slot.Wpf8Sdk`** from this slot. It includes the inspector and its JSON dependencies. Keep the app's JSON references unchanged.
+
+From the window's `Loaded` handler, start the listener once on the UI thread. Set `serverExecutable` to the absolute path printed by `$slot.Server`. Use your own cancellation token or `CancellationToken.None` for the window lifetime. Handle errors from the returned task. It stays pending while the listener is available.
+
+```csharp
+await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable, stopToken);
+```
+
+Run the app. Use `get_processes` and `connect` with the known process and window. Expect `wpf-sdk-net8`. Check `ping` for .NET 8.0.34 and X64. Follow the capabilities from `connect`. Inspect named buttons, their IsEnabled chain, visual counts, visual and logical trees, and numeric property changes. Binding inspection and edits are unavailable. After `Unsupported`, keep the connection and choose a supported tool. `disconnect` ends the session. Cancel the listener or close the window to stop accepting connections.
+
+To check a disabled button, call `get_ui_summary(targetId)` and match the intended button by name and location. Pass its `elementId` to `get_interaction_readiness(targetId, elementId)`. Follow `path` from the button to its parents. A parent with `localValue=false` can disable a button even if the button has `localValue=true`.
+
+The optional local HTTP build also works with the .NET 8 SDK. For that combination, add `-p:LocalHttp=true` to the solution restore and build above, then stage with `-LocalHttp -Wpf8`. Use the private Host protocol below. After `connect`, use `ping`, `get_visual_tree`, `watch_dp_changes` and `disconnect`. Only use tools present in both the transport and the connected window. Use STDIO for the button summary and IsEnabled chain.
+
 ## Local event transport
 
 Use STDIO for the full catalog. A Host that needs an HTTP client for **one known development window** can build the same executable with the ASP.NET Core 10 shared runtime. This is a local diagnostic session, not a shared service. Use private redirected pipes. A browser or a manually entered URL alone cannot open a session.

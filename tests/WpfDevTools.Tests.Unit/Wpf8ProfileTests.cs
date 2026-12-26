@@ -1,0 +1,34 @@
+using WpfDevTools.Inspector;
+using Xunit;
+
+namespace WpfDevTools.Tests.Unit;
+
+public class Wpf8ProfileTests
+{
+    [Fact]
+    public void RestrictedSdkHasAnExactHandshake()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal(new InspectionResponse(1, id, Mode: "wpf-sdk-net8", PropertyWatches: true),
+            InspectionProtocol.Wpf8Hello(id));
+    }
+
+    [Theory]
+    [InlineData("summary", true)]
+    [InlineData("inspect", true)]
+    [InlineData("ping", true)]
+    [InlineData("tree", true)]
+    [InlineData("logical", true)]
+    [InlineData("count", true)]
+    [InlineData("watchProperty", true)]
+    [InlineData("fields", false)]
+    [InlineData("number", false)]
+    [InlineData("binding", false)]
+    [InlineData("metadata", false)]
+    [InlineData("screenshot", false)]
+    [InlineData("invalidateLayout", false)]
+    [InlineData("executeCommand", false)]
+    [InlineData("future", false)]
+    public void OnlyVerifiedMethodsCrossThePipe(string method, bool allowed) =>
+        Assert.Equal(allowed, InspectionProtocol.SupportsWpf8(method));
+}

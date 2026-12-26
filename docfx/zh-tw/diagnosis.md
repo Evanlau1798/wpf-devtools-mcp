@@ -14,7 +14,7 @@
 
 工具是否需要確認由 MCP 主機決定，DevTools 不會另外彈窗。SDK 會核對實際 Server 執行檔路徑。兩個框架都核對 Windows 使用者 SID、完整性 SID 與 Windows 工作階段（Process.SessionId）。請使用同一互動桌面。未驗證同一工作階段內不同登入身分之間的隔離。能以您的身分執行該 Server 的其他用戶端，也能查詢已啟用的視窗。
 
-任務已指定程序或視窗時，請在 `connect` 帶入已知的 `processId`、`windowHandle` 或兩者，也可搭配 `framework="winui"`。這些條件只會縮小已啟用的候選範圍。收到 `TargetNotEnabled` 時，保留原程序並停止，不要省略條件重試或自行另開程式。WPF 直接整合 SDK 會回報 `wpf-sdk`，透過偵錯啟動則為 `wpf-launch`。請一併重建 Server 與 Inspector。
+任務已指定程序或視窗時，請在 `connect` 帶入已知的 `processId`、`windowHandle` 或兩者，也可搭配 `framework="winui"`。這些條件只會縮小已啟用的候選範圍。收到 `TargetNotEnabled` 時，保留原程序並停止，不要省略條件重試或自行另開程式。.NET 10 WPF 直接整合 SDK 會回報 `wpf-sdk`，透過偵錯啟動則為 `wpf-launch`。請一併重建 Server 與 Inspector。自含式 .NET 8.0.34 x64 開發程式請用[隔離式 WPF SDK](reference/tools/index.md#wpf8)。模式為 `wpf-sdk-net8`，請先核對 `connect` 回傳的能力，再選用下方的診斷步驟。
 
 如果想先列出候選視窗，WPF 可呼叫 `get_processes()`，WinUI 3 則用 `get_processes(framework="winui")`。清單只列已提供診斷端點的視窗，每筆包含程序代號、視窗控制代碼及執行檔名稱，省略完整路徑與視窗標題。清單本身無法保證可連線。可沿用 `connect` 的 `processId` 與 `windowHandle` 縮小範圍。判定視窗不存在前須先確認 `truncated`。
 

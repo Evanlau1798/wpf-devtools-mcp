@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Inspector/**</DefaultItemExcludes>
+    <Payload>Inspector/bin/$(Configuration)/$(TargetFramework)</Payload>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Inspector/Inspector.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <EmbeddedResource Include="$(Payload)/WpfDevTools.Inspector.dll;$(Payload)/System.Text.Json.dll;$(Payload)/System.Text.Encodings.Web.dll;$(Payload)/System.IO.Pipelines.dll"
+                      LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

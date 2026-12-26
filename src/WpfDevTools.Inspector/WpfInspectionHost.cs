@@ -32,6 +32,9 @@ public static class WpfInspectionHost
         if (!Path.IsPathFullyQualified(serverExecutable) ||
             !ServerName.Equals(Path.GetFileName(serverExecutable), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Expected an absolute path to {ServerName}.", nameof(serverExecutable));
+#if NET8_0
+        if (!StoredValue.Available) throw new PlatformNotSupportedException("Unsupported WindowsBase property storage.");
+#endif
         return WindowEndpoint.ListenAsync(window, Path.GetFullPath(serverExecutable), stop);
     }
 }

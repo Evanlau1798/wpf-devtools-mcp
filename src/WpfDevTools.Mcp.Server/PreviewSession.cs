@@ -21,6 +21,8 @@ internal sealed partial class PreviewSession : IDisposable
     private Guid grant;
     private string? address;
     private long sequence;
+    private bool wpf8;
+    private sealed class UnsupportedWpf8Method : Exception;
 
     private readonly Dictionary<string, (WindowEndpoint Window, Guid? Registration)> candidates = new(StringComparer.Ordinal);
     private long choicesIssued;
@@ -81,7 +83,8 @@ internal sealed partial class PreviewSession : IDisposable
             await InspectionProtocol.WriteAsync(pipe, new InspectionRequest(1, "connect", Guid.Empty, null), token);
             var reply = await InspectionProtocol.ReadAsync<InspectionResponse>(pipe, token);
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
+                reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach" or InspectionProtocol.Wpf8Mode) ||
+                reply.Mode == InspectionProtocol.Wpf8Mode && reply != InspectionProtocol.Wpf8Hello(reply.TargetId) ||
                 (reply.Mode == "wpf-attach") != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
@@ -116,7 +119,9 @@ internal sealed partial class PreviewSession : IDisposable
             }
             grant = reply.TargetId;
             address = Guid.NewGuid().ToString("N");
-            string[] capabilities = ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
+            wpf8 = reply.Mode == InspectionProtocol.Wpf8Mode;
+            string[] capabilities = wpf8 ? ["namedButtons", "isEnabled", "visualCount", "visualTree", "logicalTree"] :
+                ["namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
                 "highlightElement", "elementScreenshot"];
@@ -240,6 +245,7 @@ internal sealed partial class PreviewSession : IDisposable
         BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null,
         RoutedQuery? routed = null, RouteRequest? trace = null, RetentionRequest? retention = null)
     {
+        if (wpf8 && !InspectionProtocol.SupportsWpf8(method)) throw new UnsupportedWpf8Method();
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
             highlightMilliseconds, command, read, edit, update, change, watch, Trace: trace, Routed: routed, Retention: retention);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
@@ -284,6 +290,10 @@ internal sealed partial class PreviewSession : IDisposable
             limit.Token.ThrowIfCancellationRequested();
             return result;
         }
+        catch (UnsupportedWpf8Method)
+        {
+            return Failure("Unsupported", "Use the capabilities listed by connect for this .NET 8 WPF window.");
+        }
         catch (OperationCanceledException)
         {
             Reset();
@@ -317,6 +327,7 @@ internal sealed partial class PreviewSession : IDisposable
         selected = null;
         address = null;
         grant = default;
+        wpf8 = false;
         wpfModelCommands = false;
         wpfExecution = false;
         wpfCommandDecimal = false;

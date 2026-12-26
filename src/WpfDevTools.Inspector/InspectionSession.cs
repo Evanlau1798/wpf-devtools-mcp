@@ -43,6 +43,9 @@ internal static class InspectionSession
             bool reports = !attachedReuse.HasValue && !debugLaunch && StaticResourceReports.OptedIn(window);
             scope = new WindowInspection(window) { IncludeResourceReports = reports };
             pending = ReceiveAsync();
+#if NET8_0
+            await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId)).ConfigureAwait(false);
+#else
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
                 ModelCommands: true, CommandExecution: true, DecimalCommandParameter: true,
@@ -50,6 +53,7 @@ internal static class InspectionSession
                 RoutedEvents: true, RenderStats: true, BindingRetention: true, BindingRows: true,
                 Scrolling: true, NestedScrolling: true, ResourceReports: reports ? true : null))
                 .ConfigureAwait(false);
+#endif
 
             for (long id = 2; !token.IsCancellationRequested; id++)
             {
@@ -62,7 +66,11 @@ internal static class InspectionSession
                 }
 
                 pending = ReceiveAsync();
+#if NET8_0
+                if (!InspectionProtocol.SupportsWpf8(request.Method))
+#else
                 if (attachedReuse.HasValue && !InspectionProtocol.SupportsAttach(request.Method))
+#endif
                 {
                     await ReplyAsync(new(id, targetId, "Unsupported")).ConfigureAwait(false);
                     continue;

@@ -106,6 +106,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Image != null || reply.Command != null || reply.Reading != null || reply.Edited != null ||
                 reply.Updated != null || reply.Changed != null ||
                 reply.Invalidation != null || reply.LayoutInvalidation == false ||
+                reply.BindingStatuses != null || reply.BindingStatusWatches == false ||
                 reply.Route != null || reply.History != null || reply.PropertyWatches == false ||
                 reply.BooleanWatches != null && (reply.BooleanWatches != true || reply.PropertyWatches != true) ||
                 reply.Events != null || reply.RoutedEvents == false ||
@@ -162,6 +163,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfInvalidation) capabilities = [.. capabilities, "invalidateLayout"];
             wpfWatches = reply.PropertyWatches == true;
             if (wpfWatches) capabilities = [.. capabilities, "watchDpChanges"];
+            wpfBindingStatuses = reply.BindingStatusWatches == true;
+            if (wpfBindingStatuses) capabilities = [.. capabilities, "watchBindingStatus"];
             wpfBooleanWatches = reply.BooleanWatches == true;
             if (wpfBooleanWatches) capabilities = [.. capabilities, "watchBooleanChanges"];
             wpfEvents = reply.RoutedEvents == true;
@@ -294,6 +297,7 @@ internal sealed partial class PreviewSession : IDisposable
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
+            reply.BindingStatusWatches != null || (method == "watchBinding") != (reply.BindingStatuses != null) ||
             reply.PropertyWatches != null || reply.BooleanWatches != null || (method == "watchProperty") != (reply.History != null) ||
             (method == "traceRoute") != (reply.Route != null) ||
             reply.RenderStats != null || (method == "renderStats") != (reply.Frames != null) ||
@@ -396,6 +400,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpfCommandDecimal = false;
         wpfInvalidation = false;
         wpfWatches = false;
+        wpfBindingStatuses = false;
         wpfBooleanWatches = false;
         wpfEvents = false;
         wpfFrames = false;

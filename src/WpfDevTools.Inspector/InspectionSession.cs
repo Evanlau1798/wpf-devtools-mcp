@@ -50,7 +50,7 @@ internal static class InspectionSession
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
                 ModelCommands: true, CommandExecution: true, DecimalCommandParameter: true,
-                LayoutInvalidation: true, PropertyWatches: true, BooleanWatches: true,
+                LayoutInvalidation: true, PropertyWatches: true, BooleanWatches: true, BindingStatusWatches: true,
                 RoutedEvents: true, RenderStats: true, BindingRetention: true, BindingRows: true,
                 Scrolling: true, NestedScrolling: true, ResourceReports: reports ? true : null))
                 .ConfigureAwait(false);
@@ -110,6 +110,8 @@ internal static class InspectionSession
                             Retention: scope.ObserveRetention(request.ElementId!, request.Retention!, token)),
                         "traceRoute" => new InspectionResponse(id, targetId,
                             Route: scope.TraceRoute(request.ElementId!, request.Trace!, action.Token)),
+                        "watchBinding" => new InspectionResponse(id, targetId,
+                            BindingStatuses: scope.WatchBinding(request.ElementId!, request.Watch!, action.Token)),
                         "watchProperty" => new InspectionResponse(id, targetId,
                             History: scope.WatchProperty(request.ElementId!, request.Watch!, action.Token)),
                         "invalidateLayout" => new InspectionResponse(id, targetId,
@@ -207,6 +209,9 @@ internal static class InspectionSession
             request.Watch == null && request.HighlightMilliseconds == null && ModelPages.Key(request.ElementId) &&
             request.Routed?.Valid(request.Method) == true,
         _ when request.Routed != null => false,
+        "watchBinding" => ModelPages.Key(request.ElementId) && request.Watch is { } watch &&
+            BindingHistory.Available(watch) && request == new InspectionRequest(request.Id, request.Method,
+                request.TargetId, request.ElementId, Watch: watch),
         "watchProperty" => request.Tree == null && request.Property == null && request.Command == null &&
             request.ModelRead == null && request.Edit == null && request.Update == null && request.Change == null &&
             request.HighlightMilliseconds == null && ModelPages.Key(request.ElementId) && request.Watch?.Valid() == true,

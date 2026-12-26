@@ -19,9 +19,11 @@ internal sealed record WatchRequest(string PropertyName, string Action, string? 
     }
 
     internal bool Valid() => (IsBoolean || PropertyName is "Width" or "Height" or "MinWidth" or "MinHeight" or
-        "MaxWidth" or "MaxHeight" or "Opacity") && (Action == "start"
+        "MaxWidth" or "MaxHeight" or "Opacity") && ValidCursor();
+
+    internal bool ValidCursor() => Action == "start"
         ? SubscriptionId == null && AfterSequence == 0
-        : Action is "read" or "stop" && ModelPages.Key(SubscriptionId) && AfterSequence >= 0);
+        : Action is "read" or "stop" && ModelPages.Key(SubscriptionId) && AfterSequence >= 0;
 
     // Boolean callbacks can repeat. A transition always flips the previous effective state.
     internal static double FlagAt(double initial, long sequence) => sequence % 2 == 0 ? initial : 1 - initial;

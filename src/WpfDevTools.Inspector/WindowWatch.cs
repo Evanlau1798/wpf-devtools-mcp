@@ -58,9 +58,15 @@ public sealed partial class WindowInspection
 
     internal void EndWatch()
     {
-        if (window.Dispatcher.CheckAccess()) ClearWatch();
+        if (window.Dispatcher.CheckAccess()) ClearObservations();
         else if (!window.Dispatcher.HasShutdownStarted)
-            _ = window.Dispatcher.InvokeAsync(ClearWatch, DispatcherPriority.Send);
+            _ = window.Dispatcher.InvokeAsync(ClearObservations, DispatcherPriority.Send);
+    }
+
+    private void ClearObservations()
+    {
+        ClearWatch();
+        EndBindingMonitor();
     }
 
     private void ClearWatch()

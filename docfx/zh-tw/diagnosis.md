@@ -256,7 +256,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 連線列出 `watchDpChanges` 時，可用 `watch_dp_changes` 監看單一元素。WPF 使用目前樹或摘要的元素代號。WinUI 3 以 `sdkName` 選取 SDK 內的具名元素。可選 `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight` 或 `Opacity`。自動尺寸會顯示為 `"NaN"`，無上限會顯示為 `"Infinity"`。 若有 `watchBooleanChanges`，也能監看 `IsEnabled`（WinUI 僅限 `Control`）或 `IsHitTestVisible`。初始值和後續值都是 JSON 布林值，值改變時才增加序號。`true` 仍可能受到祖先或遮擋影響。布林監看請搭配同版 Server 與 SDK。新版 Server 仍可使用舊版的數值監看。
 
-1. 呼叫 `watch_dp_changes(targetId, elementId, propertyName="Width")`，保留回傳的 `subscriptionId` 及初始值 `initial`。同一視窗連線同時只保留一筆訂閱。
+1. 呼叫 `watch_dp_changes(targetId, elementId, propertyName="Width")`，保留回傳的 `subscriptionId` 及初始值 `initial`。同一視窗連線同時只保留一筆生效值訂閱。 尺寸沒變時也能另行[監看綁定狀態與回退值](reference/tools/index.md#尺寸不變時如何判讀綁定)。
 2. 重現問題後，沿用相同目標、元素和屬性，帶入 `action="read"`、訂閱代號及 `afterSequence=0`。之後讀取可帶入上次的 `lastSequence`。讀取不會刪除紀錄，超前的序號會被拒絕。
 3. 改用 `action="stop"` 並帶入相同參數，取回最後一批紀錄並解除監看。過期或失效後不能再取回歷史。關閉連線也會解除監看。
 

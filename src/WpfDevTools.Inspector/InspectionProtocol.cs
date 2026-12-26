@@ -60,7 +60,9 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ResourceReports = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DecimalCommandParameter = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CatalogBindings = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NamedButtons = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NamedButtons = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingStatusWatches = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingHistory? BindingStatuses = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
@@ -85,7 +87,7 @@ internal static class InspectionProtocol
     // Explicit command operations never authorize a binding getter read.
     internal static bool SupportsAttach(string method) =>
         IsPassiveRead(method) || method is "highlight" or "screenshot" or "evaluateCommands" or "executeCommand"
-            or "readModelProperty" or "editModelProperty" or "updateBinding" or "changeProperty" or "invalidateLayout" or "watchProperty"
+            or "readModelProperty" or "editModelProperty" or "updateBinding" or "changeProperty" or "invalidateLayout" or "watchProperty" or "watchBinding"
             or "raiseEvent" or "traceRoute" or "renderStats" or "retention" or "rowRetention" or "scroll" or "nestedScroll";
 
     internal static bool IsPassiveRead(string method) =>

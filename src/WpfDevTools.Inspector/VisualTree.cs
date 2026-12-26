@@ -73,7 +73,7 @@ public sealed partial class WindowInspection
             }
 
             ClearHighlight();
-            ClearWatch();
+            ClearObservations();
             ClearDispatch();
             ClearRoute();
             ClearRetention();

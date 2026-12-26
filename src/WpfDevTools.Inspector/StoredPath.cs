@@ -18,6 +18,7 @@ internal static class StoredPath
         BindingFlags.Public | BindingFlags.DeclaredOnly;
     private static readonly PathResolution Unknown = new("Unavailable", null, []);
     private static readonly Lazy<Layout?> Storage = new(FindLayout);
+    internal static Func<BindingExpressionBase, bool>? FallbackReader => Storage.Value?.UsingFallback;
 
     internal static PathResolution Read(BindingExpression binding, string path, bool? active)
     {

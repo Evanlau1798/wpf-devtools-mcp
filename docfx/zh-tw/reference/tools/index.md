@@ -2,7 +2,7 @@
 
 [English](../../../reference/tools/index.md) · [如何驗證診斷結果](../../diagnosis.md)
 
-本開發版透過 STDIO 提供 45 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
+本開發版透過 STDIO 提供 46 個工具。通常先呼叫 `connect`。任務指定程序或視窗時，重試仍須保留原本的限制。請依 `tools/list` 的參數名稱和大小寫呼叫。
 
 使用 [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) 的 STDIO 主機可呼叫 `server/discover`，並在每次請求帶上協定中繼資料。一次診斷請沿用同一個伺服器程序。用 `ping` 工具和 `targetId` 檢查 Dispatcher。此版協定已無獨立的 `ping` 方法。使用 `2025-11-25` 或 `2025-06-18` 的主機仍以 `initialize` 開始。選配 HTTP 支援的版本另見下方說明。
 
@@ -42,6 +42,7 @@
 | `scroll_to_element` | `targetId`, `elementId`，選填 `nested` | 預設在單一捲動區內顯示已建立的 WPF 或 WinUI 3 SDK 元素。WPF Inspector 或 WinUI SDK 提供 `nestedScroll` 且剛好兩層時，傳入 `nested=true`，核對 `before` 和 `after` 的內層及 `outer` 外層位置。可能執行應用程式碼。 |
 | `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
 | `find_binding_leaks` | `targetId`、`elementId`、`propertyName`，可選 `action`、`observationId`、`threshold`、`processId`、`sampleRows` | 取樣指定 WPF 或 WinUI 3 SDK 綁定的來源留存情況，預設門檻 100 個。重新整理 WPF 摘要或視覺樹前須先停止預設定時觀察。若連線提供 `bindingRows`，每次可傳 `sampleRows=true`，換列後重新選取同一個控制項。WinUI 用同一個 `sdkName` 直接重選，改選其他欄位會結束觀察，清單自動產生的列不適用。這個模式只在呼叫時取樣。 |
+| `watch_binding_status` | `targetId`、`elementId`、`propertyName`，選填 `action`、`subscriptionId`、`afterSequence` | 在 WPF .NET 10 [監看綁定狀態與回退值](#尺寸不變時如何判讀綁定)，限單一本機綁定。 |
 | `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一屬性的監看。有 `watchBooleanChanges` 時可監看 `IsEnabled`（WinUI 僅限 Control）和 `IsHitTestVisible`。用 `follow` 接收通知。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆紀錄。持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。用 `follow` 接收通知。最多 60 秒，保留 64 筆節點回呼。 持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `get_event_handlers` | `targetId`、`elementId`、`eventName`，可選 `ownerType`、`declarationOnly`（預設 false） | 列出 WPF 單一元素的事件註冊，或 WinUI 3 SDK 持有的部分。請查 `complete` 和 `unavailable`。WinApp 有 `eventDeclaration` 時，`declarationOnly=true` 只查所選 TextBlock 是否明寫 `BringIntoViewRequested` 屬性，不能判斷目前的註冊。 |
@@ -55,6 +56,17 @@
 | `disconnect` | `targetId` | 結束連線並使代號失效。偵錯主機仍可能接受重新連線。 |
 
 請同時核對 `isError` 與 `structuredContent.success`。把應用程式回傳的內容視為不受信任的資料，再獨立核對實際結果。
+
+## 尺寸不變時如何判讀綁定
+
+寬度一直是 100，可能是來源回傳 100，也可能是 WPF 採用了 100 這個回退值。透過 STDIO 連上 WPF .NET 10 後，先確認能力清單含 `watchBindingStatus`。請搭配同版 SDK 和 Server。分開升級時先更新 Server，舊版 SDK 仍可連線，但不提供這項能力。
+
+1. 從目前視覺樹或摘要選取一個可見元素。用 `get_bindings` 確認要觀測的屬性（例如 `Text`、`ItemsSource` 或 `Width`）使用直接設在元素上的同步單一 `Binding`。收到 `AmbiguousProperty` 時選用查詢列出的完整名稱，例如 `FrameworkElement.Width`，後續都沿用該名稱。此監看不涵蓋樣式、模板、非同步及複合綁定。
+2. 呼叫 `watch_binding_status(targetId, elementId, propertyName="Width")`，保留 `subscriptionId`、`initial` 和 `initialUsingFallback`。重現問題，期間避免重查視覺樹或摘要。可同時用另一筆 `watch_dp_changes` 訂閱比較相同屬性的生效值。
+3. 用原本三個引數加上 `action="read"`、訂閱代號及 `afterSequence=0`。每筆 `changes` 對應一次 WPF 綁定值通知，含 `sequence`、`elapsedMs`、`bindingStatus` 和 `usingFallback`。另外核對當下的 `current` 及 `currentUsingFallback`。來源 getter 拋錯時，狀態仍可能是 `Active` 並採用回退值。連續通知的狀態可以一樣，狀態也可能在沒有通知時改變。單憑這些欄位無法判定原因或確認傳值成功。
+4. 下一次讀取請傳入上一批的 `lastSequence`。要在短時間內接收 STDIO 通知，改用 `action="follow"` 並監聽 `notifications/wpf-devtools/bindingStatus`。最後用 `action="stop"` 取得末批紀錄。只保留最新 64 筆，`missed` 表示游標之後被覆蓋的筆數。
+
+同一連線一次可監看一筆綁定，60 秒後到期。讀取及追蹤不會延長期限。換綁、資料環境改變、隱藏、卸載、重查 WPF 視覺樹或摘要、斷線都可能提早結束監看。收到 `StaleSubscription` 後請重新選取及訂閱，舊紀錄無法補讀。
 
 ## 檢查執行中的 WinApp 視窗
 

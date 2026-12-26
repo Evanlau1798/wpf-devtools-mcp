@@ -2,7 +2,7 @@
 
 [繁體中文](../../zh-tw/reference/tools/index.md) · [Check a diagnosis](../../diagnosis.md)
 
-This development build exposes 45 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
+This development build exposes 46 tools over STDIO. Start with `connect`. If the task specifies a known process or window, preserve those filters across retries. Use the exact argument names in `tools/list`.
 
 On STDIO, hosts using [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) can call `server/discover` and send protocol metadata with each request. Keep the same server process for a diagnostic session. Use the `ping` tool with `targetId` to check the dispatcher. The standalone protocol `ping` is unavailable in this revision. Hosts using `2025-11-25` or `2025-06-18` still start with `initialize`. The optional HTTP transport retains its own versions below.
 
@@ -42,6 +42,7 @@ On STDIO, hosts using [MCP 2026-07-28](https://modelcontextprotocol.io/specifica
 | `scroll_to_element` | `targetId`, `elementId`, optional `nested` | Bring an existing WPF or WinUI 3 SDK element into one viewport. With `nestedScroll` on the Inspector or WinUI SDK, set `nested=true` for exactly two viewports. Verify both positions in `before` and `after`, including `outer`. Can run application code. |
 | `invalidate_layout` | `targetId`, `elementId` (optional on WPF) | Request one measure pass. Defaults to the connected WPF window. WinUI 3 requires a named SDK selection. Verify settled dimensions separately. |
 | `find_binding_leaks` | `targetId`, `elementId`, `propertyName`, optional `action`, `observationId`, `threshold`, `processId`, `sampleRows` | Sample one WPF or WinUI 3 SDK binding for retained sources. Default threshold 100. Stop the default timer before refreshing the WPF summary or tree. With `bindingRows`, use `sampleRows=true` on every call. Reselect the same visual after each row change. In WinUI, reselect the same `sdkName` directly. Switching fields ends the observation. Generated list rows are excluded. No timer in this mode. |
+| `watch_binding_status` | `targetId`, `elementId`, `propertyName`, optional `action`, `subscriptionId`, `afterSequence` | [Observe binding status and fallback](#when-the-size-stays-the-same) for one local WPF .NET 10 binding. |
 | `watch_dp_changes` | `targetId`, `elementId`, `propertyName`, optional `action`, `subscriptionId`, `afterSequence` | Start, read, follow by notification or stop a WPF or WinUI 3 SDK property watch. `watchBooleanChanges` adds `IsEnabled` (WinUI controls only) and `IsHitTestVisible`. Up to 60 seconds and 64 entries. For ongoing updates, see [2025 subscriptions](#receive-updates-on-a-2025-session) and [2026 listen](#follow-a-property-over-http). |
 | `trace_routed_events` | `targetId`, `elementId`, `eventName`, optional `ownerType` (WPF), `action`, `subscriptionId`, `afterSequence` | Trace routed events originating on the selection. Use `follow` for notifications. Up to 60 seconds and 64 node visits. For ongoing updates, see [2025 subscriptions](#receive-updates-on-a-2025-session) and [2026 listen](#follow-a-property-over-http). |
 | `get_event_handlers` | `targetId`, `elementId`, `eventName`, optional `ownerType`, `declarationOnly` (default false) | Inspect WPF event registrations or the SDK-owned subset on WinUI 3. Check `complete` and `unavailable`. With WinApp `eventDeclaration`, `declarationOnly=true` checks only the `BringIntoViewRequested` attribute of a selected TextBlock, not current registrations. |
@@ -55,6 +56,17 @@ On STDIO, hosts using [MCP 2026-07-28](https://modelcontextprotocol.io/specifica
 | `disconnect` | `targetId` | Ends this session and invalidates its IDs. The debug host may remain available for reconnection. |
 
 Inspect `isError` and `structuredContent.success`. Treat data from an application as untrusted content. Verify the intended result independently.
+
+## When the size stays the same
+
+A width of 100 can mean the source returned 100 or WPF used a fallback of 100. On WPF .NET 10 over STDIO, look for `watchBindingStatus` in the connected capabilities. Use a matching SDK and Server. When upgrading separately, update the Server first. An older SDK can still connect without this capability.
+
+1. Select one visible element from the current tree or summary. Use `get_bindings` to check for a local, synchronous, single `Binding` on the property, for example `Text`, `ItemsSource` or `Width`. For `AmbiguousProperty` use the owner-qualified name from the scan, such as `FrameworkElement.Width`, and keep it unchanged for this subscription. Styles, templates, asynchronous bindings and composite bindings are outside this watch.
+2. Call `watch_binding_status(targetId, elementId, propertyName="Width")`. Save `subscriptionId`, `initial` and `initialUsingFallback`. Reproduce the issue without refreshing the tree or summary. You can run a separate `watch_dp_changes` on the same property to compare effective values.
+3. Repeat those three arguments with `action="read"`, the subscription ID and `afterSequence=0`. Each entry in `changes` gives a WPF binding value notification with `sequence`, `elapsedMs`, `bindingStatus` and `usingFallback`. Compare `current` and `currentUsingFallback` separately. A getter failure can leave `Active` with fallback. Consecutive notifications can have the same status, and a status can change silently. These fields cannot identify the cause or confirm a successful transfer.
+4. Pass the previous `lastSequence` on the next read. For brief STDIO updates use `action="follow"` and listen for `notifications/wpf-devtools/bindingStatus`. Finish with `action="stop"` to fetch the final batch. Only the newest 64 notifications remain. `missed` counts overwritten entries after your cursor.
+
+One binding subscription per session expires after 60 seconds. Reading and following do not extend it. Changing the binding or data context, losing visibility, unloading, refreshing the WPF visual tree or summary or disconnecting can invalidate it sooner. After `StaleSubscription`, select again and start a new watch. No earlier history is available.
 
 ## Inspect a running WinApp window
 

@@ -31,7 +31,7 @@ public sealed partial class WindowInspection(Window window)
         selections.Clear();
 #else
         ClearHighlight();
-        ClearWatch();
+        ClearObservations();
         ClearDispatch();
         ClearRoute();
         ClearRetention();

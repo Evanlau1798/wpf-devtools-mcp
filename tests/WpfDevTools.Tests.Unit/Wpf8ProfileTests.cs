@@ -24,6 +24,8 @@ public class Wpf8ProfileTests
         var expected = new InspectionResponse(1, id, Mode: "wpf-attach-net8",
             ReusedExistingHost: reused, PropertyWatches: true);
         Assert.Equal(expected, InspectionProtocol.Wpf8Hello(id, reuse: reused));
+        Assert.Equal(expected with { CatalogBindings = true },
+            InspectionProtocol.Wpf8Hello(id, reuse: reused, catalogBindings: true));
     }
 
     [Theory]
@@ -34,6 +36,9 @@ public class Wpf8ProfileTests
     [InlineData("logical", true)]
     [InlineData("count", true)]
     [InlineData("watchProperty", true)]
+    [InlineData("bindings", true)]
+    [InlineData("validation", false)]
+    [InlineData("updateBinding", false)]
     [InlineData("fields", false)]
     [InlineData("number", false)]
     [InlineData("binding", false)]

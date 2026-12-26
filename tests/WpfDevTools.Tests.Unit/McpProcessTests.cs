@@ -36,6 +36,13 @@ public sealed partial class McpProcessTests
                 "trace_routed_events", "watch_dp_changes" },
             listing.GetProperty("tools").EnumerateArray()
                 .Select(tool => tool.GetProperty("name").GetString()).OrderBy(value => value, StringComparer.Ordinal));
+        var bindingHelp = listing.GetProperty("tools").EnumerateArray()
+            .Single(tool => tool.GetProperty("name").GetString() == "get_bindings")
+            .GetProperty("description").GetString();
+        Assert.Contains(".NET 8", bindingHelp);
+        Assert.Contains("wpf-catalog", bindingHelp);
+        Assert.Contains(".NET 10", bindingHelp);
+        Assert.Contains("Path segments, fallback state and update IDs are unavailable on .NET 8.", bindingHelp);
         var logical = listing.GetProperty("tools").EnumerateArray()
             .Single(tool => tool.GetProperty("name").GetString() == "get_logical_tree");
         string? instructions = logical.GetProperty("description").GetString();

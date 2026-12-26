@@ -22,6 +22,7 @@ internal sealed partial class PreviewSession : IDisposable
     private string? address;
     private long sequence;
     private bool wpf8;
+    private bool catalogBindings;
     private sealed class UnsupportedWpf8Method : Exception;
 
     private readonly Dictionary<string, (WindowEndpoint Window, Guid? Registration)> candidates = new(StringComparer.Ordinal);
@@ -87,7 +88,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
                 !limited && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
-                    reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost) ||
+                    reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost, reply.CatalogBindings == true) ||
+                !limited && reply.CatalogBindings != null ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
@@ -128,6 +130,8 @@ internal sealed partial class PreviewSession : IDisposable
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
                 "highlightElement", "elementScreenshot"];
+            catalogBindings = reply.CatalogBindings == true;
+            if (catalogBindings) capabilities = [.. capabilities, "bindings"];
             wpfModelCommands = reply.ModelCommands == true;
             if (wpfModelCommands) capabilities = [.. capabilities, "modelCommands", "evaluateCommands"];
             wpfCommandDecimal = reply.DecimalCommandParameter == true;
@@ -248,7 +252,8 @@ internal sealed partial class PreviewSession : IDisposable
         BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null,
         RoutedQuery? routed = null, RouteRequest? trace = null, RetentionRequest? retention = null)
     {
-        if (wpf8 && !InspectionProtocol.SupportsWpf8(method)) throw new UnsupportedWpf8Method();
+        if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings))
+            throw new UnsupportedWpf8Method();
         var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
             highlightMilliseconds, command, read, edit, update, change, watch, Trace: trace, Routed: routed, Retention: retention);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
@@ -268,6 +273,8 @@ internal sealed partial class PreviewSession : IDisposable
             (method is "scroll" or "nestedScroll") != (reply.Scroll != null) ||
             reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null || reply.DecimalCommandParameter != null ||
+            reply.CatalogBindings != null ||
+            wpf8 && reply.Property?.Scan is { } scan && (scan.Coverage != "wpf-catalog" || scan.Update != null) ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
             (method == "editModelProperty") != (reply.Edited != null) ||
@@ -331,6 +338,7 @@ internal sealed partial class PreviewSession : IDisposable
         address = null;
         grant = default;
         wpf8 = false;
+        catalogBindings = false;
         wpfModelCommands = false;
         wpfExecution = false;
         wpfCommandDecimal = false;

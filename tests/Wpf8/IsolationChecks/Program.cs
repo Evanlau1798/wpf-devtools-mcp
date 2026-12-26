@@ -87,6 +87,22 @@ internal static class Program
             var item = (await Send("summary")).GetProperty("summary").GetProperty("elements").EnumerateArray().Single();
             string key = item.GetProperty("elementId").GetString()!;
             Require(item.GetProperty("name").GetString() == "Submit");
+            var selected = await Send("bindings", key, new { propertyName = "Content", recursive = false });
+            Require(!selected.TryGetProperty("error", out var failure) || failure.ValueKind == JsonValueKind.Null);
+            Require(hello.GetProperty("catalogBindings").GetBoolean());
+            var scan = selected.GetProperty("property").GetProperty("scan");
+            Require(scan.GetProperty("coverage").GetString() == "wpf-catalog" && !scan.TryGetProperty("update", out _));
+            var part = scan.GetProperty("bindings").EnumerateArray().Single()
+                .GetProperty("parts").EnumerateArray().Single();
+            Require(part.GetProperty("path").GetString() == "Label" && part.GetProperty("status").GetString() == "Active");
+            Require(!selected.GetRawText().Contains("Apply", StringComparison.Ordinal));
+            var tree = await Send("bindings", property: new { propertyName = (string?)null, recursive = true });
+            var report = tree.GetProperty("property").GetProperty("scan");
+            Require(report.GetProperty("visited").GetInt32() > 1 &&
+                report.GetProperty("bindings").EnumerateArray().Any(row => row.GetProperty("name").GetString() == "Submit"));
+            var custom = await Send("bindings", key, new { propertyName = "NotRegistered" });
+            Require(custom.GetProperty("property").GetProperty("error").GetString() == "UnsupportedProperty");
+            Require((await Send("source", key, new { propertyName = "Content" })).GetProperty("error").GetString() == "Unsupported");
             Require((await Send("fields")).GetProperty("error").GetString() == "Unsupported");
             Require((await Send("invalidateLayout")).GetProperty("error").GetString() == "Unsupported");
             var pathValues = (await Send("inspect", key)).GetProperty("observation").GetProperty("path");
@@ -96,9 +112,9 @@ internal static class Program
             await serving.WaitAsync(stop.Token);
             return new WeakReference(context);
 
-            async Task<JsonElement> Send(string method, string? elementId = null)
+            async Task<JsonElement> Send(string method, string? elementId = null, object? property = null)
             {
-                var body = JsonSerializer.SerializeToUtf8Bytes(new { id = ++id, method, targetId, elementId });
+                var body = JsonSerializer.SerializeToUtf8Bytes(new { id = ++id, method, targetId, elementId, property });
                 await client.WriteAsync(BitConverter.GetBytes(body.Length), stop.Token);
                 await client.WriteAsync(body, stop.Token);
                 byte[] header = new byte[4];

@@ -77,12 +77,15 @@ public sealed partial class WindowInspection
                     result = ScanBindings(node, root, properties, query.Recursive,
                         elementId != null && properties.Filtered && !query.Recursive,
                         method == "validation" ? new ValidationReader() : null, token);
+#if !NET8_0
+                    // The isolated .NET 8 inspector offers read-only catalog scans only.
                     if (method == "bindings" && elementId != null && !query.Recursive &&
                         query.PropertyName is { } name && node is FrameworkElement field &&
                         result.Scan is { Bindings.Count: 1, UnresolvedExpressions: 0 } scan &&
                         properties.Resolve(field, out var resolved) == null && resolved != null &&
                         OfferBindingUpdate(elementId, name, field, resolved.Id) is { } update)
                         result = result with { Scan = scan with { Update = update } };
+#endif
                 }
                 else
                 {

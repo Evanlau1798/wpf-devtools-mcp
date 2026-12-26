@@ -57,7 +57,8 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteReply? Route = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invalidation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ResourceReports = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DecimalCommandParameter = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DecimalCommandParameter = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CatalogBindings = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
@@ -70,12 +71,13 @@ internal static class InspectionProtocol
 
     internal const string Wpf8AttachMode = "wpf-attach-net8";
 
-    internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false, bool? reuse = null) =>
+    internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false, bool? reuse = null,
+        bool catalogBindings = false) =>
         new(1, target, Mode: reuse.HasValue ? Wpf8AttachMode : launch ? Wpf8LaunchMode : Wpf8Mode,
-            ReusedExistingHost: reuse, PropertyWatches: true);
+            ReusedExistingHost: reuse, PropertyWatches: true, CatalogBindings: catalogBindings ? true : null);
 
     internal static bool SupportsWpf8(string method) =>
-        method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty";
+        method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty" or "bindings";
 
     // Explicit command operations never authorize a binding getter read.
     internal static bool SupportsAttach(string method) =>

@@ -206,7 +206,11 @@ From the window's `Loaded` handler, start the listener once on the UI thread. Se
 await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable, stopToken);
 ```
 
-With this SDK integration, run the app. Use `get_processes` and `connect` with the known process and window. Expect `wpf-sdk-net8`. Check `ping` for .NET 8.0.34 and X64. Follow the capabilities from `connect`. Inspect named buttons, their IsEnabled chain, visual counts, visual and logical trees, and numeric property changes. Binding inspection and edits are unavailable. After `Unsupported`, keep the connection and choose a supported tool. `disconnect` ends the session. Cancel the listener or close the window to stop accepting connections.
+With this SDK integration, run the app. Use `get_processes` and `connect` with the known process and window. Expect `wpf-sdk-net8`. Check `ping` for .NET 8.0.34 and X64. Follow the capabilities from `connect`. Inspect named buttons, their IsEnabled chain, visual counts, visual and logical trees, and numeric property changes. After `Unsupported`, keep the connection and choose a supported tool. `disconnect` ends the session. Cancel the listener or close the window to stop accepting connections.
+
+For all three connection modes, check `capabilities` in the `connect` result. With `bindings`, use `get_bindings(targetId, recursive=true)` for a window or `get_bindings(targetId, elementId, propertyName="Content")` for a selected button. Older SDKs may lack this capability.
+
+.NET 8 reports `coverage="wpf-catalog"` and only checks properties in the [compatibility catalog](docfx/reference/tools/index.md#compatibility-catalog). Check `unresolvedExpressions` and `skippedBranches`. Style bindings can remain unresolved, so an empty result cannot rule out bindings. Inspect the current expression status, mode and simple path. Path segment resolution and fallback use remain unknown. Queries do not offer update IDs or edits.
 
 To check a disabled button, call `get_ui_summary(targetId)` and match the intended button by name and location. Pass its `elementId` to `get_interaction_readiness(targetId, elementId)`. Follow `path` from the button to its parents. A parent with `localValue=false` can disable a button even if the button has `localValue=true`.
 

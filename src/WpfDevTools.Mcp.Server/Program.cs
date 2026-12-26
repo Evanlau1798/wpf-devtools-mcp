@@ -133,8 +133,9 @@ var options = new McpServerOptions
             "Returned confirms only the call. Verify the transfer independently. Never auto-retry.",
             session.UpdateBinding, false, appCode: true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
-            "Use elementId and propertyName together without recursion for stored path segments and fallback state. " +
-            "Reuse qualifiedProperty for custom properties. Check coverage and unresolvedExpressions. " +
+            "On .NET 10 use elementId and propertyName together without recursion for available path segments and fallback state. " +
+            "Reuse qualifiedProperty for custom properties. With .NET 8 bindings, only wpf-catalog is covered. " +
+            "Path segments, fallback state and update IDs are unavailable on .NET 8. Check coverage and unresolvedExpressions. " +
             "With WinApp widthBinding, select by name and automationId. Ask for Width without recursion. " +
             "Only Binding or Unknown, no value or path. With WinApp bindingDeclaration, use declarationOnly=true " +
             "on the same selection for Width or Text. Reports simple XAML declarations and explicit modes, " +

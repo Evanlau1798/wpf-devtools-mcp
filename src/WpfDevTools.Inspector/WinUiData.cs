@@ -157,6 +157,29 @@ internal sealed record PublishedModel(long Generation, PublishedContext[] Chain,
 internal sealed partial record WinUiMessage
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? VisualSubtrees { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? VisualCounts { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? VisualTotal { get; init; }
+
+    private bool VisualQuery() => Generation > 0 && Query?.Valid(null) == true &&
+        this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation, Query: Query);
+
+    private bool IsCount => Method is "contentCount" or "subtreeCount";
+    private bool CountQuery() => (Method == "contentCount" ? Generation == null : Generation > 0) &&
+        this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation);
+
+    private bool CountResponse(WinUiMessage request) => request.CountQuery() &&
+        this == (request with { VisualTotal = VisualTotal, Error = Error }) &&
+        (Error == null ? VisualTotal is > 0 and <= VisualTally.Limit :
+            VisualTotal == null && (Error is "TreeLimit" or "TreeUnavailable" ||
+                Error == "StaleElement" && Generation != null));
+
+    private bool ValidCountFields() => VisualTotal == null && (VisualCounts == null ||
+        Method == "connect" && VisualCounts == true && VisualSubtrees == true && NamedElements == true);
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? BindingSubtrees { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BindingSnapshot? BindingTree { get; init; }

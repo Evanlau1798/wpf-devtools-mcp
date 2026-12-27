@@ -172,11 +172,11 @@ For WinApp, use a tree ID or a selected static TextBlock. The `rootOrigin` and `
 
 ## Count realized visuals in either framework
 
-Use `get_visual_count(targetId)` and check `rootKind`. The default root is the WPF window (`wpf-window`) or the WinUI DevTools surface (`winui-surface`). WinUI can have additional visual ancestors above that surface. Those ancestors are outside the count. Supply an `elementId` from the latest tree, WPF summary or WinApp TextBlock selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
+Use `get_visual_count(targetId)` and check `rootKind`. WPF starts at `wpf-window`. With WinApp, the default is `winui-surface`, excluding its ancestors. With only the WinUI SDK, check for `sdkVisualCount` in `connect`. The default is then `winui-content` (`Window.Content`). With either SDK setup, pass the `elementId` from `select_winui_field(sdkName)` for an SDK subtree. SDK counts report `source` as `sdk`. Upgrade the server before the SDK. An older server can reject the new SDK with `InvalidHandshake`. An older SDK without this capability returns `Unsupported` for SDK counts. Supply an `elementId` from the latest tree, WPF summary or WinApp TextBlock selection to measure that subtree (`rootKind` is `element`). Select a resolved binding when using a WPF binding ID. If the element has changed, select it again. Never drop a failed element filter to get a window total.
 
 The count includes the root, generated template parts and any collapsed descendants still present in the visual tree. Virtualized rows that have no visual contribute nothing. Each call samples the current tree. No labels, data values or individual nodes are returned.
 
-WPF walks the selected tree on the Dispatcher. WinUI validates the whole DevTools surface before returning a count, including for a single field. The limit is 12,000 nodes in the traversed tree. `TreeLimit`, an incomplete tree or a WinApp output limit leaves the total unknown. On success, `rootIncluded` is true and `truncated` is false.
+WPF and the WinUI SDK count on the UI thread. WinApp validates the whole DevTools surface before returning a count, including for a single field. The limit is 12,000 nodes in the traversed tree. `TreeLimit`, an incomplete tree or a WinApp output limit leaves the total unknown. On success, `rootIncluded` is true and `truncated` is false.
 
 ## Find a WPF binding or an unexpected property value
 

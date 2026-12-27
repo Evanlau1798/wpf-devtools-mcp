@@ -320,6 +320,7 @@ internal sealed class Scenario
                 if (listening.IsCompleted) await listening;
                 await using var client = new Client(server, stop.Token);
                 await client.Connect(WinRT.Interop.WindowNative.GetWindowHandle(window));
+                await VisualCountChecks.Verify(window.Content, parent, client, prior);
                 if (prior) await client.VerifyPreviousSdk(scene.Name);
                 else
                 {

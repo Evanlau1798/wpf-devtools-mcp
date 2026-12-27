@@ -23,7 +23,7 @@
 | `get_clipping_info` | `targetId`、`elementId` | WPF 呈現框與視窗用戶區及各層裁切幾何的近似交集，或 WinUI SDK 元素與根範圍及 XAML 裁切的交集。無法判定其他內容是否遮住該元素。 |
 | `element_screenshot` | `targetId`、`elementId` | 明確要求一個 WPF 元素及其可見子項的離屏 PNG。影像可能包含應用資料，僅使用可供宿主處理的測試內容。 |
 | `highlight_element` | `targetId`、`elementId`，選填 `duration` | 暫時標示所選 WPF 元素或以 `sdkName` 選取的 WinUI SDK 元素。預設 2,000 毫秒，上限 30,000 毫秒。以原代號傳 0 可提前清除。 |
-| `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface` 或 `element`。只有完整計數才會回傳 `total`。 WPF 走訪時可執行控制項覆寫的 2D 或 3D 子項計數與索引存取方法。 |
+| `get_visual_count` | `targetId`，可選 `elementId` | 計算已建立的視覺節點，包含指定根節點與模板子項。請核對 `rootKind` 是 `wpf-window`、`winui-surface`、`winui-content` 或 `element`。只有完整計數才會回傳 `total`。 WPF 走訪時可執行控制項覆寫的 2D 或 3D 子項計數與索引存取方法。 |
 | `get_render_stats` | `targetId` | 監聽 WPF 或 WinUI 3 SDK 的 UI 執行緒繪製回呼約一秒，並計算所選視窗的視覺節點。 |
 | `get_ui_summary` | `targetId`，可選 `kind` | WPF 的 `buttons`、`commands` 或 `boundText` 摘要。先前所有元素代號均會失效。 |
 | `get_interaction_readiness` | `targetId`、`elementId` | WPF 摘要按鈕或樹上可見按鈕的啟用狀態與祖先限制。使用命令摘要取得的代號時也提供綁定資訊，不會執行命令。WinUI SDK 有 `buttonState` 時，可用 `sdkName` 選取內建 `Button`，查看啟用、焦點、按下和命中測試旗標。不送出輸入、不實際測試命中，也不評估命令。 |

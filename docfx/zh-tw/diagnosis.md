@@ -172,11 +172,11 @@ SDK 搜尋視窗內已載入的內容，保留延遲載入，除下述已實現�
 
 ## 在兩個框架計算已建立的視覺節點
 
-呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。預設根節點是 WPF 視窗（`wpf-window`）或 WinUI DevTools Surface（`winui-surface`）。WinUI 在 Surface 上方可能另有視覺祖先，它們不計入總數。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
+呼叫 `get_visual_count(targetId)` 後先確認 `rootKind`。WPF 從 `wpf-window` 起算。若有 WinApp，預設從 `winui-surface` 起算，不含上方祖先。若只有 WinUI SDK，請確認 `connect` 列出 `sdkVisualCount`，預設根為 `winui-content`（`Window.Content`）。兩種 SDK 情境都能用 `select_winui_field(sdkName)` 選取的 `elementId` 計算 SDK 子樹，回覆的 `source` 為 `sdk`。請先升級伺服器再升級 SDK。舊伺服器遇到新 SDK 可能會回覆 `InvalidHandshake`。舊 SDK 缺少此能力時，SDK 計數回覆 `Unsupported`。若只想計算子樹，請帶入最新樹查詢、WPF 摘要或 WinApp TextBlock 選取的 `elementId`，這時 `rootKind` 會是 `element`。若用 WPF 綁定代號，請選來源已解析的綁定。元素失效時請重新選取，保留原本的範圍。
 
 計數包含根節點、模板產生的子項，以及收合後仍留在樹中的節點。虛擬化清單尚未建立視覺節點的資料列不計入。每次查詢都重新計數，回覆不含標籤、資料值或個別節點。
 
-WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevTools Surface，指定欄位時也一樣。走訪上限為 12,000 個節點。遇到 `TreeLimit`、樹不完整或 WinApp 輸出超限，總數仍未知。成功時 `rootIncluded` 為真，`truncated` 為假。
+WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 DevTools Surface，指定欄位時也一樣。走訪上限為 12,000 個節點。遇到 `TreeLimit`、樹不完整或 WinApp 輸出超限，總數仍未知。成功時 `rootIncluded` 為真，`truncated` 為假。
 
 ## 查明 WPF 綁定與屬性值來源
 

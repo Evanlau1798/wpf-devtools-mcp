@@ -110,6 +110,7 @@ internal sealed partial class PreviewSession
             if (winSdk.Scrolling) sdk.Add("scrollToElement");
             if (winSdk.NestedScrolling) sdk.Add("nestedScroll");
             if (winSdk.VisualSubtrees) sdk.Add("visualSubtree");
+            if (winSdk.VisualCounts) sdk.Add("sdkVisualCount");
             if (winSdk.BindingSubtrees) sdk.Add("bindingSubtree");
             if (winSdk.ContentTrees) sdk.Add("logicalTree");
             if (winSdk.XamlSnippets) sdk.Add("serializeToXaml");

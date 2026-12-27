@@ -101,6 +101,9 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         string? error = null, string? filter = null, int? depth = null, bool? compact = null) =>
         Call("get_visual_tree", new { targetId, elementId = id, pageSize = size, cursor, filter, depth, compact }, error);
 
+    internal Task<JsonElement> Count(string? id = null, string? error = null) =>
+        Call("get_visual_count", new { targetId, elementId = id }, error);
+
     internal async Task ResumeAfterCollection(JsonElement first)
     {
         string cursor = first.GetProperty("nextCursor").GetString()!;

@@ -100,8 +100,6 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? DecimalCommandParameter { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? VisualSubtrees { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ButtonState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PublishedButton? Button { get; init; }
@@ -126,13 +124,13 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool stylesAvailable = false, bool layoutBindings = false, bool templateBindings = false,
         bool layoutValues = false, bool registeredHandlers = false, bool listBindings = false, bool bindingRows = false,
         bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false,
-        bool visualSubtrees = false, bool bindingSubtrees = false)
+        bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false)
     {
+        if (VisualCounts != null || VisualTotal != null) return false;
+        if (IsCount) return visualCounts && visualSubtrees && elementsAvailable && CountQuery();
         if (Method == "bindingTree") return elementsAvailable && dataAvailable && visualSubtrees && bindingSubtrees && BindingQuery();
         if (BindingTree != null || BindingSubtrees != null) return false;
-        if (Method == "visual")
-            return elementsAvailable && visualSubtrees && Generation > 0 && Query?.Valid(null) == true &&
-                this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation, Query: Query);
+        if (Method == "visual") return elementsAvailable && visualSubtrees && VisualQuery();
         if (VisualSubtrees != null) return false;
         if (Method == "buttonState")
             return elementsAvailable && buttonState && Generation > 0 &&
@@ -263,11 +261,13 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
+        if (IsCount) return CountResponse(request);
+        if (!ValidCountFields()) return false;
         if (Method == "bindingTree") return BindingResponse(request);
         if (BindingTree != null || BindingSubtrees != null && (Method != "connect" || BindingSubtrees != true ||
             VisualSubtrees != true || DataInspection != true)) return false;
         if (Method == "visual")
-            return request.ValidRequest(false, elementsAvailable: true, visualSubtrees: true) &&
+            return request.VisualQuery() &&
                 this == (request with { Query = null, Tree = Tree }) && Tree?.ValidContent(request.Query!, visual: true) == true;
         if (VisualSubtrees != null && (Method != "connect" || VisualSubtrees != true || NamedElements != true)) return false;
         if (Method == "buttonState")

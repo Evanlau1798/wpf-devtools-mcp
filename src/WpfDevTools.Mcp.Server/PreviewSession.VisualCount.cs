@@ -12,7 +12,29 @@ internal sealed partial class PreviewSession
         if (targetId != address) return Stale();
         if (elementId != null && (elementId.Length != 32 || !Guid.TryParseExact(elementId, "N", out _)))
             return Failure("InvalidElement", "Use a current elementId or omit it for the window.");
-        if (winSdk != null && winApp == null) return RequiresOfficial();
+        if (winSdk != null && (winApp == null || elementId != null && elementId == sdkElement?.Id))
+        {
+            if (elementId != null && elementId != sdkElement?.Id) return WinUiError("StaleElement");
+            if (!winSdk.VisualCounts) return Failure("Unsupported", "Update the WinUI SDK to count its visual tree.");
+            long? generation = elementId == null ? null : sdkElement?.Generation;
+            return await WithWinUiErrors(async limit =>
+            {
+                var count = await winSdk.VisualCount(generation, limit);
+                return count.Error switch
+                {
+                    "TreeLimit" => Failure("TreeLimit", "The SDK tree exceeds 12000 nodes. Select a smaller subtree."),
+                    "TreeUnavailable" => Failure("TreeUnavailable", "The SDK could not read the visual children."),
+                    "StaleElement" => WinUiError("StaleElement"),
+                    null => Result(new
+                    {
+                        success = true, targetId, elementId, framework = "winui", source = "sdk",
+                        total = count.VisualTotal, rootIncluded = true, truncated = false,
+                        rootKind = elementId == null ? "winui-content" : "element"
+                    }),
+                    _ => throw new InvalidDataException()
+                };
+            }, token, fromSdk: true);
+        }
         if (winApp != null)
             return await WithWinUiErrors(async limit =>
             {

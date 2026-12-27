@@ -18,18 +18,7 @@ internal sealed class WinUiFrameSampler(DispatcherQueue queue, FrameworkElement 
 
     protected override FrameReport CountVisuals(FrameReport report, CancellationToken token)
     {
-        var stack = new Stack<DependencyObject>();
-        stack.Push(root);
-        int total = 0;
-        while (stack.TryPop(out var parent))
-        {
-            token.ThrowIfCancellationRequested();
-            total++;
-            int count = VisualTreeHelper.GetChildrenCount(parent);
-            if (count > 12_000 - total - stack.Count) return report with { CountError = "TreeLimit" };
-            for (int i = 0; i < count; i++)
-                stack.Push(VisualTreeHelper.GetChild(parent, i));
-        }
-        return report with { VisualCount = total };
+        var count = WinUiElements.CountVisuals(root, token);
+        return report with { VisualCount = count.Total, CountError = count.Error };
     }
 }

@@ -49,7 +49,8 @@ var options = new McpServerOptions
             "Other windows can share the thread. Monitoring can change timing. Count the selected visual tree at the end. " +
             "Does not measure screen FPS or GPU time.", session.RenderStats, false),
         Tool("get_visual_count", "Count realized visual nodes including the root and template parts. " +
-            "By default rootKind is wpf-window or winui-surface. WinUI excludes ancestors above the DevTools surface. " +
+            "Default rootKind is wpf-window, winui-surface with WinApp, or winui-content with SDK alone. " +
+            "Use an sdkName selection for an SDK subtree with sdkVisualCount. " +
             "Supply a current elementId to count a subtree. Unrealized data items do not contribute.",
             session.VisualCount, true),
         Tool("get_ui_summary", "List named buttons (default), boundText for named bound TextBlocks, " +

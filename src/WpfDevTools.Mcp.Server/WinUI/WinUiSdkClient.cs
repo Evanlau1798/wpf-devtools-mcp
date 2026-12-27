@@ -15,6 +15,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool LayoutGeometry { get; private set; }
     internal bool LayoutInvalidation { get; private set; }
     internal bool BooleanWatches { get; private set; }
+    internal bool BooleanProperties { get; private set; }
     internal bool PropertyWatches { get; private set; }
     internal bool EventTracing { get; private set; }
     internal bool RenderStats { get; private set; }
@@ -61,6 +62,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.LayoutGeometry = hello.LayoutGeometry == true;
             client.LayoutInvalidation = hello.LayoutInvalidation == true;
             client.BooleanWatches = hello.BooleanWatches == true;
+            client.BooleanProperties = hello.BooleanProperties == true;
             client.PropertyWatches = hello.PropertyWatches == true;
             client.EventTracing = hello.EventTracing == true;
             client.RenderStats = hello.RenderStats == true;
@@ -210,7 +212,7 @@ internal sealed class WinUiSdkClient : IDisposable
             templateBindings: TemplateBindings, layoutValues: LayoutValues, registeredHandlers: RegisteredHandlers,
             listBindings: ListBindings, bindingRows: BindingRows, nestedScrolling: NestedScrolling, buttonState: ButtonState,
             decimalCommandParameter: DecimalCommandParameter, visualSubtrees: VisualSubtrees,
-            bindingSubtrees: BindingSubtrees, visualCounts: VisualCounts))
+            bindingSubtrees: BindingSubtrees, visualCounts: VisualCounts, booleanProperties: BooleanProperties))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

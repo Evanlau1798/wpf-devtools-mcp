@@ -8,6 +8,52 @@ namespace WpfDevTools.Tests.Unit;
 public sealed class WinUiMetadataTests
 {
     [Fact]
+    public void BooleanPropertyReportsRejectNumbersStringsAndWrongOwners()
+    {
+        var flag = JsonSerializer.SerializeToElement(false);
+        var report = new WinUiDefinition("Button", "Control.IsEnabled", flag);
+        Assert.True(report.Valid("IsEnabled"));
+        Assert.True(report.Valid("Control.IsEnabled"));
+        Assert.Equal("Boolean", report.PropertyType);
+        Assert.False(report.Valid("UIElement.IsEnabled"));
+        Assert.False(report.Valid("IsHitTestVisible"));
+        Assert.False((report with { DefaultValue = JsonSerializer.SerializeToElement(0) }).Valid("IsEnabled"));
+        var value = new WinUiLayoutValue("Border", "UIElement.IsHitTestVisible", flag, flag, "Unset", "Unknown");
+        Assert.True(value.Valid("IsHitTestVisible"));
+        Assert.False(value.Valid("Control.IsHitTestVisible"));
+        Assert.False((value with { Value = JsonSerializer.SerializeToElement("false") }).Valid("IsHitTestVisible"));
+        Assert.False((value with { AnimationBase = JsonSerializer.SerializeToElement(1) }).Valid("IsHitTestVisible"));
+    }
+
+    [Fact]
+    public void BooleanPropertiesRequireNegotiationAndStayOutOfOtherOperations()
+    {
+        var connect = new WinUiMessage(1, 1, Guid.NewGuid(), Guid.Empty, "connect");
+        var hello = connect with { Session = Guid.NewGuid(), BooleanProperties = true, NamedElements = true,
+            PropertyMetadata = true, LayoutValues = true, DataInspection = true, LayoutBindings = true };
+        Assert.True(hello.ValidResponse(connect));
+        Assert.False((hello with { LayoutBindings = null }).ValidResponse(connect));
+        Assert.False((hello with { PropertyMetadata = null }).ValidResponse(connect));
+        Assert.False((hello with { LayoutValues = null }).ValidResponse(connect));
+        Assert.False((hello with { BooleanProperties = false }).ValidResponse(connect));
+        var query = new WinUiMessage(1, 2, hello.Registration, hello.Session, "metadata",
+            Generation: 1, PropertyName: "IsHitTestVisible");
+        bool Allowed(WinUiMessage request, bool flags) => request.ValidRequest(false, elementsAvailable: true,
+            dataAvailable: true, layoutBindings: true, metadataAvailable: true, layoutValues: true,
+            booleanProperties: flags, visualSubtrees: true, bindingSubtrees: true);
+        foreach (string operation in new[] { "metadata", "layoutValue", "binding" })
+        {
+            var request = query with { Method = operation };
+            Assert.False(Allowed(request, false));
+            Assert.True(Allowed(request, true));
+            Assert.False(Allowed(request with { BooleanProperties = true }, true));
+            Assert.False(Allowed(request with { PropertyName = "Control.IsHitTestVisible" }, true));
+        }
+        Assert.False(Allowed(query with { Method = "bindingTree" }, true));
+        Assert.False(WinUiDefinition.Writable("Control.IsEnabled"));
+    }
+
+    [Fact]
     public void MetadataRequiresTheSelectedGenerationAndMatchingFrameworkProperty()
     {
         var request = new WinUiMessage(1, 3, Guid.NewGuid(), Guid.NewGuid(), "metadata",

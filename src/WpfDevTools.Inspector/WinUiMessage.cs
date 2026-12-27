@@ -124,9 +124,9 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool stylesAvailable = false, bool layoutBindings = false, bool templateBindings = false,
         bool layoutValues = false, bool registeredHandlers = false, bool listBindings = false, bool bindingRows = false,
         bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false,
-        bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false)
+        bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false, bool booleanProperties = false)
     {
-        if (VisualCounts != null || VisualTotal != null) return false;
+        if (VisualCounts != null || VisualTotal != null || BooleanProperties != null) return false;
         if (IsCount) return visualCounts && visualSubtrees && elementsAvailable && CountQuery();
         if (Method == "bindingTree") return elementsAvailable && dataAvailable && visualSubtrees && bindingSubtrees && BindingQuery();
         if (BindingTree != null || BindingSubtrees != null) return false;
@@ -197,16 +197,15 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
                 Command?.Valid(Method) == true && (decimalCommandParameter || Command.Parameter?.ValueKind != JsonValueKind.Object);
         if (Command != null) return false;
-        if (Method is "binding" or "viewModel")
-            return elementsAvailable && dataAvailable && Generation > 0 && RootKey == null &&
-                ValidationKey == null && SdkName == null && Duration == null &&
-                (Method == "binding" ? PublishedBinding.Supported(PropertyName, layoutBindings, listBindings) : PublishedModel.Filter(PropertyName));
-        if (Method == "layoutValue")
-            return elementsAvailable && layoutValues && Generation > 0 && RootKey == null &&
-                ValidationKey == null && SdkName == null && Duration == null && WinUiDefinition.Writable(PropertyName);
-        if (Method == "metadata")
-            return elementsAvailable && metadataAvailable && Generation > 0 && RootKey == null &&
-                ValidationKey == null && SdkName == null && Duration == null && WinUiDefinition.Canonical(PropertyName) != null;
+        if (Method is "binding" or "viewModel" or "layoutValue" or "metadata")
+            return elementsAvailable && Generation > 0 && RootKey == null && ValidationKey == null &&
+                SdkName == null && Duration == null && (Method switch {
+                    "binding" => dataAvailable && PublishedBinding.Supported(PropertyName, layoutBindings, listBindings, booleanProperties),
+                    "viewModel" => dataAvailable && PublishedModel.Filter(PropertyName),
+                    "layoutValue" => layoutValues && WinUiDefinition.Writable(PropertyName, booleanProperties),
+                    _ => metadataAvailable && WinUiDefinition.Canonical(PropertyName) != null &&
+                        (booleanProperties || !WinUiDefinition.Boolean(PropertyName))
+                });
         if (PropertyName != null) return false;
         if (Method == "scope")
             return elementsAvailable && declaredNames && Generation > 0 && RootKey == null &&
@@ -262,7 +261,7 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
         if (IsCount) return CountResponse(request);
-        if (!ValidCountFields()) return false;
+        if (!ValidCountFields() || !ValidBooleanProperties()) return false;
         if (Method == "bindingTree") return BindingResponse(request);
         if (BindingTree != null || BindingSubtrees != null && (Method != "connect" || BindingSubtrees != true ||
             VisualSubtrees != true || DataInspection != true)) return false;

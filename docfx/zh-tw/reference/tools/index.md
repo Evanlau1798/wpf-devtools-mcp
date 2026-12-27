@@ -59,6 +59,12 @@
 
 在 WPF，選定元素或視覺樹上任一祖先的資料內容（`DataContext`）變更時，`watch_dp_changes`、`trace_routed_events`、`watch_binding_status` 和單一元素的 `find_binding_leaks` 觀測都會停止。即使元素自訂了資料內容，或上層在下次讀取前恢復原資料，也會停止。收到 `StaleSubscription` 或 `StaleObservation` 時，請重新選取元素並開始新的觀測。可用操作以連線回覆的能力清單為準。
 
+### WinUI 3 按鈕旗標
+
+SDK 若公告 `booleanProperties`，可用 `sdkName` 選取內建按鈕。沿用同一個 `elementId` 和 `propertyName="IsEnabled"`，依次用 `get_dp_metadata` 查登錄預設值、`get_dp_value_source` 查有效值、動畫基底值、本機設定與一般綁定跡象，並用 `get_bindings` 查單一表達式，不開遞迴。完整名稱為 `Control.IsEnabled`。命中測試則用 `IsHitTestVisible` 或 `UIElement.IsHitTestVisible`。值以 JSON 布林表示。預設為 true 的按鈕目前仍可為 false。這些結果無法證實勝出來源、是否會收到輸入，也不授予寫入能力。需要查祖先限制時，用 `get_interaction_readiness`。
+
+先升級 Server，再升級 SDK。舊 SDK 可能單獨提供 `watchBooleanChanges`。缺少 `booleanProperties` 時，上述三種查詢無法用於這兩個旗標。
+
 ## 尺寸不變時如何判讀綁定
 
 寬度一直是 100，可能是來源回傳 100，也可能是 WPF 採用了 100 這個回退值。透過 STDIO 連上 WPF .NET 10 後，先確認能力清單含 `watchBindingStatus`。請搭配同版 SDK 和 Server。分開升級時先更新 Server，舊版 SDK 仍可連線，但不提供這項能力。

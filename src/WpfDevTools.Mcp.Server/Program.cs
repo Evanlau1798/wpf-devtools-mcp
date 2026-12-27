@@ -161,7 +161,8 @@ var options = new McpServerOptions
             "not live bindings or updates. Omitted modes remain Unknown. " +
             "WinUI sdkName requires one propertyName (Text on TextBlock, Command or CommandParameter on Button, " +
             "Value on Slider with a compatible SDK, DataContext, or a writable built-in layout property such as " +
-            "Width, Visibility or Grid.Row with layoutBindings). Unknown can include x:Bind. " +
+            "Width, Visibility or Grid.Row with layoutBindings). With booleanProperties inspect IsEnabled (Control) " +
+            "or IsHitTestVisible on one sdkName element without recursion. Unknown can include x:Bind. " +
             "With bindingSubtree use recursive=true on sdkName for up to 64 ordinary bindings on that property. " +
             "Visual snapshot includes the root, skips input and item branches and gives no descendant IDs. " +
             "For listName, use only ItemsSource, SelectedItem or SelectedIndex. No list contents or index is returned. " +
@@ -223,7 +224,8 @@ var options = new McpServerOptions
             "WPF may provide changeId and propertyType for local edits. If expression, animated, coerced or " +
             "current, any changeId is for style restoration only. " +
             "WinUI SDK layoutValues on a built-in sdkName target reports current value, animation base, " +
-            "local slot and binding evidence for writable layout properties. It cannot identify the winning source. " +
+            "local slot and binding evidence for writable layout properties. With booleanProperties also use " +
+            "IsEnabled (Control) or IsHitTestVisible. It cannot identify the winning source. " +
             "WinApp supports Width and Visibility. On TextBlock.Width, Binding means a confirmed ordinary binding. " +
             "Local can also be x:Bind or a resource. WinApp Button adds local Height and animated Width. " +
             "Style and Template on a WinUI Button return only the DP source. " +
@@ -232,7 +234,8 @@ var options = new McpServerOptions
             session.ValueSource, true),
         Tool("get_dp_metadata", "Read dependency property metadata for a selected WPF element or a built-in WinUI 3 " +
             "SDK element. Use Width, FrameworkElement.Width or Grid.Row. Defaults are not current values. " +
-            "WinUI does not report WPF flags.", session.Metadata, true),
+            "WinUI booleanProperties adds IsEnabled (Control) and IsHitTestVisible. WinUI does not report WPF flags.",
+            session.Metadata, true),
         Tool("get_binding", "Read the current simple Text binding and target value for one boundText ID. " +
             "UnresolvedSource describes the binding once without identifying a row. Get a fresh summary to retry. " +
             "PathError alone cannot distinguish a missing member from a null parent.", session.Binding, true),

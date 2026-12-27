@@ -20,6 +20,8 @@ internal sealed partial class WinUiElements
             "FrameworkElement.MaxHeight" => FrameworkElement.MaxHeightProperty,
             "FrameworkElement.HorizontalAlignment" => FrameworkElement.HorizontalAlignmentProperty,
             "FrameworkElement.VerticalAlignment" => FrameworkElement.VerticalAlignmentProperty,
+            "Control.IsEnabled" when element is Control => Control.IsEnabledProperty,
+            "UIElement.IsHitTestVisible" => UIElement.IsHitTestVisibleProperty,
             "UIElement.Opacity" => UIElement.OpacityProperty,
             "UIElement.Visibility" => UIElement.VisibilityProperty,
             "Grid.Row" => Grid.RowProperty,
@@ -32,6 +34,7 @@ internal sealed partial class WinUiElements
 
     private static JsonElement Scalar(object? value) => value switch
     {
+        bool flag => JsonSerializer.SerializeToElement(flag),
         int i => JsonSerializer.SerializeToElement(i),
         double d when double.IsFinite(d) => JsonSerializer.SerializeToElement(d),
         double d => JsonSerializer.SerializeToElement(double.IsNaN(d) ? "NaN" :
@@ -62,7 +65,7 @@ internal sealed partial class WinUiElements
         {
             if (request.Method == "layoutValue")
             {
-                if (!WinUiDefinition.Writable(key)) return reply with { Error = "UnsupportedProperty" };
+                if (!WinUiDefinition.Writable(key, booleanProperties: true)) return reply with { Error = "UnsupportedProperty" };
                 // Existing expression, local slot and animation base are distinct observations.
                 // A local number cannot identify a literal, theme reference or compiled binding.
                 bool local = !ReferenceEquals(element.ReadLocalValue(property), DependencyProperty.UnsetValue);

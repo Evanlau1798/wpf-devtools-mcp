@@ -108,7 +108,7 @@ public static class WinUiInspectionHost
                         contentTrees: true, visualSubtrees: true, visualCounts: true, bindingSubtrees: true, xamlSnippets: true, declaredNames: true, metadataAvailable: true,
                         stylesAvailable: true, layoutBindings: true, templateBindings: true, layoutValues: true,
                         registeredHandlers: true, listBindings: true, bindingRows: true, nestedScrolling: true,
-                        buttonState: true, decimalCommandParameter: true) ||
+                        buttonState: true, decimalCommandParameter: true, booleanProperties: true) ||
                     !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
                 if (request.Method is "scroll" or "nestedScroll")
@@ -168,7 +168,7 @@ public static class WinUiInspectionHost
                 {
                     "connect" => request with { CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
-                        LayoutInvalidation = true, PropertyWatches = true, BooleanWatches = true,
+                        LayoutInvalidation = true, PropertyWatches = true, BooleanWatches = true, BooleanProperties = true,
                         EventTracing = true, RenderStats = true,
                         BindingRetention = true, BindingRows = true, Scrolling = true, NestedScrolling = true,
                         ContentTrees = true, VisualSubtrees = true, VisualCounts = true, BindingSubtrees = true, XamlSnippets = true, ButtonState = true,

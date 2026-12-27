@@ -14,8 +14,49 @@ internal static class MetadataChecks
         public override string ToString() { Reads++; return "unpublished"; }
     }
 
+    private static async Task VerifyBooleanProperties(StackPanel parent, Client client)
+    {
+        var source = new Border { Tag = false };
+        var button = new Button { Name = "BooleanPropertyButton" };
+        parent.Children.Insert(0, button);
+        try
+        {
+            await Task.Delay(140);
+            var id = await client.Select("sdkName", button.Name);
+            foreach (var (owner, property) in new[] { ("Control", "IsEnabled"), ("UIElement", "IsHitTestVisible") })
+            {
+                var dp = property == "IsEnabled" ? Control.IsEnabledProperty : UIElement.IsHitTestVisibleProperty;
+                var key = owner + "." + property;
+                button.SetBinding(dp, new Microsoft.UI.Xaml.Data.Binding
+                {
+                    Source = source, Path = new PropertyPath("Tag"), Mode = Microsoft.UI.Xaml.Data.BindingMode.OneWay
+                });
+                if (button.GetValue(dp) is not false || button.GetAnimationBaseValue(dp) is not false ||
+                    dp.GetMetadata(typeof(Button)).DefaultValue is not true || button.GetBindingExpression(dp) == null)
+                    throw new InvalidOperationException($"Unconfirmed framework values for {key}.");
+                var metadata = (await client.Inspect("get_dp_metadata", id, property)).GetProperty("metadata");
+                var now = await client.Inspect("get_dp_value_source", id, key);
+                var binding = await client.Inspect("get_bindings", id, property);
+                if (metadata.GetProperty("propertyType").GetString() != "Boolean" ||
+                    !metadata.GetProperty("defaultValue").GetBoolean() || now.GetProperty("value").GetBoolean() ||
+                    now.GetProperty("animationBase").GetBoolean() || now.GetProperty("owner").GetString() != owner ||
+                    now.GetProperty("bindingExpression").GetString() != "Observed" ||
+                    binding.GetProperty("path").GetString() != "Tag" || binding.GetProperty("kind").GetString() != "Binding" ||
+                    binding.GetProperty("sourceEvaluated").GetBoolean() || now.TryGetProperty("changeId", out _))
+                    throw new InvalidOperationException($"Incorrect metadata, value or binding for {key}.");
+                source.Tag = true;
+                if (!(await client.Inspect("get_dp_value_source", id, property)).GetProperty("value").GetBoolean())
+                    throw new InvalidOperationException("Missed Boolean update.");
+                source.Tag = false;
+            }
+            Console.WriteLine("WinUI Boolean defaults, effective values, animation bases and bindings verified.");
+        }
+        finally { parent.Children.Remove(button); }
+    }
+
     internal static async Task Verify(StackPanel parent, Client client)
     {
+        await VerifyBooleanProperties(parent, client);
         var root = new Grid { Name = "PropertyRoot" };
         var child = new Border { Name = "MetadataItem", Width = 41.5, Height = 22, Opacity = 0.6 };
         Grid.SetRow(child, 2);
@@ -47,6 +88,8 @@ internal static class MetadataChecks
                     throw new InvalidOperationException("Wrong source, wrong identity or application data.");
                 return result.GetProperty("metadata");
             }
+            await client.Inspect("get_dp_metadata", id, "IsEnabled", "UnsupportedProperty");
+            await client.Inspect("get_dp_value_source", id, "Button.IsEnabled", "UnsupportedProperty");
             var proof = await Metadata("FrameworkElement.Width");
             if (proof.GetProperty("targetType").GetString() != type.Name ||
                 proof.GetProperty("owner").GetString() != nameof(FrameworkElement) ||

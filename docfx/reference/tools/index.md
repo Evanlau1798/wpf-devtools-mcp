@@ -59,6 +59,12 @@ Inspect `isError` and `structuredContent.success`. Treat data from an applicatio
 
 For WPF, a data context change on the selected element or any visual ancestor ends `watch_dp_changes`, `trace_routed_events`, `watch_binding_status` and a single-element `find_binding_leaks` observation. This also applies if the original data returns before your next read or the element has its own local data context. On `StaleSubscription` or `StaleObservation`, reselect the element and start a new observation. Check the connected capabilities for supported operations.
 
+### WinUI 3 button flags
+
+If the SDK reports `booleanProperties`, select a built-in button with `sdkName`. For the same `elementId`, use `propertyName="IsEnabled"` on `get_dp_metadata` (registered default), `get_dp_value_source` (effective value, animation base, local slot and ordinary binding evidence), and `get_bindings` (one expression, no recursion). The qualified name is `Control.IsEnabled`. For hit testing use `IsHitTestVisible` or `UIElement.IsHitTestVisible`. Values are JSON booleans. A default of true and a current value of false can coexist. These results do not identify a winning source, prove that the element receives input or grant a write. Use `get_interaction_readiness` for ancestor constraints.
+
+Upgrade the Server before the SDK. Older SDKs can support `watchBooleanChanges` independently. If `booleanProperties` is absent, these three queries are unavailable for these flags.
+
 ## When the size stays the same
 
 A width of 100 can mean the source returned 100 or WPF used a fallback of 100. On WPF .NET 10 over STDIO, look for `watchBindingStatus` in the connected capabilities. Use a matching SDK and Server. When upgrading separately, update the Server first. An older SDK can still connect without this capability.

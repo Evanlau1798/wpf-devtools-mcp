@@ -14,7 +14,8 @@ internal sealed record WinUiDefinition(string TargetType, string QualifiedName, 
         {
             "Width" or "Height" or "ActualWidth" or "ActualHeight" or "MinWidth" or "MinHeight" or
                 "MaxWidth" or "MaxHeight" or "HorizontalAlignment" or "VerticalAlignment" => "FrameworkElement",
-            "Opacity" or "Visibility" => "UIElement",
+            "Opacity" or "Visibility" or "IsHitTestVisible" => "UIElement",
+            "IsEnabled" => "Control",
             "Orientation" => "StackPanel",
             _ => null
         };
@@ -23,7 +24,10 @@ internal sealed record WinUiDefinition(string TargetType, string QualifiedName, 
         return key == name || key == full ? full : null;
     }
 
-    internal static bool Writable(string? key) => Canonical(key) is { } name &&
+    internal static bool Boolean(string? key) => Canonical(key) is "Control.IsEnabled" or "UIElement.IsHitTestVisible";
+
+    internal static bool Writable(string? key, bool booleanProperties = false) => Canonical(key) is { } name &&
+        (booleanProperties || !Boolean(name)) &&
         name is not ("FrameworkElement.ActualWidth" or "FrameworkElement.ActualHeight");
 
     internal string Owner => QualifiedName[..QualifiedName.IndexOf('.')];
@@ -32,6 +36,7 @@ internal sealed record WinUiDefinition(string TargetType, string QualifiedName, 
     internal bool ReadOnly => Name is "ActualWidth" or "ActualHeight";
     internal string PropertyType => Name switch
     {
+        "IsHitTestVisible" or "IsEnabled" => "Boolean",
         "Visibility" or "Orientation" or "HorizontalAlignment" or "VerticalAlignment" => Name,
         _ => Attached ? "Int32" : "Double"
     };
@@ -43,6 +48,7 @@ internal sealed record WinUiDefinition(string TargetType, string QualifiedName, 
         string? text = DefaultValue.ValueKind == JsonValueKind.String ? DefaultValue.GetString() : null;
         return PropertyType switch
         {
+            "Boolean" => DefaultValue.ValueKind is JsonValueKind.True or JsonValueKind.False,
             "Int32" => DefaultValue.ValueKind == JsonValueKind.Number && DefaultValue.TryGetInt32(out _),
             "Double" => text is "NaN" or "PositiveInfinity" or "NegativeInfinity" ||
                 DefaultValue.ValueKind == JsonValueKind.Number && DefaultValue.TryGetDouble(out double n) && double.IsFinite(n),
@@ -59,8 +65,18 @@ internal sealed record WinUiLayoutValue(string TargetType, string QualifiedName,
     JsonElement AnimationBase, string LocalState, string BindingExpression)
 {
     internal bool Valid(string? key) =>
-        WinUiDefinition.Writable(key) && LocalState is "Present" or "Unset" &&
+        WinUiDefinition.Writable(key, booleanProperties: true) && LocalState is "Present" or "Unset" &&
         BindingExpression is "Observed" or "Unknown" &&
         new WinUiDefinition(TargetType, QualifiedName, Value).Valid(key) &&
         new WinUiDefinition(TargetType, QualifiedName, AnimationBase).Valid(key);
+}
+
+internal sealed partial record WinUiMessage
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BooleanProperties { get; init; }
+
+    private bool ValidBooleanProperties() => BooleanProperties == null ||
+        Method == "connect" && BooleanProperties == true && PropertyMetadata == true &&
+        LayoutValues == true && LayoutBindings == true && DataInspection == true && NamedElements == true;
 }

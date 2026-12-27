@@ -139,7 +139,9 @@ internal sealed partial class PreviewSession
             (winApp == null || sdkElement is { } selectedSdk && selectedSdk.Id == elementId))
         {
             if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
-            if (!WinUiDefinition.Writable(query.PropertyName))
+            if (WinUiDefinition.Boolean(query.PropertyName) && !winSdk.BooleanProperties)
+                return Failure("Unsupported", "Use a WinUI SDK with booleanProperties.");
+            if (!WinUiDefinition.Writable(query.PropertyName, winSdk.BooleanProperties))
                 return Failure("UnsupportedProperty", "Select a writable WinUI layout property such as Width or Grid.Row.");
             return await WithWinUiErrors(async limit =>
             {
@@ -164,6 +166,8 @@ internal sealed partial class PreviewSession
             if (winSdk?.PropertyMetadata != true)
                 return Failure("Unsupported", "Use a WinUI 3 SDK with propertyMetadata and select by sdkName.");
             if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");
+            if (WinUiDefinition.Boolean(query.PropertyName) && !winSdk.BooleanProperties)
+                return Failure("Unsupported", "Use a WinUI SDK with booleanProperties.");
             if (WinUiDefinition.Canonical(query.PropertyName) == null)
                 return Failure("UnsupportedProperty", "Use a supported WinUI layout property such as Width or Grid.Row.");
             return await WithWinUiErrors(async limit =>

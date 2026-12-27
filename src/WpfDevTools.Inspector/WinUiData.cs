@@ -62,9 +62,10 @@ internal sealed record PublishedBinding(long Generation, string PropertyName, st
 {
     internal static bool ListProperty(string? property) => property is "ItemsSource" or "SelectedItem" or "SelectedIndex";
 
-    internal static bool Supported(string? property, bool layoutBindings = true, bool listBindings = false) =>
+    internal static bool Supported(string? property, bool layoutBindings = true, bool listBindings = false,
+        bool booleanProperties = false) =>
         property is "Text" or "Command" or "CommandParameter" or "DataContext" or "Value" ||
-        listBindings && ListProperty(property) || layoutBindings && WinUiDefinition.Writable(property);
+        listBindings && ListProperty(property) || layoutBindings && WinUiDefinition.Writable(property, booleanProperties);
 
     internal static bool Simple(string? path) => path is { Length: > 0 and <= 256 } &&
         path.Split('.').All(WinUiMessage.ValidName);

@@ -419,7 +419,7 @@ await WinUiInspectionHost.ListenAsync(window, serverPath, stopToken, validation:
 若要共用表單驗證，第四個參數傳入表單實例。登錄 1 至 64 個不同的根元素，固定識別字規則與表單相同。程式需保留既有參考。若同一批物件改指其他紀錄而 DataContext 不變，先呼叫 `roots.Invalidate()`。停止監聽後再釋放登錄。SDK 在選取期間追蹤該根繼承的資料。路徑變更時請重新選取。其他根的資料獨立變更不會使這次選取失效。
 
 1. 在 `connect` 確認 SDK 公告了 `visualStates`。依序呼叫 `select_winui_field(targetId, rootKey="Main")` 及 `get_triggers(targetId, elementId)`。WinApp 樹代號和驗證欄位鍵無法識別狀態根。
-2. `groups` 內每組的 `current` 都從自身 `states` 陣列的零起算，沒有當前狀態時為 null。狀態內的 `triggers` 列出內建 StateTrigger 的旗標，任一成立即可啟用。其他條件型別及不符識別字規則的名稱回 null。程式也可以指定沒有觸發條件的狀態。
+2. `groups` 內每組的 `current` 都從自身 `states` 陣列的零起算，沒有當前狀態時為 null。狀態內的 `triggers` 列出內建 StateTrigger 的旗標，其他型別的旗標為 null。若有 `adaptiveTriggers`，請依相同索引讀取內建 AdaptiveTrigger 的 `minWindowWidth` 和 `minWindowHeight`，單位是有效像素。零是有效門檻，某一維度為 null 表示沒有可回報的下限。其他類型的項目為 null。請用 `current` 核對實際狀態，單憑門檻無法判定。舊 SDK 可能缺少這些資料。請先升級 Server，舊 Server 收到新版回覆時可能回報 `InvalidWinUiReply`。
 3. 兩個狀態都可能讓寬度變成 132。比較 `setterCount` 及依宣告順序排列的 `setterPaths`，例如 `["Width"]` 和 `["Width", "Height"]`。只列出可辨識的佈局屬性名稱，其餘位置為 null。空陣列表示沒有 setter；整個欄位為 null 或缺少時，表示 SDK 未提供宣告資料。查詢不解析目標、不讀 setter 值，不能證明哪個 setter 生效，也不查 FrameworkElement 事件觸發器或回放歷史。
 
 SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位、卸載、更換資料、替換群組或到期後請重新選取。原根或登錄群組已消失時需重新登錄。缺少該能力回 `Unsupported`，狀態無法核實回 `StatesUnavailable`，同一根超過 16 個群組、128 個狀態、256 個觸發條件或 256 個 setter回 `StateLimit`。錯誤不附帶部分清單。

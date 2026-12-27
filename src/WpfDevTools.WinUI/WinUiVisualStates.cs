@@ -201,9 +201,18 @@ public sealed class WinUiVisualStates : IDisposable
                 var triggers = state.StateTriggers;
                 if ((triggersLeft -= triggers.Count) < 0) return reply with { Error = "StateLimit" };
                 var values = new bool?[triggers.Count];
+                AdaptiveLimit?[]? limits = null;
                 for (int k = 0; k < values.Length; k++)
-                    if (triggers[k] is StateTrigger basic && basic.GetType() == typeof(StateTrigger))
+                {
+                    var trigger = triggers[k];
+                    if (trigger is StateTrigger basic && basic.GetType() == typeof(StateTrigger))
                         values[k] = basic.IsActive;
+                    else if (trigger is AdaptiveTrigger adaptive && adaptive.GetType() == typeof(AdaptiveTrigger))
+                    {
+                        limits ??= new AdaptiveLimit?[values.Length];
+                        limits[k] = new(Minimum(adaptive.MinWindowWidth), Minimum(adaptive.MinWindowHeight));
+                    }
+                }
                 var setters = state.Setters;
                 if ((settersLeft -= setters.Count) < 0) return reply with { Error = "StateLimit" };
                 var paths = new string?[setters.Count];
@@ -214,7 +223,7 @@ public sealed class WinUiVisualStates : IDisposable
                     if (setters[k] is Setter setter && setter.GetType() == typeof(Setter) &&
                         setter.Target?.Path?.Path is { } path && WinUiDefinition.Writable(path)) paths[k] = path;
                 }
-                details[j] = new(Identifier(state.Name), values, paths);
+                details[j] = new(Identifier(state.Name), values, paths, limits);
             }
             if (current != null && index == null || !ReferenceEquals(current, group.CurrentState))
                 return reply with { Error = "StatesUnavailable" };
@@ -222,6 +231,8 @@ public sealed class WinUiVisualStates : IDisposable
         }
         return reply with { StateGroups = new(active.Generation, active.Entry.Key, result) };
 
+        // An omitted dimension can read as -1. Zero is a real threshold.
+        static double? Minimum(double value) => value >= 0 && double.IsFinite(value) ? value : null;
         static string? Identifier(string? value) => WinUiMessage.ValidKey(value) ? value : null;
     }
 

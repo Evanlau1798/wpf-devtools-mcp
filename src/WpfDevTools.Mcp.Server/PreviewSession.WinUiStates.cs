@@ -41,7 +41,8 @@ internal sealed partial class PreviewSession
                 group.Name, group.Current,
                 states = group.States.Select(state => new
                 {
-                    state.Name, state.Triggers, setterCount = state.SetterPaths?.Length, state.SetterPaths
+                    state.Name, state.Triggers, state.AdaptiveTriggers,
+                    setterCount = state.SetterPaths?.Length, state.SetterPaths
                 })
             }),
             result.StateGroups.Generation, coverage = "visualStateGroups"

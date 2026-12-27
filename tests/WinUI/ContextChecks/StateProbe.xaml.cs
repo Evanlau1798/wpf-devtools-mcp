@@ -95,6 +95,19 @@ public sealed partial class StateProbe : UserControl
                     rows[current].GetProperty("name").GetString() != Responsive.CurrentState?.Name ||
                     !before.Equals(Observe()) || loads != 0 || ResourceMarker.Created != 1)
                     throw new InvalidOperationException("Live group or independent readback mismatch.");
+                if (!legacy)
+                {
+                    var flags = rows[5].GetProperty("triggers");
+                    var limits = rows[5].GetProperty("adaptiveTriggers");
+                    if (flags.GetArrayLength() != 3 || flags[0].GetBoolean() ||
+                        flags[1].ValueKind != JsonValueKind.Null || flags[2].ValueKind != JsonValueKind.Null ||
+                        limits.GetArrayLength() != 3 || limits[0].ValueKind != JsonValueKind.Null ||
+                        limits[1].GetProperty("minWindowWidth").GetDouble() != 50000 ||
+                        limits[1].GetProperty("minWindowHeight").ValueKind != JsonValueKind.Null ||
+                        limits[2].GetProperty("minWindowWidth").GetDouble() != 0 ||
+                        limits[2].GetProperty("minWindowHeight").GetDouble() != 50000)
+                        throw new InvalidOperationException("Adaptive thresholds do not match the declared triggers.");
+                }
                 string?[][] expected = [["Width"], ["Width", "Height"], ["Width"], [null], ["Width"], []];
                 for (int i = 0; i < expected.Length; i++)
                 {

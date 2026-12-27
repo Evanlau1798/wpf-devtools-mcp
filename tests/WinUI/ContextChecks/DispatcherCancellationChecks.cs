@@ -14,13 +14,13 @@ internal static class DispatcherCancellationChecks
     {
         var host = typeof(WinUiInspectionHost);
         var dispatch = host.GetMethod("Dispatch", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var types = dispatch.GetParameters();
+        var assembly = host.Assembly;
         var row = new Border { Name = "CancelRoot" };
         parent.Children.Add(row);
         await Task.Delay(50);
         var queue = parent.DispatcherQueue;
         Func<bool> current = () => true;
-        var elements = Activator.CreateInstance(types[4].ParameterType,
+        var elements = Activator.CreateInstance(assembly.GetType("WpfDevTools.WinUI.WinUiElements", true)!,
             BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance, null, [parent, current], null)!;
         var session = Guid.NewGuid();
         using var stop = new CancellationTokenSource();
@@ -38,8 +38,8 @@ internal static class DispatcherCancellationChecks
             {
                 Method = method, Session = session, Generation = 1, PropertyName = "Text", SdkName = row.Name
             });
-            var message = JsonSerializer.Deserialize(json, types[5].ParameterType)!;
-            return (Task)dispatch.Invoke(null, [queue, current, null, null, elements, message, connected, token])!;
+            var message = JsonSerializer.Deserialize(json, assembly.GetType("WpfDevTools.Inspector.WinUiMessage", true)!)!;
+            return (Task)dispatch.Invoke(null, [queue, current, nint.Zero, null, null, elements, message, connected, token])!;
         }
 
         Application.Current.UnhandledException += Unhandled;

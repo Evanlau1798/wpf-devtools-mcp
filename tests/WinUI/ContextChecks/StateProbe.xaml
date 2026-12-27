@@ -33,7 +33,13 @@
                         <Setter Target="Later.Width" Value="50" />
                     </VisualState.Setters>
                 </VisualState>
-                <VisualState x:Name="Empty" />
+                <VisualState x:Name="Empty">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="False" />
+                        <AdaptiveTrigger MinWindowWidth="50000" />
+                        <AdaptiveTrigger MinWindowWidth="0" MinWindowHeight="50000" />
+                    </VisualState.StateTriggers>
+                </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <Border x:Name="Measured" Width="110" Height="22" />

@@ -18,7 +18,7 @@
 | `serialize_to_xaml` | `targetId`、`elementId`（WPF 可選，WinUI 3 必填以 `sdkName` 選取的代號） | 重建 WPF 邏輯內容或 WinUI SDK 子樹（`serializeToXaml`）。請核對 `nodes[].omissions`。WinUI 本機版面值的來源未知，不含原始碼或文字。 |
 | `get_applied_styles` | `targetId`、`elementId` | 查 WPF 元素已套用的樣式、主題、BasedOn 層次及 setter 屬性名稱。 WinUI SDK 的 `explicitStyles` 僅列顯式樣式與繼承鏈，不含隱式樣式或主題。 |
 | `get_template_tree` | `targetId`、`elementId` | 查 WPF Control 已實現的模板子項、名稱與父層。請核對 `state`、`namesVerified` 和 `skippedBranches`。 WinUI SDK 有 `templateBindings` 時，依 `evidence` 分辨現有 `TemplatedParent` 綁定子樹與已核實的 ItemsView 或 ScrollView 直接模板根。查詢不會要求套用模板。 |
-| `get_triggers` | `targetId`、`elementId` | WPF 觸發器條件、現有求值證據及各 setter 的生效情形。`Unknown` 不代表不符合。 WinUI SDK 登錄根可查視覺狀態群組、目前索引及可取得的 setter 路徑。路徑只代表宣告。 |
+| `get_triggers` | `targetId`、`elementId` | WPF 觸發器條件、現有求值證據及各 setter 的生效情形。`Unknown` 不代表不符合。 WinUI SDK 登錄根可查視覺狀態群組、目前索引、自適應寬高門檻及可取得的 setter 路徑。請另外核對實際狀態。 |
 | `get_resource_chain` | `targetId`、`elementId`、`resourceKey`，選填 `propertyName` | 查 WPF 現有字典順序與本機動態引用。第一個含鍵的字典不保證仍在供值。`reportedStaticResources` 可核對 WPF SDK 應用程式先前為 Button 的 Width 或 Height 回報的字典。WinApp 的 `widthDeclaration` 僅核對所選 TextBlock 的 Width 宣告，不查字典或判定目前來源。 |
 | `get_layout_info` | `targetId`、`elementId` | 查實際、要求與呈現尺寸。WPF 先查 `pathValid`，WinApp 列出可取得的尺寸與原點。WinUI SDK 另列變換後的四角。 |
 | `get_clipping_info` | `targetId`、`elementId` | WPF 呈現框與視窗用戶區及各層裁切幾何的近似交集，或 WinUI SDK 元素與根範圍及 XAML 裁切的交集。無法判定其他內容是否遮住該元素。 |

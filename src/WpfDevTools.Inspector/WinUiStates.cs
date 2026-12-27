@@ -23,6 +23,12 @@ internal sealed record PublishedStates(long Generation, string Key, StateGroup[]
             {
                 if (state?.Triggers == null || state.Name != null && !WinUiMessage.ValidKey(state.Name) ||
                     (triggers -= state.Triggers.Length) < 0) return false;
+                if (state.AdaptiveTriggers is { } limits)
+                {
+                    if (limits.Length != state.Triggers.Length) return false;
+                    for (int k = 0; k < limits.Length; k++)
+                        if (limits[k] is { } limit && (state.Triggers[k] != null || !limit.Valid())) return false;
+                }
                 if (state.SetterPaths is { } paths && ((setters -= paths.Length) < 0 ||
                     paths.Any(path => path != null && !WinUiDefinition.Writable(path)))) return false;
             }
@@ -33,4 +39,11 @@ internal sealed record PublishedStates(long Generation, string Key, StateGroup[]
 
 internal sealed record StateGroup(string? Name, int? Current, StateItem[] States);
 internal sealed record StateItem(string? Name, bool?[] Triggers,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string?[]? SetterPaths = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string?[]? SetterPaths = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AdaptiveLimit?[]? AdaptiveTriggers = null);
+
+internal sealed record AdaptiveLimit(double? MinWindowWidth, double? MinWindowHeight)
+{
+    internal bool Valid() => Valid(MinWindowWidth) && Valid(MinWindowHeight);
+    private static bool Valid(double? value) => value == null || value >= 0 && double.IsFinite(value.Value);
+}

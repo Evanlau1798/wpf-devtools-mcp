@@ -6,6 +6,39 @@ namespace WpfDevTools.Tests.Unit;
 public class Wpf8ProfileTests
 {
     [Fact]
+    public void CatalogReadsRequireAnExplicitHello()
+    {
+        var id = Guid.NewGuid();
+        var old = InspectionProtocol.Wpf8Hello(id, catalogBindings: true, booleanWatches: true);
+        Assert.Null(old.CatalogProperties);
+        Assert.Equal(old with { CatalogProperties = true }, InspectionProtocol.Wpf8Hello(id,
+            catalogBindings: true, booleanWatches: true, catalogProperties: true));
+    }
+
+    [WpfFact]
+    public void Wpf8CatalogRepliesMustMatchTheRequestWithoutGrantingEdits()
+    {
+        var field = new System.Windows.Controls.Button { Width = 32 };
+        var width = new WpfProperty(typeof(System.Windows.FrameworkElement), System.Windows.FrameworkElement.WidthProperty);
+        var read = width.Observe(field);
+        var definition = width.Describe(field);
+        bool Valid(PropertySource value) => PropertyCatalog.ValidRead("source", "Width", new(Source: value));
+        Assert.True(Valid(read));
+        Assert.True(PropertyCatalog.ValidRead("metadata", "System.Windows.FrameworkElement.Width", new(Metadata: definition)));
+        Assert.True(PropertyCatalog.ValidRead("source", "Width", new("StaleElement")));
+        Assert.False(Valid(read with { ChangeId = Guid.NewGuid().ToString("N") }));
+        Assert.False(Valid(read with { PropertyType = "Double" }));
+        Assert.False(Valid(read with { StyleAction = "apply" }));
+        Assert.False(Valid(read with { Owner = "Custom" }));
+        Assert.False(Valid(read with { PropertyName = "Height" }));
+        Assert.False(Valid(read with { Value = System.Text.Json.JsonSerializer.SerializeToElement("hidden") }));
+        Assert.False(PropertyCatalog.ValidRead("metadata", "Width", new(Source: read)));
+        Assert.False(PropertyCatalog.ValidRead("metadata", "Width", new("StaleElement", Metadata: definition)));
+        Assert.False(PropertyCatalog.ValidRead("metadata", "Grid.Width", new(Metadata: definition)));
+        Assert.False(PropertyCatalog.ValidRead("source", "Width", new(Source: read, Metadata: definition)));
+    }
+
+    [Fact]
     public void RestrictedSdkHasAnExactHandshake()
     {
         var id = Guid.NewGuid();
@@ -42,7 +75,9 @@ public class Wpf8ProfileTests
     [InlineData("fields", false)]
     [InlineData("number", false)]
     [InlineData("binding", false)]
-    [InlineData("metadata", false)]
+    [InlineData("metadata", true)]
+    [InlineData("source", true)]
+    [InlineData("changeProperty", false)]
     [InlineData("screenshot", false)]
     [InlineData("invalidateLayout", false)]
     [InlineData("executeCommand", false)]

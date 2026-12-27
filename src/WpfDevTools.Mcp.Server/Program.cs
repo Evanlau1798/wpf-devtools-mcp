@@ -235,10 +235,12 @@ var options = new McpServerOptions
             "Local can also be x:Bind or a resource. WinApp Button adds local Height and animated Width. " +
             "Style and Template on a WinUI Button return only the DP source. " +
             "Default Style does not rule out an implicit style. WPF also reports expression, animation " +
-            "and coercion flags. Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",
+            "and coercion flags. .NET 8 requires dpValueSource and is read-only within the WPF catalog. " +
+            "Use Grid.Row or a qualifiedProperty from get_bindings for WPF.",
             session.ValueSource, true),
         Tool("get_dp_metadata", "Read dependency property metadata for a selected WPF element or a built-in WinUI 3 " +
             "SDK element. Use Width, FrameworkElement.Width or Grid.Row. Defaults are not current values. " +
+            ".NET 8 requires dpMetadata and covers the WPF catalog only. " +
             "WinUI booleanProperties adds IsEnabled (Control) and IsHitTestVisible. " +
             "With thicknessProperties use Margin or owner.Padding / owner.BorderThickness (Control for Button, " +
             "Border, Grid or StackPanel). WinUI does not report WPF flags.",

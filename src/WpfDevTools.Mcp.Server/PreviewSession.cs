@@ -29,6 +29,7 @@ internal sealed partial class PreviewSession : IDisposable
     private bool wpf48ButtonCount;
     private bool wpf48LocalBindings;
     private bool catalogBindings;
+    private bool catalogProperties;
     private sealed class UnsupportedProfileMethod : Exception;
 
     private readonly Dictionary<string, (WindowEndpoint Window, Guid? Registration)> candidates = new(StringComparer.Ordinal);
@@ -102,8 +103,8 @@ internal sealed partial class PreviewSession : IDisposable
                 !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
-                    reply.CatalogBindings == true, reply.BooleanWatches == true) ||
-                !limited && reply.CatalogBindings != null ||
+                    reply.CatalogBindings == true, reply.BooleanWatches == true, reply.CatalogProperties == true) ||
+                !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null) ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
@@ -163,6 +164,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpf48ButtonCount) capabilities = [.. capabilities, "buttonVisualCount"];
             catalogBindings = reply.CatalogBindings == true;
             if (catalogBindings) capabilities = [.. capabilities, "bindings"];
+            catalogProperties = reply.CatalogProperties == true;
+            if (catalogProperties) capabilities = [.. capabilities, "dpValueSource", "dpMetadata"];
             wpfModelCommands = reply.ModelCommands == true;
             if (wpfModelCommands) capabilities = [.. capabilities, "modelCommands", "evaluateCommands"];
             wpfCommandDecimal = reply.DecimalCommandParameter == true;
@@ -301,7 +304,8 @@ internal sealed partial class PreviewSession : IDisposable
                 _ => false
             }))
             throw new UnsupportedProfileMethod();
-        if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings))
+        if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings ||
+            method is "source" or "metadata" && !catalogProperties))
             throw new UnsupportedProfileMethod();
         var request = field != null ? new InspectionRequest(++sequence, field.Operation, grant, elementId)
             : new InspectionRequest(++sequence, method, grant, elementId, query, property,
@@ -332,7 +336,10 @@ internal sealed partial class PreviewSession : IDisposable
             (method is "scroll" or "nestedScroll") != (reply.Scroll != null) ||
             reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null || reply.DecimalCommandParameter != null ||
-            reply.CatalogBindings != null || reply.NamedButtons != null || reply.ButtonVisualCount != null ||
+            reply.CatalogBindings != null || reply.CatalogProperties != null || reply.NamedButtons != null || reply.ButtonVisualCount != null ||
+            wpf8 && method is "source" or "metadata" && (reply.Property is not { } readback ||
+                reply != new InspectionResponse(sequence, grant, Property: readback) ||
+                !PropertyCatalog.ValidRead(method, property?.PropertyName, readback)) ||
             wpf8 && reply.Property?.Scan is { } scan && (scan.Coverage != "wpf-catalog" || scan.Update != null) ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
@@ -422,6 +429,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpf48ButtonCount = false;
         wpf48LocalBindings = false;
         catalogBindings = false;
+        catalogProperties = false;
         wpfModelCommands = false;
         wpfExecution = false;
         wpfCommandDecimal = false;

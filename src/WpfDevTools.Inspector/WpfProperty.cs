@@ -57,6 +57,33 @@ internal sealed record PropertyDefinition(string Owner, string RegisteredOwner, 
 // The fixed catalog is only needed if WindowsBase has an unfamiliar layout.
 internal static class PropertyCatalog
 {
+    internal static bool ValidRead(string method, string? name, PropertyResult result)
+    {
+        if (result.Error != null) return result == new PropertyResult(result.Error);
+        if (method == "source" && result.Source is { ChangeId: null, StyleAction: null, PropertyType: null } s &&
+            result == new PropertyResult(Source: s) && Enum.IsDefined(typeof(BaseValueSource), s.BaseSource))
+            return Matches(s.Owner, s.PropertyName, s.ValueState, s.Value, false);
+        if (method == "metadata" && result.Metadata is { } m && result == new PropertyResult(Metadata: m))
+            return Matches(m.Owner, m.PropertyName, m.DefaultState, m.DefaultValue, true);
+        return false;
+
+        bool Matches(string owner, string field, string state, JsonElement? value, bool metadata)
+        {
+            var item = Known.FirstOrDefault(p => p.Owner.Name == owner && p.Id.Name == field);
+            if (item == null || name != field && name != owner + "." + field &&
+                name != item.Owner.FullName + "." + field) return false;
+            var type = Nullable.GetUnderlyingType(item.Id.PropertyType) ?? item.Id.PropertyType;
+            if (value is not { } raw) return state is "Withheld" or "Null";
+            if (state == "NonFinite") return type == typeof(double) && raw.ValueKind == JsonValueKind.String &&
+                raw.GetString() is "NaN" or "PositiveInfinity" or "NegativeInfinity";
+            if (state != "Value") return false;
+            if (type.IsEnum) return raw.ValueKind == JsonValueKind.String && Enum.IsDefined(type, raw.GetString()!);
+            if (metadata && raw.ValueKind == JsonValueKind.String && raw.GetString() == "")
+                return type.IsAssignableFrom(typeof(string));
+            return raw.ValueKind != JsonValueKind.String && LocalValues.Parse(type.Name, raw) != null;
+        }
+    }
+
     internal static readonly WpfProperty[] Known =
     [
         new(typeof(UIElement), UIElement.IsEnabledProperty),

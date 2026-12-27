@@ -234,6 +234,8 @@ With this SDK integration, run the app. Use `get_processes` and `connect` with t
 
 For all three connection modes, check `capabilities` in the `connect` result. With `bindings`, use `get_bindings(targetId, recursive=true)` for a window or `get_bindings(targetId, elementId, propertyName="Content")` for a selected button. Older SDKs may lack this capability.
 
+For a selected element, check `dpValueSource` and `dpMetadata` separately. Pass the same `targetId`, `elementId` and `propertyName` (for example `Width` or `Grid.Row`) to `get_dp_value_source` and `get_dp_metadata`. Compare the winning source and current value with the type’s default. A bound Width can be 121 while its default is NaN. Both queries use the compatibility catalog. Object values such as Content are withheld. No edit ID is issued. Upgrade the server before the SDK.
+
 .NET 8 reports `coverage="wpf-catalog"` and only checks properties in the compatibility catalog below. Check `unresolvedExpressions` and `skippedBranches`. Style bindings can remain unresolved, so an empty result cannot rule out bindings. Inspect the current expression status, mode and simple path. Path segment resolution and fallback use remain unknown. Queries do not offer update IDs or edits.
 
 To check a disabled button, call `get_ui_summary(targetId)` and match the intended button by name and location. Pass its `elementId` to `get_interaction_readiness(targetId, elementId)`. Follow `path` from the button to its parents. A parent with `localValue=false` can disable a button even if the button has `localValue=true`.

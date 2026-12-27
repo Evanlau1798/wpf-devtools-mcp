@@ -102,7 +102,11 @@ public sealed partial class WindowInspection
                     if (property == null) return new("UnsupportedProperty");
                     result = method == "resources" ? ReadResources(node, query.ResourceKey!, property.Id, token) :
                         method == "metadata" ? new(Metadata: property.Describe(node)) :
+#if NET8_0
+                        new(Source: property.Observe(node));
+#else
                         new(Source: ObserveLocal(elementId!, query.PropertyName!, node, property));
+#endif
                 }
             }
 

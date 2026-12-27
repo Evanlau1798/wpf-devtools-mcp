@@ -66,7 +66,8 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ButtonVisualCount = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingStatusWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingHistory? BindingStatuses = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingPartWatches = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingPartWatches = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CatalogProperties = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
@@ -80,13 +81,14 @@ internal static class InspectionProtocol
     internal const string Wpf8AttachMode = "wpf-attach-net8";
 
     internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false, bool? reuse = null,
-        bool catalogBindings = false, bool booleanWatches = false) =>
+        bool catalogBindings = false, bool booleanWatches = false, bool catalogProperties = false) =>
         new(1, target, Mode: reuse.HasValue ? Wpf8AttachMode : launch ? Wpf8LaunchMode : Wpf8Mode,
             ReusedExistingHost: reuse, PropertyWatches: true, BooleanWatches: booleanWatches ? true : null,
-            CatalogBindings: catalogBindings ? true : null);
+            CatalogBindings: catalogBindings ? true : null, CatalogProperties: catalogProperties ? true : null);
 
     internal static bool SupportsWpf8(string method) =>
-        method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty" or "bindings";
+        method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty" or "bindings"
+            or "source" or "metadata";
 
     // Explicit command operations never authorize a binding getter read.
     internal static bool SupportsAttach(string method) =>

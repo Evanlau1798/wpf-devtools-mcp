@@ -236,6 +236,8 @@ await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable
 
 三種接入模式都先檢查 `connect` 的 `capabilities`。有 `bindings` 才能用 `get_bindings(targetId, recursive=true)` 掃描視窗，或用 `get_bindings(targetId, elementId, propertyName="Content")` 查選定按鈕。舊版 SDK 可能沒有這項能力。
 
+選定元素後，分別核對 `dpValueSource` 和 `dpMetadata`。將同一組 `targetId`、`elementId`、`propertyName`（例如 `Width` 或 `Grid.Row`）傳給 `get_dp_value_source` 和 `get_dp_metadata`，比對生效來源、目前值和該型別的預設值。綁定後的 Width 可以是 121，預設值仍是 NaN。兩項查詢都限相容清單，不回傳 Content 等物件值，不發編輯代號。升級時先更新伺服器，再更新 SDK。
+
 .NET 8 僅查下方相容清單內的屬性，回報 `coverage="wpf-catalog"`。先核對 `unresolvedExpressions` 與 `skippedBranches`。樣式中的綁定可能無法辨識，空結果無法排除其他綁定。可查看現有運算式的狀態、模式與簡單路徑。路徑各段與備援值的使用情形仍未知。查詢不提供更新代號或編輯功能。
 
 檢查按鈕為何停用時，先呼叫 `get_ui_summary(targetId)`，用名稱和位置確認按鈕，再將它的 `elementId` 傳給 `get_interaction_readiness(targetId, elementId)`。從 `path` 的按鈕往父層查找。即使按鈕的 `localValue=true`，父層的 `localValue=false` 仍可能讓它停用。

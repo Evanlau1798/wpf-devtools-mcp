@@ -96,10 +96,7 @@ internal sealed class BindingSelection
             ? result : new("StaleElement");
     }
 
-    internal static bool SimplePath(string? path) =>
-        path is { Length: > 0 and <= 128 } &&
-        path.Split('.').All(part => part.Length > 0 && !char.IsDigit(part[0]) &&
-            part.All(c => char.IsLetterOrDigit(c) || c == '_'));
+    internal static bool SimplePath(string? path) => BindingStorage.SimplePath(path);
 
     private static bool HasLayout(Window window, TextBlock field)
     {

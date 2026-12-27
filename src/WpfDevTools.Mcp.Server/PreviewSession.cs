@@ -27,6 +27,7 @@ internal sealed partial class PreviewSession : IDisposable
     private bool wpf48;
     private bool wpf48Buttons;
     private bool wpf48ButtonCount;
+    private bool wpf48LocalBindings;
     private bool catalogBindings;
     private sealed class UnsupportedProfileMethod : Exception;
 
@@ -92,9 +93,11 @@ internal sealed partial class PreviewSession : IDisposable
                 or InspectionProtocol.Wpf8AttachMode;
             bool legacy = reply.Mode == "wpf-sdk-net48";
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                !legacy && (reply.NamedButtons != null || reply.ButtonVisualCount != null) ||
+                reply.ButtonBinding != null ||
+                !legacy && (reply.NamedButtons != null || reply.ButtonVisualCount != null || reply.ButtonLocalBindings != null) ||
                 legacy && reply != new InspectionResponse(1, reply.TargetId, Mode: "wpf-sdk-net48",
                     NamedButtons: reply.NamedButtons == true ? true : null,
+                    ButtonLocalBindings: reply.NamedButtons == true && reply.ButtonLocalBindings == true ? true : null,
                     ButtonVisualCount: reply.NamedButtons == true && reply.ButtonVisualCount == true ? true : null) ||
                 !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
@@ -154,6 +157,8 @@ internal sealed partial class PreviewSession : IDisposable
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
                 "highlightElement", "elementScreenshot"];
+            wpf48LocalBindings = reply.ButtonLocalBindings == true;
+            if (wpf48LocalBindings) capabilities = [.. capabilities, "buttonLocalBindings"];
             wpf48ButtonCount = reply.ButtonVisualCount == true;
             if (wpf48ButtonCount) capabilities = [.. capabilities, "buttonVisualCount"];
             catalogBindings = reply.CatalogBindings == true;
@@ -284,24 +289,35 @@ internal sealed partial class PreviewSession : IDisposable
         BindingUpdateRequest? update = null, PropertyChange? change = null, WatchRequest? watch = null,
         RoutedQuery? routed = null, RouteRequest? trace = null, RetentionRequest? retention = null)
     {
+        var field = wpf48LocalBindings && method == "bindings" && elementId != null &&
+            property is { Recursive: false, ResourceKey: null, Cursor: null } ? ButtonField.Find(property.PropertyName) : null;
         if (wpf48 && !(method switch
             {
                 "ping" => elementId == null,
                 "count" => elementId == null || wpf48ButtonCount,
                 "summary" => wpf48Buttons && elementId == null,
                 "inspect" => wpf48Buttons && elementId != null,
+                "bindings" => field != null,
                 _ => false
             }))
             throw new UnsupportedProfileMethod();
         if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings))
             throw new UnsupportedProfileMethod();
-        var request = new InspectionRequest(++sequence, method, grant, elementId, query, property,
+        var request = field != null ? new InspectionRequest(++sequence, field.Operation, grant, elementId)
+            : new InspectionRequest(++sequence, method, grant, elementId, query, property,
             highlightMilliseconds, command, read, edit, update, change, watch, Trace: trace, Routed: routed, Retention: retention);
         await InspectionProtocol.WriteAsync(pipe!, request, token);
         var reply = method == "screenshot"
             ? await PipeFrame.ReadImageAsync(pipe!, token)
             : await InspectionProtocol.ReadAsync<InspectionResponse>(pipe!, token);
-        if (reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
+        if (field != null)
+        {
+            if (reply.ButtonBinding is not { } found ||
+                reply != new InspectionResponse(sequence, grant, ButtonBinding: found)) throw new InvalidDataException();
+            reply = new(sequence, grant, Property: found.ToProperty(field));
+        }
+        if (reply.ButtonBinding != null || reply.ButtonLocalBindings != null ||
+            reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
@@ -360,7 +376,7 @@ internal sealed partial class PreviewSession : IDisposable
         catch (UnsupportedProfileMethod)
         {
             return Failure("Unsupported", wpf48
-                ? "Use ping or get_visual_count without elementId. For buttons, check namedButtons in connect."
+                ? "Check namedButtons and buttonLocalBindings. Select one button and one supported property without recursion."
                 : "Use the capabilities listed by connect for this .NET 8 WPF window.");
         }
         catch (OperationCanceledException)
@@ -404,6 +420,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpf48 = false;
         wpf48Buttons = false;
         wpf48ButtonCount = false;
+        wpf48LocalBindings = false;
         catalogBindings = false;
         wpfModelCommands = false;
         wpfExecution = false;

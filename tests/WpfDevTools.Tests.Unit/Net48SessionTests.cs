@@ -56,6 +56,9 @@ public sealed partial class McpProcessTests
                 var summary = await client.Tool("get_ui_summary", new { targetId }, success: false);
                 Assert.Equal("Unsupported", summary.GetProperty("code").GetString());
             }
+            var rejected = await client.Tool("get_bindings",
+                new { targetId, elementId = Guid.NewGuid().ToString("N"), propertyName = "Command" }, success: false);
+            Assert.Equal("Unsupported", rejected.GetProperty("code").GetString());
             var subtree = await client.Tool("get_visual_count",
                 new { targetId, elementId = Guid.NewGuid().ToString("N") }, success: false);
             Assert.Equal("Unsupported", subtree.GetProperty("code").GetString());
@@ -84,8 +87,10 @@ public sealed partial class McpProcessTests
     [InlineData("sse", "2024-11-05", true)]
     [InlineData("streamable", "2025-11-25", true, true)]
     [InlineData("sse", "2024-11-05", true, true)]
+    [InlineData("streamable", "2025-11-25", true, true, true)]
+    [InlineData("sse", "2024-11-05", true, true, true)]
     public async Task LocalHttpRefusesNet48BeforeIssuingAnUnusableTarget(string mode, string version, bool? buttons,
-        bool? buttonCount = null)
+        bool? buttonCount = null, bool? localBindings = null)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var token = limit.Token;
@@ -126,7 +131,8 @@ public sealed partial class McpProcessTests
             Assert.Equal(new InspectionRequest(1, "connect", Guid.Empty, null),
                 await InspectionProtocol.ReadAsync<InspectionRequest>(host, token));
             await InspectionProtocol.WriteAsync(host, new InspectionResponse(1, Guid.NewGuid(),
-                Mode: "wpf-sdk-net48", NamedButtons: buttons, ButtonVisualCount: buttonCount), token);
+                Mode: "wpf-sdk-net48", NamedButtons: buttons, ButtonVisualCount: buttonCount,
+                ButtonLocalBindings: localBindings), token);
             var result = await opening;
             Assert.True(result.IsError);
             var body = result.StructuredContent!.Value;

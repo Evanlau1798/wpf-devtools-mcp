@@ -182,7 +182,11 @@ internal static class Program
             var enabled = await Tool("get_interaction_readiness", selected);
             if (enabled["path"] is not System.Collections.IList { Count: 1 } updated ||
                 ((ObjectMap)updated[0]!)["effective"] is not true) throw new InvalidDataException();
+            await BindingChecks.Verify(save, target.targetId, selected.elementId, Tool);
             save.DataContext = new Row(1);
+            var expired = await Tool("get_bindings", new { selected.targetId, selected.elementId, propertyName = "IsEnabled" });
+            if (!expired.TryGetValue("code", out var refusal) || (string)refusal != "StaleElement")
+                throw new InvalidDataException("A binding query survived a record change.");
             var staleCount = await Tool("get_visual_count", selected);
             if ((string)staleCount["code"] != "StaleElement" || staleCount.ContainsKey("total"))
                 throw new InvalidDataException("A count survived a record change.");

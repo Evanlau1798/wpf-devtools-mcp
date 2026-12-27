@@ -380,7 +380,7 @@ internal sealed partial class PreviewSession
         if (result.Error != null) throw new InvalidDataException();
         if (method is "bindings" or "validation" && result is { Scan: { } scan, Source: null, Metadata: null })
         {
-            if (scan.Coverage is not ("wpf-registered" or "wpf-catalog") ||
+            if ((wpf48 ? scan.Coverage != "wpf-button-local" : scan.Coverage is not ("wpf-registered" or "wpf-catalog")) ||
                 scan.Visited is < 1 or > 2048 || scan.CheckedProperties is < 0 or > 1_048_576 || scan.SkippedBranches < 0 ||
                 scan.CheckedProperties == 0 && (scan.Coverage != "wpf-catalog" ||
                     scan.Validation is not { BindingIssues.Count: 0 } || scan.Validation.Errors.Any(e =>

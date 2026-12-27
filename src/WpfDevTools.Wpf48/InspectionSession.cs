@@ -28,6 +28,8 @@ internal static class InspectionSession
         [DataMember] public Guid targetId;
         [DataMember(EmitDefaultValue = false)] public string? error;
         [DataMember(EmitDefaultValue = false)] public string? mode;
+        [DataMember(EmitDefaultValue = false)] public bool? buttonLocalBindings;
+        [DataMember(EmitDefaultValue = false)] public ButtonBinding? buttonBinding;
         [DataMember(EmitDefaultValue = false)] public bool? namedButtons;
         [DataMember(EmitDefaultValue = false)] public bool? buttonVisualCount;
         [DataMember(EmitDefaultValue = false)] public ButtonList? summary;
@@ -84,11 +86,14 @@ internal static class InspectionSession
                     {
                         answer.mode = "wpf-sdk-net48";
                         answer.namedButtons = true;
+                        answer.buttonLocalBindings = true;
                         answer.buttonVisualCount = true;
                     }
                     else if (method == "summary") answer.summary = new(scope.Summarize(action.Token));
                     else if (method == "inspect")
                         answer.observation = new(scope.InspectButton(request.elementId!, action.Token));
+                    else if (ButtonField.All.FirstOrDefault(f => method == f.Operation) is { } field)
+                        answer.buttonBinding = scope.LocalBinding(request.elementId!, field, action.Token);
                     else if (method == "ping") answer.runtime = new Runtime();
                     else
                     {
@@ -173,7 +178,8 @@ internal static class InspectionSession
         var key = System.Text.Encoding.ASCII.GetString(bytes, bytes.Length - 34, 32);
         if (!Guid.TryParseExact(key, "N", out _)) return null;
         candidate.elementId = key;
-        return Matches("inspect") || Matches("count") ? candidate : null;
+        return Matches("inspect") || Matches("count") || ButtonField.All.Any(f => Matches(f.Operation))
+            ? candidate : null;
     }
 
     private static byte[] Encode<T>(T message)

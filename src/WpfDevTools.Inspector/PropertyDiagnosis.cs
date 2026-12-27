@@ -219,47 +219,4 @@ public sealed partial class WindowInspection
         }
     }
 
-    private static string BindingSourceKind(Binding binding) =>
-        binding.ElementName != null ? "ElementName" :
-        binding.RelativeSource is { } relative ? "RelativeSource." + relative.Mode :
-        binding.Source != null ? "Source" : "ImplicitOrUnknown";
-
-    private static bool Append(BindingExpressionBase expression, List<BindingPart> parts,
-        int? parent, bool? active, bool focused, ref int remaining)
-    {
-        if (remaining-- <= 0) return false;
-        var index = parts.Count;
-        var status = expression.Status.ToString();
-        var invalid = expression.HasValidationError;
-        switch (expression)
-        {
-            case BindingExpression single:
-                var binding = single.ParentBinding;
-                var path = binding.Path?.Path;
-                bool simple = BindingSelection.SimplePath(path);
-                var source = BindingSourceKind(binding);
-                var resolution = simple && focused ? StoredPath.Read(single, path!, active) : null;
-                parts.Add(new(parent, "Binding", status, invalid, active, binding.Mode.ToString(),
-                    binding.UpdateSourceTrigger.ToString(), binding.Converter != null, source,
-                    simple ? path : null, simple ? "MemberPath" : path == null ? "Unspecified" : "Withheld",
-                    resolution?.State, resolution?.UsingFallback, resolution?.Segments));
-                break;
-            case MultiBindingExpression multi:
-                var group = multi.ParentMultiBinding;
-                parts.Add(new(parent, "MultiBinding", status, invalid, active, group.Mode.ToString(),
-                    group.UpdateSourceTrigger.ToString(), group.Converter != null));
-                foreach (var child in multi.BindingExpressions)
-                    if (!Append(child, parts, index, null, focused, ref remaining)) return false;
-                break;
-            case PriorityBindingExpression priority:
-                parts.Add(new(parent, "PriorityBinding", status, invalid, active));
-                foreach (var child in priority.BindingExpressions)
-                    if (!Append(child, parts, index, ReferenceEquals(child, priority.ActiveBindingExpression),
-                        focused, ref remaining)) return false;
-                break;
-            default:
-                return false;
-        }
-        return true;
-    }
 }

@@ -14,15 +14,7 @@ internal static class StoredBinding
     internal static bool TryRead(DependencyObject target, DependencyProperty property,
         out BindingExpressionBase? binding, bool inspectTriggers = false)
     {
-        binding = null;
-        var source = DependencyPropertyHelper.GetValueSource(target, property);
-        if (!source.IsExpression) return true;
-        if (source.BaseValueSource == BaseValueSource.Local)
-        {
-            if (source.IsCurrent) return false;
-            binding = target.ReadLocalValue(property) as BindingExpressionBase;
-            return binding != null;
-        }
+        if (BindingStorage.Local(target, property, out binding, out var source) is bool known) return known;
 
         if (target is not FrameworkElement element) return false;
         try

@@ -50,6 +50,12 @@ internal static class VisualCounter
             var current = pending.Pop();
             token.ThrowIfCancellationRequested();
             total++;
+#if NETFRAMEWORK
+            // A CLR4 button selection excludes application-defined child accessors.
+            // Preserve the established full-window traversal separately.
+            if (root is not Window && WindowInspection.HasCustomChildAccess(current, true))
+                return new(null, "TreeUnavailable");
+#endif
             int count = VisualTreeHelper.GetChildrenCount(current);
             if (count < 0) return new(null, "TreeUnavailable");
             if (count > VisualTally.Limit - total - pending.Count) return new(null, "TreeLimit");

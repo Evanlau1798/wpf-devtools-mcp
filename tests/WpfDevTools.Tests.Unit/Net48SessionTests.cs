@@ -14,9 +14,13 @@ namespace WpfDevTools.Tests.Unit;
 public sealed partial class McpProcessTests
 {
     [WpfTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Net48CountOnlySdkAcceptsOnlyAnExactHelloAndWholeWindowRequests(bool addsCapability)
+    [InlineData(false, null, null)]
+    [InlineData(true, null, null)]
+    [InlineData(false, true, null)]
+    [InlineData(true, null, true)]
+    [InlineData(true, true, false)]
+    public async Task Net48OlderSdkAcceptsOnlyAnExactHelloAndWholeWindowCounts(
+        bool reject, bool? buttons, bool? buttonCount)
     {
         await using var client = new Client();
         await client.Initialize();
@@ -30,23 +34,28 @@ public sealed partial class McpProcessTests
             using var host = new NamedPipeServerStream($"WpfDevTools.Inspector.v1.{processId}.{windowHandle}",
                 PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
-            var opening = client.Tool("connect", new { processId, windowHandle }, success: !addsCapability);
+            var opening = client.Tool("connect", new { processId, windowHandle }, success: !reject);
             await host.WaitForConnectionAsync(stop.Token);
             Assert.True(WindowEndpoint.GetNamedPipeClientProcessId(host.SafePipeHandle, out var peer));
             Assert.Equal(client.HostId, peer);
             var grant = Guid.NewGuid();
             await Respond(1, "connect", new(1, grant, Mode: "wpf-sdk-net48",
-                PropertyWatches: addsCapability ? true : null));
+                NamedButtons: buttons, ButtonVisualCount: buttonCount,
+                PropertyWatches: reject && buttonCount == null ? true : null));
             var opened = await opening;
-            if (addsCapability)
+            if (reject)
             {
                 Assert.Equal("InvalidHandshake", opened.GetProperty("code").GetString());
                 return;
             }
-            Assert.Equal("visualCount", Assert.Single(opened.GetProperty("capabilities").EnumerateArray()).GetString());
+            var capabilities = opened.GetProperty("capabilities").EnumerateArray().Select(c => c.GetString()).ToArray();
+            Assert.Equal(buttons == true ? new[] { "namedButtons", "isEnabled", "visualCount" } : ["visualCount"], capabilities);
             var targetId = opened.GetProperty("targetId").GetString()!;
-            var summary = await client.Tool("get_ui_summary", new { targetId }, success: false);
-            Assert.Equal("Unsupported", summary.GetProperty("code").GetString());
+            if (buttons == null)
+            {
+                var summary = await client.Tool("get_ui_summary", new { targetId }, success: false);
+                Assert.Equal("Unsupported", summary.GetProperty("code").GetString());
+            }
             var subtree = await client.Tool("get_visual_count",
                 new { targetId, elementId = Guid.NewGuid().ToString("N") }, success: false);
             Assert.Equal("Unsupported", subtree.GetProperty("code").GetString());
@@ -73,7 +82,10 @@ public sealed partial class McpProcessTests
     [InlineData("sse", "2024-11-05", null)]
     [InlineData("streamable", "2025-11-25", true)]
     [InlineData("sse", "2024-11-05", true)]
-    public async Task LocalHttpRefusesNet48BeforeIssuingAnUnusableTarget(string mode, string version, bool? buttons)
+    [InlineData("streamable", "2025-11-25", true, true)]
+    [InlineData("sse", "2024-11-05", true, true)]
+    public async Task LocalHttpRefusesNet48BeforeIssuingAnUnusableTarget(string mode, string version, bool? buttons,
+        bool? buttonCount = null)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var token = limit.Token;
@@ -114,7 +126,7 @@ public sealed partial class McpProcessTests
             Assert.Equal(new InspectionRequest(1, "connect", Guid.Empty, null),
                 await InspectionProtocol.ReadAsync<InspectionRequest>(host, token));
             await InspectionProtocol.WriteAsync(host, new InspectionResponse(1, Guid.NewGuid(),
-                Mode: "wpf-sdk-net48", NamedButtons: buttons), token);
+                Mode: "wpf-sdk-net48", NamedButtons: buttons, ButtonVisualCount: buttonCount), token);
             var result = await opening;
             Assert.True(result.IsError);
             var body = result.StructuredContent!.Value;

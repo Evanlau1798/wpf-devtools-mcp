@@ -152,6 +152,26 @@ internal static class Program
             if ((string)first["name"] != "Save" || (string)second["name"] != "Save" ||
                 Equals(first["location"], second["location"])) throw new InvalidDataException();
             var selected = new { target.targetId, elementId = (string)first["elementId"] };
+            var count = await Tool("get_visual_count", selected);
+            if (!count.TryGetValue("total", out var size) || (int)size != Realized(save) ||
+                (string)count["rootKind"] != "element" || count["rootIncluded"] is not true)
+                throw new InvalidDataException("Expected the selected button subtree. " + json.Serialize(count));
+            var content = new StackPanel();
+            save.Content = content;
+            window.UpdateLayout();
+            int baseline = Realized(save);
+            content.Children.Add(new Border { Child = new Border(), Visibility = Visibility.Collapsed });
+            if ((int)(await Tool("get_visual_count", selected))["total"] != baseline + 2)
+                throw new InvalidDataException("Missing collapsed visuals.");
+            var hidden = new CustomPanel { Children = { new Border() } };
+            content.Children.Add(hidden);
+            window.UpdateLayout();
+            var incomplete = await Tool("get_visual_count", selected);
+            if (!incomplete.TryGetValue("code", out var unavailable) || (string)unavailable != "TreeUnavailable" ||
+                incomplete.ContainsKey("total")) throw new InvalidDataException("Unexpected custom child walk.");
+            content.Children.Remove(hidden);
+            if ((int)(await Tool("get_visual_count", selected))["total"] != baseline + 2)
+                throw new InvalidDataException("Selected subtree did not recover.");
             var disabled = await Tool("get_interaction_readiness", selected);
             if (disabled["path"] is not System.Collections.IList { Count: 3 } path ||
                 ((ObjectMap)path[0]!)["effective"] is not false ||
@@ -163,6 +183,9 @@ internal static class Program
             if (enabled["path"] is not System.Collections.IList { Count: 1 } updated ||
                 ((ObjectMap)updated[0]!)["effective"] is not true) throw new InvalidDataException();
             save.DataContext = new Row(1);
+            var staleCount = await Tool("get_visual_count", selected);
+            if ((string)staleCount["code"] != "StaleElement" || staleCount.ContainsKey("total"))
+                throw new InvalidDataException("A count survived a record change.");
             var replaced = await Tool("get_interaction_readiness", selected);
             if ((string)replaced["code"] != "StaleElement") throw new InvalidDataException();
             stop.Cancel();
@@ -197,6 +220,14 @@ internal static class Program
                     return (ObjectMap)message["result"];
             }
         }
+    }
+
+    private static int Realized(DependencyObject node)
+    {
+        int total = 1;
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+            total += Realized(System.Windows.Media.VisualTreeHelper.GetChild(node, i));
+        return total;
     }
 
     private static async Task Bounded(Task work)

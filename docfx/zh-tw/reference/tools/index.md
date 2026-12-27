@@ -144,10 +144,11 @@ var listening = WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(
     this, serverExe, stop.Token);
 ```
 
-1. 啟動應用程式，以其程序識別碼呼叫 `get_processes`，再以同一個 `processId` 與選定的 `windowHandle` 呼叫 `connect`。確認模式為 `wpf-sdk-net48`，再檢查 `capabilities` 是否列出 `namedButtons`、`isEnabled` 與 `visualCount`。舊版 SDK 只會列出 `visualCount`。遇到 `Denied` 時檢查視窗是否可見、雙方伺服器路徑是否一致。遇到 `InvalidHandshake` 時確認來自同一份安裝。 若新版 SDK 在首次連線就收到 `StaleTarget`，請先檢查主機是否仍在執行舊版伺服器。
+1. 啟動應用程式，以其程序識別碼呼叫 `get_processes`，再以同一個 `processId` 與選定的 `windowHandle` 呼叫 `connect`。確認模式為 `wpf-sdk-net48`，再檢查 `capabilities` 是否列出 `namedButtons`、`isEnabled` 與 `visualCount`。舊版 SDK 可能只提供 `visualCount`，或尚未提供 `buttonVisualCount`。遇到 `Denied` 時檢查視窗是否可見、雙方伺服器路徑是否一致。遇到 `InvalidHandshake` 時確認來自同一份安裝。若新版 SDK 在首次連線就收到 `StaleTarget`，請先檢查主機是否仍在執行舊版伺服器。
 2. 把回傳的 `targetId` 傳給 `ping` 和 `get_visual_count`，省略 `elementId`。計數包含根節點、範本元件與已實現的收合子項。超過 12,000 筆時回覆 `TreeLimit`，不提供部分總數。
    - 若有 `namedButtons` 和 `isEnabled`，用同一個 `targetId` 呼叫 `get_ui_summary`，將 `kind` 設為 `buttons`。用 `location` 區分同名按鈕。若 `truncated` 為真，摘要可能略過受保護的輸入區、自訂子項存取方法或超出上限的內容。
    - 以 `targetId` 和選定的 `elementId` 呼叫 `get_interaction_readiness`，從按鈕往上讀取 `path`。這只檢查 `IsEnabled`，不會呼叫 `CanExecute`，也無法保證可點擊。重新整理摘要、控制項移位或換列後，請重新選取。CLR4 尚不提供 Binding、命令或視覺樹查詢。
+   - 只有列出 `buttonVisualCount` 時，才可把同一個 `targetId` 與按鈕的 `elementId` 傳給 `get_visual_count`。核對 `rootKind` 為 `element`。若子樹有自訂視覺子項存取方法，查詢會回覆 `TreeUnavailable`，不提供總數。傳入過期代號時請重新取得摘要。
 3. `disconnect` 只會結束這次連線。想在應用程式繼續執行時撤銷視窗，請呼叫 `stop.Cancel()`，再 `await listening`，最後釋放權杖來源。關閉視窗也會停止監聽。SDK 組件可能繼續留在記憶體。斷線或工作階段達到 30 分鐘後，請重新取得目標代號。
 4. 撤銷後，對同一組 `processId` 與 `windowHandle` 呼叫 `get_processes`。確認 `windows` 為空且 `truncated` 為 `false`。如果從靜態 `Main` 建立視窗，請用該視窗實例取代 `this`。可參考[完整的視窗測試](https://github.com/Evanlau1798/wpf-devtools-mcp/blob/master/tests/Wpf48/WindowChecks/Program.cs)，其中示範了啟動、處理錯誤與撤銷監聽。
 

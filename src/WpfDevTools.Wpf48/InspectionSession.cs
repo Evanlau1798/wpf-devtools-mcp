@@ -29,6 +29,7 @@ internal static class InspectionSession
         [DataMember(EmitDefaultValue = false)] public string? error;
         [DataMember(EmitDefaultValue = false)] public string? mode;
         [DataMember(EmitDefaultValue = false)] public bool? namedButtons;
+        [DataMember(EmitDefaultValue = false)] public bool? buttonVisualCount;
         [DataMember(EmitDefaultValue = false)] public ButtonList? summary;
         [DataMember(EmitDefaultValue = false)] public EnabledReport? observation;
         [DataMember(EmitDefaultValue = false)] public Runtime? runtime;
@@ -83,6 +84,7 @@ internal static class InspectionSession
                     {
                         answer.mode = "wpf-sdk-net48";
                         answer.namedButtons = true;
+                        answer.buttonVisualCount = true;
                     }
                     else if (method == "summary") answer.summary = new(scope.Summarize(action.Token));
                     else if (method == "inspect")
@@ -90,7 +92,7 @@ internal static class InspectionSession
                     else if (method == "ping") answer.runtime = new Runtime();
                     else
                     {
-                        var tally = VisualCounter.WindowTotal(window, action.Token);
+                        var tally = scope.CountVisuals(request.elementId, action.Token);
                         answer.visuals = new Count { total = tally.Total, error = tally.Error };
                     }
                     return answer;
@@ -165,13 +167,13 @@ internal static class InspectionSession
         if (sequence == 1) return Matches("connect") ? candidate : null;
         if (Matches("count") || Matches("ping") || Matches("summary")) return candidate;
 
-        // The .NET 10 writer ends inspect with a 32-digit identifier, closing quote and brace.
+        // A scoped request ends with a 32-digit identifier, closing quote and brace.
         // This is only a candidate. Verify the entire frame, sequence and grant before use.
         if (bytes.Length < 34) return null;
         var key = System.Text.Encoding.ASCII.GetString(bytes, bytes.Length - 34, 32);
         if (!Guid.TryParseExact(key, "N", out _)) return null;
         candidate.elementId = key;
-        return Matches("inspect") ? candidate : null;
+        return Matches("inspect") || Matches("count") ? candidate : null;
     }
 
     private static byte[] Encode<T>(T message)

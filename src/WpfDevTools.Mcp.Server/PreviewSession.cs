@@ -26,6 +26,7 @@ internal sealed partial class PreviewSession : IDisposable
     private bool wpf8;
     private bool wpf48;
     private bool wpf48Buttons;
+    private bool wpf48ButtonCount;
     private bool catalogBindings;
     private sealed class UnsupportedProfileMethod : Exception;
 
@@ -91,9 +92,10 @@ internal sealed partial class PreviewSession : IDisposable
                 or InspectionProtocol.Wpf8AttachMode;
             bool legacy = reply.Mode == "wpf-sdk-net48";
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                !legacy && reply.NamedButtons != null ||
+                !legacy && (reply.NamedButtons != null || reply.ButtonVisualCount != null) ||
                 legacy && reply != new InspectionResponse(1, reply.TargetId, Mode: "wpf-sdk-net48",
-                    NamedButtons: reply.NamedButtons == true ? true : null) ||
+                    NamedButtons: reply.NamedButtons == true ? true : null,
+                    ButtonVisualCount: reply.NamedButtons == true && reply.ButtonVisualCount == true ? true : null) ||
                 !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
@@ -151,6 +153,8 @@ internal sealed partial class PreviewSession : IDisposable
                 "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree", "nameScope",
                 "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain", "layoutInfo", "clippingInfo",
                 "highlightElement", "elementScreenshot"];
+            wpf48ButtonCount = reply.ButtonVisualCount == true;
+            if (wpf48ButtonCount) capabilities = [.. capabilities, "buttonVisualCount"];
             catalogBindings = reply.CatalogBindings == true;
             if (catalogBindings) capabilities = [.. capabilities, "bindings"];
             wpfModelCommands = reply.ModelCommands == true;
@@ -279,7 +283,8 @@ internal sealed partial class PreviewSession : IDisposable
     {
         if (wpf48 && !(method switch
             {
-                "ping" or "count" => elementId == null,
+                "ping" => elementId == null,
+                "count" => elementId == null || wpf48ButtonCount,
                 "summary" => wpf48Buttons && elementId == null,
                 "inspect" => wpf48Buttons && elementId != null,
                 _ => false
@@ -307,7 +312,7 @@ internal sealed partial class PreviewSession : IDisposable
             (method is "scroll" or "nestedScroll") != (reply.Scroll != null) ||
             reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null || reply.DecimalCommandParameter != null ||
-            reply.CatalogBindings != null || reply.NamedButtons != null ||
+            reply.CatalogBindings != null || reply.NamedButtons != null || reply.ButtonVisualCount != null ||
             wpf8 && reply.Property?.Scan is { } scan && (scan.Coverage != "wpf-catalog" || scan.Update != null) ||
             CommandQuery.Method(method) != (reply.Command != null) ||
             (method == "readModelProperty") != (reply.Reading != null) ||
@@ -394,6 +399,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpf8 = false;
         wpf48 = false;
         wpf48Buttons = false;
+        wpf48ButtonCount = false;
         catalogBindings = false;
         wpfModelCommands = false;
         wpfExecution = false;

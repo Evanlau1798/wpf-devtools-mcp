@@ -22,18 +22,24 @@ public sealed partial class WindowInspection
 
         DependencyObject? Root()
         {
+#if !NETFRAMEWORK
             if (tree.Find(elementId) is { } anchor) return ResolveVisual(anchor);
+#endif
             if (!selections.TryGetValue(elementId, out var selection) || Resolve(selection) is not { } node)
                 return null;
+#if !NETFRAMEWORK
             if (selection.Binding is { } binding && (binding.MetadataOnly || !binding.IsCurrent(node)))
                 return null;
+#endif
             return node;
         }
 
         void Forget()
         {
             selections.Remove(elementId);
+#if !NETFRAMEWORK
             tree.Forget(elementId);
+#endif
         }
     }
 }

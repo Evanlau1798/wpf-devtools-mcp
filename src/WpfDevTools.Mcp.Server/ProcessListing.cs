@@ -11,10 +11,10 @@ namespace WpfDevTools.Mcp.Server;
 // One snapshot per distinct, already scoped process in this listing only.
 internal sealed class ProcessListing(CancellationToken cancellation)
 {
-    private readonly Dictionary<PeerProcess, (string? Architecture, string? Module)> seen = [];
+    private readonly Dictionary<PeerProcess, (string? Architecture, string? Module, bool? Package)> seen = [];
 
     internal sealed record Row(int ProcessId, long WindowHandle, string ExecutableName,
-        string? Architecture, string? RuntimeModule,
+        string? Architecture, string? RuntimeModule, bool? HasPackageIdentity,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Sources);
 
     internal Row Describe(WindowEndpoint window, string[]? sources = null)
@@ -24,10 +24,11 @@ internal sealed class ProcessListing(CancellationToken cancellation)
         if (!seen.TryGetValue(owner, out var facts))
             seen[owner] = facts = Read(owner);
         cancellation.ThrowIfCancellationRequested();
-        return new(owner.Id, window.Handle, Path.GetFileName(owner.Executable), facts.Architecture, facts.Module, sources);
+        return new(owner.Id, window.Handle, Path.GetFileName(owner.Executable), facts.Architecture, facts.Module,
+            facts.Package, sources);
     }
 
-    private static (string?, string?) Read(PeerProcess peer)
+    private static (string?, string?, bool?) Read(PeerProcess peer)
     {
         try
         {
@@ -56,7 +57,15 @@ internal sealed class ProcessListing(CancellationToken cancellation)
                 }
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException) { module = null; }
-            return process.HasExited ? default : (architecture, module);
+            // Ask only for the required length. No package name is copied into the server.
+            uint length = 0;
+            bool? identity = GetPackageFullName(process.SafeHandle, ref length, IntPtr.Zero) switch
+            {
+                122 when length > 1 => true, // ERROR_INSUFFICIENT_BUFFER
+                15700 => false, // APPMODEL_ERROR_NO_PACKAGE
+                _ => null
+            };
+            return process.HasExited ? default : (architecture, module, identity);
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception
             or EntryPointNotFoundException or UnauthorizedAccessException)
@@ -64,6 +73,9 @@ internal sealed class ProcessListing(CancellationToken cancellation)
             return default;
         }
     }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern int GetPackageFullName(SafeProcessHandle process, ref uint length, IntPtr name);
 
     [DllImport("kernel32.dll")]
     private static extern bool IsWow64Process2(SafeProcessHandle process, out ushort guest, out ushort native);

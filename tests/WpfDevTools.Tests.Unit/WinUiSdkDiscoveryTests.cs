@@ -35,6 +35,7 @@ public sealed partial class McpProcessTests
                 Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
                     entry.GetProperty("architecture").GetString());
                 Assert.Equal("coreclr.dll", entry.GetProperty("runtimeModule").GetString());
+                Assert.False(entry.GetProperty("hasPackageIdentity").GetBoolean());
                 Assert.Equal("sdk", Assert.Single(entry.GetProperty("sources").EnumerateArray()).GetString());
                 Assert.DoesNotContain(Environment.UserName, listed.GetRawText(), StringComparison.OrdinalIgnoreCase);
                 Assert.False(sdk.IsConnected);

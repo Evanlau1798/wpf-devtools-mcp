@@ -19,6 +19,7 @@ public sealed partial class McpProcessTests
         var stale = listing.Describe(new WindowEndpoint(self with { Started = self.Started - 1 }, 1));
         Assert.Null(stale.Architecture);
         Assert.Null(stale.RuntimeModule);
+        Assert.Null(stale.HasPackageIdentity);
         Assert.Null(stale.Sources);
     }
 
@@ -72,6 +73,7 @@ public sealed partial class McpProcessTests
                 Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
                     w.GetProperty("architecture").GetString());
                 Assert.Equal("coreclr.dll", w.GetProperty("runtimeModule").GetString());
+                Assert.False(w.GetProperty("hasPackageIdentity").GetBoolean());
                 Assert.Equal(System.IO.Path.GetFileName(Environment.ProcessPath), w.GetProperty("executableName").GetString());
             });
             var missing = await client.Tool("get_processes", new { processId,

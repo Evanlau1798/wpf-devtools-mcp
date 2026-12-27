@@ -16,7 +16,7 @@
 
 任務已指定程序或視窗時，請在 `connect` 帶入已知的 `processId`、`windowHandle` 或兩者，也可搭配 `framework="winui"`。這些條件只會縮小已啟用的候選範圍。收到 `TargetNotEnabled` 時，保留原程序並停止，不要省略條件重試或自行另開程式。.NET 10 WPF 直接整合 SDK 會回報 `wpf-sdk`，透過偵錯啟動則為 `wpf-launch`。請一併重建 Server 與 Inspector。自含式 .NET 8.0.34 x64 開發程式可選擇[事後接入、偵錯啟動或隔離式 WPF SDK](reference/tools/index.md#wpf8)。模式分別為 `wpf-attach-net8`、`wpf-launch-net8` 和 `wpf-sdk-net8`，請先核對 `connect` 回傳的能力，再選用下方的診斷步驟。
 
-如果想先列出候選視窗，WPF 可呼叫 `get_processes()`，WinUI 3 則用 `get_processes(framework="winui")`。清單只列已提供診斷端點的視窗，每筆包含程序代號、視窗控制代碼及執行檔名稱，省略完整路徑與視窗標題。`architecture` 是程序架構。`runtimeModule` 僅在觀察到唯一的 `coreclr.dll` 或 `clr.dll` 時列出該模組名稱。兩欄都可能是 null，自含單檔也可能內嵌執行階段。WPF 連線後用 `ping` 確認執行階段版本。清單本身無法保證可連線。可沿用 `connect` 的 `processId` 與 `windowHandle` 縮小範圍。判定視窗不存在前須先確認 `truncated`。
+如果想先列出候選視窗，WPF 可呼叫 `get_processes()`，WinUI 3 則用 `get_processes(framework="winui")`。清單只列已提供診斷端點的視窗，每筆包含程序代號、視窗控制代碼及執行檔名稱，省略完整路徑與視窗標題。`architecture` 是程序架構。`runtimeModule` 僅在觀察到唯一的 `coreclr.dll` 或 `clr.dll` 時列出該模組名稱。Windows 回報程序有套件身分時，`hasPackageIdentity` 為 true，包含使用外部位置的套件。沒有套件身分時為 false。這三欄無法確認時均可為 null。伺服器不讀取套件名稱，也不能只憑身分判定安裝方式或是否能連線。自含單檔可能內嵌執行階段。WPF 連線後用 `ping` 確認執行階段版本。清單本身無法保證可連線。可沿用 `connect` 的 `processId` 與 `windowHandle` 縮小範圍。判定視窗不存在前須先確認 `truncated`。
 
 懷疑連線卡住時，可呼叫 `ping(targetId)`。WPF 的 `wpf-dispatcher` 表示所選視窗的 Dispatcher 已回應，附上實際執行階段和架構。WPF 往返時限為三秒。WinUI 的 `winui-surface` 表示同一個可見的 DevTools Surface 及根節點仍在，需另看 SDK Dispatcher 的回應才能判斷 UI 執行緒狀態。`elapsedMs` 包含傳輸時間，WinUI 也包含啟動 CLI 的時間。成功時原元素代號仍有效。逾時後請重新連線到原視窗，並重新取得代號。
 

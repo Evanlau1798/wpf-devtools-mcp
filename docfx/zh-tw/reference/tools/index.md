@@ -68,6 +68,12 @@
 
 同一連線一次可監看一筆綁定，60 秒後到期。讀取及追蹤不會延長期限。換綁、資料環境改變、隱藏、卸載、重查 WPF 視覺樹或摘要、斷線都可能提早結束監看。收到 `StaleSubscription` 後請重新選取及訂閱，舊紀錄無法補讀。
 
+## 連線前核對套件身分
+
+用偵錯工具中的程序代號和框架呼叫 `get_processes`，核對視窗控制代碼。`hasPackageIdentity` 反映 Windows 辨識的執行中程序身分。採用外部位置時，即使執行檔位於套件外，結果仍可為 true。null 代表無法確認。這一欄不授予存取權。
+
+使用 SDK 時，以同一程序及視窗呼叫 `connect`，再執行 `ping` 和 `get_visual_count`。此流程已在 .NET 10 x64 的 WPF 和 WinUI 3 [外部位置套件](https://learn.microsoft.com/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps)開發樣本驗證，尚未涵蓋完整 MSIX 安裝。若 WinUI 在 `OnLaunched` 前因缺少主題資源而停止，請先核對應用程式的資源建置和部署。我們的 Windows App SDK 自含式樣本將含有套件資源對應表的 `resources.pri` 放在執行檔旁後，就能正常啟動。
+
 ## 檢查執行中的 WinApp 視窗
 
 重啟會讓問題消失時，可選取**已啟用 WinApp DevTools** 的既有視窗。請使用可信任、未封裝的 WinUI 3 應用程式與完整的 [WinApp 0.9.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.9.0) 或 [WinApp 0.8.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0)。先啟動 MCP 主機，在偵錯工具核對程序與主視窗。用 PowerShell 7.4 以上版本執行 Server 旁的腳本，將範例數字換成實際 PID 和 HWND。 請讓 `winapp.exe` 和兩個 DevTools DLL 來自同一份套件。`connect` 回覆的 `providers` 中，`winapp` 的 `version` 代表所用的 CLI 版本。既有視窗請使用原先啟用它的套件。

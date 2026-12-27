@@ -68,6 +68,12 @@ A width of 100 can mean the source returned 100 or WPF used a fallback of 100. O
 
 One binding subscription per session expires after 60 seconds. Reading and following do not extend it. Changing the binding or data context, losing visibility, unloading, refreshing the WPF visual tree or summary or disconnecting can invalidate it sooner. After `StaleSubscription`, select again and start a new watch. No earlier history is available.
 
+## Check package identity before connecting
+
+Call `get_processes` with the framework and the PID from your debugger. Check the window handle. `hasPackageIdentity` reports what Windows knows about the running process. An app with an external location can return true even when its executable sits outside the package. A null result means unknown. The field grants no access.
+
+With the SDK, use the same process and window for `connect`, then call `ping` and `get_visual_count`. We verified this sequence in .NET 10 x64 WPF and WinUI 3 development apps with [external location](https://learn.microsoft.com/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps). This check does not cover a full MSIX install. If a WinUI app fails before `OnLaunched` with a missing theme resource, check how the app builds and deploys its resources. In our self-contained Windows App SDK sample, the package resource map in `resources.pri` next to the executable resolved the startup error.
+
 ## Inspect a running WinApp window
 
 Keep the current fault visible in one trusted, unpackaged WinUI 3 window with WinApp DevTools **already enabled**. Start your MCP host first. Check the process ID and main window handle in your debugger. Use PowerShell 7.4 or later, the script beside the registered server and the complete [WinApp 0.9.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.9.0) or [WinApp 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). Replace the sample IDs. Keep `winapp.exe` and both DevTools DLLs from the same package. The `winapp` entry in `connect` → `providers` reports the CLI version. For an existing window, use the same package that enabled it.

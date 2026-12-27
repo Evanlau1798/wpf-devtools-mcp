@@ -11,6 +11,7 @@ internal static class RepeaterChecks
 
     internal static async Task Verify(StackPanel parent, Client client)
     {
+        await CheckListShift(parent, client);
         var rows = new ObservableCollection<Row>(Enumerable.Range(0, 1200).Select(i => new Row(i)));
         var panel = new ItemsRepeater
         {
@@ -130,5 +131,52 @@ internal static class RepeaterChecks
             double Y() => row.TransformToVisual(viewer).TransformPoint(new Point(0, 0)).Y;
         }
         finally { parent.Children.Remove(viewer); }
+    }
+
+    private static async Task CheckListShift(StackPanel parent, Client client)
+    {
+        var source = new ObservableCollection<Row>(Enumerable.Range(0, 1200).Select(i => new Row(i)));
+        var list = new ListView
+        {
+            ItemsSource = source, Height = 108, Width = 180,
+            ItemTemplate = (DataTemplate)Application.Current.Resources["ScrollRow"]
+        };
+        parent.Children.Insert(0, list);
+        try
+        {
+            for (int n = 0; n < 30 && list.ContainerFromIndex(2) == null; n++) await Task.Delay(50);
+            var row = (ListViewItem)list.ContainerFromIndex(2);
+            var original = row.Content;
+            row.Name = "PositionedRow";
+            int lost = 0, changed = 0, requests = 0;
+            row.Unloaded += (_, _) => lost++;
+            row.DataContextChanged += (_, _) => changed++;
+            row.BringIntoViewRequested += (_, _) => requests++;
+
+            void Shift()
+            {
+                source.Insert(0, new Row(-1));
+                if (list.IndexFromContainer(row) != 3) throw new InvalidOperationException("Expected index 3.");
+                source.RemoveAt(0);
+                if (list.IndexFromContainer(row) != 2 || !ReferenceEquals(list.ContainerFromIndex(2), row) ||
+                    !ReferenceEquals(row.Content, original) || !ReferenceEquals(original, source[2]) || changed + lost != 0)
+                    throw new InvalidOperationException("Expected a pure index change.");
+            }
+
+            var id = await client.Select("sdkName", row.Name);
+            source.Add(new Row(1200));
+            source.RemoveAt(1200);
+            var first = await client.Visual(id, size: 1);
+            Shift();
+            await client.Visual(cursor: first.GetProperty("nextCursor").GetString(), error: "StaleElement");
+            var fresh = await client.Select("sdkName", row.Name);
+            await client.Visual(fresh);
+            Shift();
+            await client.Scroll(fresh, "StaleElement");
+            if (id == fresh || requests != 0 || list.ContainerFromIndex(910) != null)
+                throw new InvalidOperationException("Selection was reused or a stale request reached the list.");
+            Console.WriteLine("ListView: tail preserved, index 2-3-2 revoked pending page and scroll before dispatch.");
+        }
+        finally { parent.Children.Remove(list); }
     }
 }

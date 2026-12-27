@@ -308,7 +308,7 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         internal FrameworkElement Field => element;
         private readonly string name;
         private readonly FrameworkElement? items;
-        private readonly RepeaterLease? lease;
+        private readonly IDisposable? lease;
         private readonly int rowIndex;
         private readonly long started = Environment.TickCount64;
         private readonly WinUiDataContext context;
@@ -347,8 +347,12 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
             try
             {
                 Watch(element, FrameworkElement.NameProperty);
-                if (items is ListView) Watch(element, ContentControl.ContentProperty);
-                if (items is ItemsRepeater panel) lease = new(panel, element, Invalidate);
+                if (items is ListView list)
+                {
+                    Watch(element, ContentControl.ContentProperty);
+                    lease = new ListLease(list.Items, rowIndex, Invalidate);
+                }
+                else if (items is ItemsRepeater panel) lease = new RepeaterLease(panel, element, Invalidate);
                 for (DependencyObject? node = element; node != null; node = VisualTreeHelper.GetParent(node))
                 {
                     if (node is UIElement)

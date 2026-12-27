@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation.Collections;
 
 namespace WpfDevTools.WinUI;
 
@@ -72,6 +73,31 @@ internal sealed partial class WinUiElements
         if (owner is not ItemsRepeater panel || !ReferenceEquals(VisualTreeHelper.GetParent(row), panel)) return -1;
         int index = panel.GetElementIndex(row);
         return index >= 0 && ReferenceEquals(panel.TryGetElement(index), row) ? index : -1;
+    }
+
+    private sealed class ListLease : IDisposable
+    {
+        private readonly ItemCollection items;
+        private readonly int index;
+        private readonly Action invalidate;
+
+        internal ListLease(ItemCollection items, int index, Action invalidate)
+        {
+            this.items = items;
+            this.index = index;
+            this.invalidate = invalidate;
+            items.VectorChanged += Changed;
+        }
+
+        private void Changed(IObservableVector<object> sender, IVectorChangedEventArgs args)
+        {
+            // A shift and its inverse can leave the same item loaded in the same container.
+            if (args.CollectionChange == CollectionChange.Reset || args.Index == index ||
+                args.CollectionChange is CollectionChange.ItemInserted or CollectionChange.ItemRemoved && args.Index < index)
+                invalidate();
+        }
+
+        public void Dispose() => items.VectorChanged -= Changed;
     }
 
     // A→B→A can happen with no change to the instance, its parent, its

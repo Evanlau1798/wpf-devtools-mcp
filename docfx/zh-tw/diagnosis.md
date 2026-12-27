@@ -244,7 +244,7 @@ WPF 在 Dispatcher 上走訪指定的樹。WinUI 每次都要驗證整個 DevToo
 
 連線提供 `scrollToElement` 時，呼叫 `scroll_to_element(targetId, elementId)`。請選取當前 WPF 視覺元素，或以 `sdkName` 選取 WinUI 3 SDK 元素。這個動作可能執行應用程式的事件處理常式，不會傳送桌面輸入。
 
-- 元素須已建立，預設要能完整放進單一 ScrollViewer。若剛好有兩層，確認 WPF Inspector 或 WinUI 3 SDK 有 `nestedScroll` 後傳入 `nested=true`。WinUI 每一層的檢視器與內容呈現器必須指向同一個視覺內容實例。工具最多向目標要求一次捲動（WPF 的 `BringIntoView` 或 WinUI 的 `StartBringIntoView`）。用 `before`、`after` 核對內層位移、單位與變換後邊界，再用 `before.outer`、`after.outer` 核對外層。超過兩層、可視範圍內另設明確裁切、WinUI 內容縮放均不支援。WinUI SDK 可選取已建立且名稱唯一的 ListViewItem，或 ItemsRepeater 的直接列元素（型別限 Border、Grid、StackPanel）。有 `visualSubtree` 時也可用該列查 `get_visual_tree`。若 ListView 索引往返而內容未變，可能無法察覺。SDK 選取時核對所屬容器和索引，不搜尋列範本，也不把繼承的 DataContext 當成資料列身分。ListViewItem 內容改變、ItemsRepeater 索引改變（即使立刻復原）或回收後，請重新選取。兩個框架都不依列號建立容器。
+- 元素須已建立，預設要能完整放進單一 ScrollViewer。若剛好有兩層，確認 WPF Inspector 或 WinUI 3 SDK 有 `nestedScroll` 後傳入 `nested=true`。WinUI 每一層的檢視器與內容呈現器必須指向同一個視覺內容實例。工具最多向目標要求一次捲動（WPF 的 `BringIntoView` 或 WinUI 的 `StartBringIntoView`）。用 `before`、`after` 核對內層位移、單位與變換後邊界，再用 `before.outer`、`after.outer` 核對外層。超過兩層、可視範圍內另設明確裁切、WinUI 內容縮放均不支援。WinUI SDK 可選取已建立且名稱唯一的 ListViewItem，或 ItemsRepeater 的直接列元素（型別限 Border、Grid、StackPanel）。有 `visualSubtree` 時也可用該列查 `get_visual_tree`。ListView 通知清單重設、替換該列、在該列或之前插入或移除項目後，請重新選取。即使內容不變且位置立刻復原也一樣。舊版 SDK 或未發通知時仍可能漏掉位置往返。SDK 選取時核對所屬容器和索引，不搜尋列範本，也不把繼承的 DataContext 當成資料列身分。ListViewItem 內容改變、ItemsRepeater 索引改變（即使立刻復原）或回收後，請重新選取。兩個框架都不依列號建立容器。
 - `AlreadyVisible` 表示未送出請求。其餘情況最多請求捲動一次。`Scrolled` 需要位移改變，且連續兩次觀察位置穩定、外框完整進入可視範圍。比較 `before` 和 `after`。邊界及可視範圍尺寸以 DIP 表示。請查看 `offsetUnit`，WPF 的位移可能採用內容邏輯單位。結果無法證明桌面可見性、其他物件是否遮蔽或移動原因。
 - `ScrollUnavailable` 表示無法確認先決條件。`StaleElement` 表示需重新選取預定項目。應用程式攔截請求時，可能收到 `ScrollNotConfirmed`。遇到此結果、`ScrollInterrupted`、取消或斷線時，請先核對畫面及資料列身分。畫面可能已移動，切勿自動重試。
 

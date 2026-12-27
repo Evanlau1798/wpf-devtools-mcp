@@ -9,6 +9,7 @@ internal sealed class WinUiSdkClient : IDisposable
     private readonly NamedPipeClientStream stream;
     private readonly WinUiSdkEndpoint endpoint;
     private Guid session;
+    internal bool WindowTitles { get; private set; }
     internal PublishedRuntime? ManagedRuntime { get; private set; }
     internal bool CustomValidation { get; private set; }
     internal bool VisualStates { get; private set; }
@@ -59,6 +60,7 @@ internal sealed class WinUiSdkClient : IDisposable
             var hello = await client.Exchange("connect", token);
             client.session = hello.Session;
             client.ManagedRuntime = hello.ManagedRuntime;
+            client.WindowTitles = hello.WindowTitles == true;
             client.CustomValidation = hello.CustomValidation == true;
             client.VisualStates = hello.VisualStates == true;
             client.NamedElements = hello.NamedElements == true;
@@ -101,6 +103,9 @@ internal sealed class WinUiSdkClient : IDisposable
             throw;
         }
     }
+
+    internal async Task<NativeCaption> ReadTitle(CancellationToken token) =>
+        (await Exchange("windowTitle", token)).Caption!;
 
     internal async Task Ping(CancellationToken token) => await Exchange("ping", token);
 

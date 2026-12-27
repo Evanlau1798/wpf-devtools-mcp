@@ -114,7 +114,6 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         char.IsAsciiLetter(key[0]) && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
     internal static bool ValidName(string? name) => name is { Length: > 0 and <= 128 } &&
         (name[0] == '_' || char.IsLetter(name[0])) && name.All(c => char.IsLetterOrDigit(c) || c == '_');
-
     internal bool ValidRequest(bool available, bool statesAvailable = false, bool elementsAvailable = false,
         bool geometryAvailable = false, bool dataAvailable = false, bool commandsAvailable = false,
         bool executionAvailable = false, bool updatesAvailable = false, bool invalidationAvailable = false,
@@ -127,7 +126,8 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false,
         bool booleanProperties = false, bool thicknessProperties = false)
     {
-        if (ManagedRuntime != null || VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
+        if (Method == "windowTitle") return TitleRequest();
+        if (ManagedRuntime != null || WindowTitles != null || Caption != null || VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
         if (IsCount) return visualCounts && visualSubtrees && elementsAvailable && CountQuery();
         if (Method == "bindingTree") return elementsAvailable && dataAvailable && visualSubtrees && bindingSubtrees && BindingQuery();
         if (BindingTree != null || BindingSubtrees != null) return false;
@@ -254,13 +254,13 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
             _ => false
         };
     }
-
     internal bool ValidResponse(WinUiMessage request)
     {
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
-        if (ManagedRuntime != null && (Method != "connect" || !ManagedRuntime.Valid())) return false;
+        if (Method == "windowTitle") return request.TitleRequest() && Caption?.Valid() == true && this == (request with { Caption = Caption });
+        if (!ValidHelloFields()) return false;
         if (IsCount) return CountResponse(request);
         if (!ValidCountFields() || !ValidPropertyGroups()) return false;
         if (Method == "bindingTree") return BindingResponse(request);

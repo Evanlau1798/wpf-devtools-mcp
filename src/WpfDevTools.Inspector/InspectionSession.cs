@@ -45,13 +45,13 @@ internal static class InspectionSession
             pending = ReceiveAsync();
 #if NET8_0
             await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId, debugLaunch, attachedReuse,
-                catalogBindings: true, booleanWatches: true, catalogProperties: true, passiveSummaries: true))
+                catalogBindings: true, booleanWatches: true, catalogProperties: true, passiveSummaries: true, windowTitles: true))
                 .ConfigureAwait(false);
             const bool offerSourceRead = false;
 #else
             bool offerSourceRead = !attachedReuse.HasValue;
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
-            await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
+            await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse, WindowTitles: true,
                 ModelCommands: true, CommandExecution: true, DecimalCommandParameter: true,
                 LayoutInvalidation: true, PropertyWatches: true, BooleanWatches: true, BindingStatusWatches: true,
                 BindingPartWatches: true,
@@ -134,6 +134,8 @@ internal static class InspectionSession
                             Image: scope.Capture(request.ElementId!, action.Token)),
                         "highlight" => new InspectionResponse(id, targetId,
                             Highlight: scope.Highlight(request.ElementId!, request.HighlightMilliseconds!.Value, action.Token)),
+                        "windowTitle" => new InspectionResponse(id, targetId, Caption: NativeCaption.Read(
+                            new System.Windows.Interop.WindowInteropHelper(window).Handle, isCurrentPeer, action.Token)),
                         "ping" => new InspectionResponse(id, targetId, Runtime: new TargetRuntime(
                             RuntimeInformation.FrameworkDescription, RuntimeInformation.ProcessArchitecture.ToString())),
                         var method when InspectionProtocol.IsPropertyRead(method) => new InspectionResponse(id, targetId,
@@ -158,6 +160,7 @@ internal static class InspectionSession
                     };
                 }, DispatcherPriority.Background, action.Token).Task.WaitAsync(action.Token).ConfigureAwait(false);
                 action.Token.ThrowIfCancellationRequested();
+                if (request.Method == "windowTitle" && response.Caption == null) return;
                 await InspectionProtocol.WriteAsync(pipe, response, action.Token).ConfigureAwait(false);
                 if (response.Error != null) return;
             }
@@ -250,7 +253,7 @@ internal static class InspectionSession
         _ when request.Tree != null => false,
         "scroll" or "nestedScroll" => ModelPages.Key(request.ElementId),
         "invalidateLayout" => request.ElementId == null || ModelPages.Key(request.ElementId),
-        "summary" or "fields" or "commands" or "ping" or "renderStats" => request.ElementId == null,
+        "summary" or "fields" or "commands" or "ping" or "windowTitle" or "renderStats" => request.ElementId == null,
         "count" when request.ElementId == null => true,
         "inspect" or "binding" or "number" or "count" or "screenshot" =>
             request.ElementId is { Length: 32 } && Guid.TryParseExact(request.ElementId, "N", out _),

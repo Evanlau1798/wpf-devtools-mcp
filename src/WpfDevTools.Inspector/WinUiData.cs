@@ -15,6 +15,19 @@ internal sealed partial record WinUiMessage
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PublishedRuntime? ManagedRuntime { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? WindowTitles { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NativeCaption? Caption { get; init; }
+
+    private bool TitleRequest() => this == new WinUiMessage(Version, Id, Registration, Session, "windowTitle");
+
+    private bool ValidHelloFields() =>
+        (ManagedRuntime == null || Method == "connect" && ManagedRuntime.Valid()) &&
+        (WindowTitles == null || Method == "connect" && WindowTitles == true) &&
+        (Caption == null || Method == "windowTitle");
 }
 
 internal sealed record PublishedIssue(int Id, string Rule, string Kind, int[] Fields);

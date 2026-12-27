@@ -32,7 +32,7 @@ public sealed partial class McpProcessTests
             Assert.Equal(new[] { "namedButtons", "isEnabled", "boundText", "commands", "visualCount", "visualTree",
                     "bindings", "dpValueSource", "dpMetadata", "validationErrors", "viewModel", "logicalTree",
                     "nameScope", "xaml", "appliedStyles", "templateTree", "triggers", "resourceChain",
-                    "layoutInfo", "clippingInfo", "highlightElement", "elementScreenshot", "modelCommands", "evaluateCommands",
+                    "layoutInfo", "clippingInfo", "highlightElement", "elementScreenshot", "windowTitle", "modelCommands", "evaluateCommands",
                     "decimalCommandParameter", "executeCommand", "invalidateLayout", "watchDpChanges",
                     "watchBindingStatus", "watchBindingPart", "watchBooleanChanges",
                     "routedEvents", "renderStats",

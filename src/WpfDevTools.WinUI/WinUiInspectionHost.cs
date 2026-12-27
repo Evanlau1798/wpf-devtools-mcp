@@ -133,7 +133,7 @@ public static class WinUiInspectionHost
                     await (request with { Frames = frames }).Write(pipe, bound.Token).ConfigureAwait(false);
                     continue;
                 }
-                var reply = await Dispatch(queue, current, validation, visualStates, elements, request with { Session = session },
+                var reply = await Dispatch(queue, current, (nint)endpoint.Window.Handle, validation, visualStates, elements, request with { Session = session },
                         ClientConnected, bound.Token)
                     .ConfigureAwait(false);
                 if (reply == null || !reply.ValidResponse(request) || !ValidPeer()) return;
@@ -158,7 +158,7 @@ public static class WinUiInspectionHost
     private static extern bool PeekNamedPipe(SafePipeHandle pipe, nint buffer, uint length, nint read,
         nint available, nint left);
 
-    private static async Task<WinUiMessage?> Dispatch(DispatcherQueue queue, Func<bool> current,
+    private static async Task<WinUiMessage?> Dispatch(DispatcherQueue queue, Func<bool> current, nint handle,
         WinUiValidation? validation, WinUiVisualStates? visualStates, WinUiElements elements,
         WinUiMessage request, Func<bool> clientConnected, CancellationToken token)
     {
@@ -173,7 +173,7 @@ public static class WinUiInspectionHost
                 if (request.Method is "selectElement" or "selectList") visualStates?.Release();
                 var reply = request.Method switch
                 {
-                    "connect" => request with { ManagedRuntime = CurrentRuntime(), CustomValidation = validation == null ? null : true,
+                    "connect" => request with { WindowTitles = true, ManagedRuntime = CurrentRuntime(), CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
                         LayoutInvalidation = true, PropertyWatches = true, BooleanWatches = true, BooleanProperties = true,
                         ThicknessProperties = true,
@@ -206,10 +206,12 @@ public static class WinUiInspectionHost
                     "selectElement" or "selectList" or "highlight" or "clearElement" or "geometry" or "binding" or "viewModel" =>
                         elements.Inspect(request),
                     "selectRoot" or "states" or "clearRoot" => visualStates!.Inspect(request),
+                    "windowTitle" => request with { Caption = NativeCaption.Read(handle, () => current() && clientConnected(), token) },
                     "ping" => request,
                     _ => validation!.Inspect(request)
                 };
-                completion.TrySetResult(current() ? reply : null);
+                bool lostRequester = request.Method == "windowTitle" && reply.Caption == null;
+                completion.TrySetResult(!lostRequester && current() ? reply : null);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

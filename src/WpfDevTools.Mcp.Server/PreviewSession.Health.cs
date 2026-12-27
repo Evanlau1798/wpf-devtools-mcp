@@ -55,6 +55,47 @@ internal sealed partial class PreviewSession
         }
     }
 
+    private bool ValidTitleReply(string method, InspectionResponse reply) =>
+        method == "windowTitle"
+            ? wpfTitles && reply.Caption?.Valid() == true &&
+                reply == new InspectionResponse(sequence, grant, Caption: reply.Caption)
+            : reply.Caption == null && reply.WindowTitles == null;
+
+    private bool wpfTitles;
+
+    public Task<CallToolResult> WindowTitle(string targetId, CancellationToken cancellationToken) =>
+        ExecuteAsync(async token =>
+        {
+            if (targetId != address || address == null) return Stale();
+            if (HasWinUi)
+            {
+                if (winSdk?.WindowTitles != true) return NoTitleSupport();
+                return await WithWinUiErrors(async ct =>
+                {
+                    var caption = await winSdk.ReadTitle(ct);
+                    return Report(caption);
+                }, token, fromSdk: true);
+            }
+            if (pipe == null || selected?.IsCurrent() != true)
+            {
+                Reset();
+                return Stale();
+            }
+            if (!wpfTitles) return NoTitleSupport();
+            var reply = await Exchange("windowTitle", null, token);
+            return Report(reply.Caption!);
+
+            CallToolResult NoTitleSupport() => Failure("Unsupported",
+                "Use a connected window with the windowTitle capability.");
+
+            CallToolResult Report(NativeCaption caption) => caption.Status switch
+            {
+                "Read" => Result(new { success = true, targetId, title = caption.Title, untrusted = true }),
+                "TooLong" => Failure("TitleTooLong", "The native title exceeds 256 UTF-16 code units."),
+                _ => Failure("TitleEmptyOrUnavailable", "The native title is empty or unavailable.")
+            };
+        }, TimeSpan.FromSeconds(8), cancellationToken);
+
     public Task<CallToolResult> Ping(string targetId, CancellationToken cancellationToken) =>
         ExecuteAsync(async token =>
         {

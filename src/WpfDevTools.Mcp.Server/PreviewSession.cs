@@ -95,7 +95,7 @@ internal sealed partial class PreviewSession : IDisposable
                 or InspectionProtocol.Wpf8AttachMode;
             bool legacy = reply.Mode == "wpf-sdk-net48";
             if (reply.Id != 1 || reply.Error != null || reply.TargetId == Guid.Empty ||
-                reply.ButtonBinding != null ||
+                reply.ButtonBinding != null || reply.Caption != null || reply.WindowTitles == false ||
                 !legacy && (reply.NamedButtons != null || reply.ButtonVisualCount != null || reply.ButtonLocalBindings != null) ||
                 legacy && reply != new InspectionResponse(1, reply.TargetId, Mode: "wpf-sdk-net48",
                     NamedButtons: reply.NamedButtons == true ? true : null,
@@ -105,7 +105,7 @@ internal sealed partial class PreviewSession : IDisposable
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
                     reply.CatalogBindings == true, reply.BooleanWatches == true, reply.CatalogProperties == true,
-                    reply.PassiveSummaries == true) ||
+                    reply.PassiveSummaries == true, reply.WindowTitles == true) ||
                 !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null || reply.PassiveSummaries != null) ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
@@ -168,6 +168,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (catalogBindings) capabilities = [.. capabilities, "bindings"];
             catalogProperties = reply.CatalogProperties == true;
             if (catalogProperties) capabilities = [.. capabilities, "dpValueSource", "dpMetadata"];
+            wpfTitles = reply.WindowTitles == true;
+            if (wpfTitles) capabilities = [.. capabilities, "windowTitle"];
             passiveSummaries = reply.PassiveSummaries == true;
             if (passiveSummaries) capabilities = [.. capabilities, "boundText", "commands", "modelCommands"];
             wpfModelCommands = reply.ModelCommands == true;
@@ -325,7 +327,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply != new InspectionResponse(sequence, grant, ButtonBinding: found)) throw new InvalidDataException();
             reply = new(sequence, grant, Property: found.ToProperty(field));
         }
-        if (reply.ButtonBinding != null || reply.ButtonLocalBindings != null || reply.PassiveSummaries != null ||
+        if (!ValidTitleReply(method, reply) || reply.ButtonBinding != null || reply.ButtonLocalBindings != null || reply.PassiveSummaries != null ||
             wpf8 && (reply.Binding?.SourceReadAvailable == true || reply.Observation?.CommandEvaluated == true) ||
             reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
@@ -436,7 +438,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpf48LocalBindings = false;
         catalogBindings = false;
         catalogProperties = false;
-        passiveSummaries = false;
+        passiveSummaries = wpfTitles = false;
         wpfModelCommands = false;
         wpfExecution = false;
         wpfCommandDecimal = false;

@@ -68,7 +68,9 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingHistory? BindingStatuses = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BindingPartWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CatalogProperties = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PassiveSummaries = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PassiveSummaries = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WindowTitles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeCaption? Caption = null);
 
 // Private inspector pipe only. MCP over stdio uses the SDK's newline framing.
 internal static class InspectionProtocol
@@ -83,14 +85,14 @@ internal static class InspectionProtocol
 
     internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false, bool? reuse = null,
         bool catalogBindings = false, bool booleanWatches = false, bool catalogProperties = false,
-        bool passiveSummaries = false) =>
+        bool passiveSummaries = false, bool windowTitles = false) =>
         new(1, target, Mode: reuse.HasValue ? Wpf8AttachMode : launch ? Wpf8LaunchMode : Wpf8Mode,
             ReusedExistingHost: reuse, PropertyWatches: true, BooleanWatches: booleanWatches ? true : null,
             CatalogBindings: catalogBindings ? true : null, CatalogProperties: catalogProperties ? true : null,
-            PassiveSummaries: passiveSummaries ? true : null);
+            PassiveSummaries: passiveSummaries ? true : null, WindowTitles: windowTitles ? true : null);
 
     internal static bool SupportsWpf8(string method) =>
-        method is "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty" or "bindings"
+        method is "windowTitle" or "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty" or "bindings"
             or "source" or "metadata" or "fields" or "binding" or "commands" or "listCommands";
 
     // Explicit command operations never authorize a binding getter read.
@@ -101,7 +103,7 @@ internal static class InspectionProtocol
 
     internal static bool IsPassiveRead(string method) =>
         method is "summary" or "inspect" or "fields" or "commands" or "binding" or "ping" or "count" or "tree"
-            || method is "logical" or "listCommands" or "eventHandlers" || IsPropertyRead(method);
+            || method is "windowTitle" or "logical" or "listCommands" or "eventHandlers" || IsPropertyRead(method);
 
     internal static bool IsPropertyRead(string method) =>
         method is "bindings" or "source" or "metadata" or "validation" or "viewModel" or "scope" or "xaml"

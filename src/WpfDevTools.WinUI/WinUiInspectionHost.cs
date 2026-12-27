@@ -11,6 +11,13 @@ namespace WpfDevTools.WinUI;
 /// <summary>Exposes a single loaded WinUI development window to the selected local server.</summary>
 public static class WinUiInspectionHost
 {
+    private static PublishedRuntime? CurrentRuntime()
+    {
+        var runtime = new PublishedRuntime(RuntimeInformation.FrameworkDescription,
+            RuntimeInformation.ProcessArchitecture.ToString());
+        return runtime.Valid() ? runtime : null;
+    }
+
     /// <summary>Call on the window's UI thread. Cancel to stop accepting requests.</summary>
     public static Task ListenAsync(Window window, string serverExecutable, CancellationToken stop,
         WinUiValidation? validation = null) => ListenAsync(window, serverExecutable, stop, validation, null);
@@ -166,7 +173,7 @@ public static class WinUiInspectionHost
                 if (request.Method is "selectElement" or "selectList") visualStates?.Release();
                 var reply = request.Method switch
                 {
-                    "connect" => request with { CustomValidation = validation == null ? null : true,
+                    "connect" => request with { ManagedRuntime = CurrentRuntime(), CustomValidation = validation == null ? null : true,
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
                         LayoutInvalidation = true, PropertyWatches = true, BooleanWatches = true, BooleanProperties = true,
                         ThicknessProperties = true,

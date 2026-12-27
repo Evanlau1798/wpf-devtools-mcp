@@ -9,6 +9,7 @@ internal sealed class WinUiSdkClient : IDisposable
     private readonly NamedPipeClientStream stream;
     private readonly WinUiSdkEndpoint endpoint;
     private Guid session;
+    internal PublishedRuntime? ManagedRuntime { get; private set; }
     internal bool CustomValidation { get; private set; }
     internal bool VisualStates { get; private set; }
     internal bool NamedElements { get; private set; }
@@ -57,6 +58,7 @@ internal sealed class WinUiSdkClient : IDisposable
         {
             var hello = await client.Exchange("connect", token);
             client.session = hello.Session;
+            client.ManagedRuntime = hello.ManagedRuntime;
             client.CustomValidation = hello.CustomValidation == true;
             client.VisualStates = hello.VisualStates == true;
             client.NamedElements = hello.NamedElements == true;

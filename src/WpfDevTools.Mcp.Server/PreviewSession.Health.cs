@@ -63,6 +63,7 @@ internal sealed partial class PreviewSession
             if (HasWinUi)
             {
                 double? sdkElapsed = null;
+                var managed = winSdk?.ManagedRuntime;
                 if (winSdk != null)
                 {
                     using var bound = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -74,6 +75,7 @@ internal sealed partial class PreviewSession
                         {
                             success = true, targetId, probe = "winui-dispatcher",
                             processId = winSdk.Window.Owner.Id, windowHandle = winSdk.Window.Handle,
+                            runtime = managed?.Framework, architecture = managed?.Architecture,
                             elapsedMs = sdkElapsed
                         });
                 }
@@ -89,6 +91,7 @@ internal sealed partial class PreviewSession
                     {
                         success = true, targetId, probe = "winui-surface",
                         processId = surface.ProcessId, windowHandle = surface.Window,
+                        runtime = managed?.Framework, architecture = managed?.Architecture,
                         elapsedMs = Stopwatch.GetElapsedTime(started, finished).TotalMilliseconds,
                         surfaceElapsedMs = Stopwatch.GetElapsedTime(officialStart, officialEnd).TotalMilliseconds,
                         surface.ProcessStartMs, surface.CliElapsedMs,

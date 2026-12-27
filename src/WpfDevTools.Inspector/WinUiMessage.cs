@@ -127,7 +127,7 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false,
         bool booleanProperties = false, bool thicknessProperties = false)
     {
-        if (VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
+        if (ManagedRuntime != null || VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
         if (IsCount) return visualCounts && visualSubtrees && elementsAvailable && CountQuery();
         if (Method == "bindingTree") return elementsAvailable && dataAvailable && visualSubtrees && bindingSubtrees && BindingQuery();
         if (BindingTree != null || BindingSubtrees != null) return false;
@@ -260,6 +260,7 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
+        if (ManagedRuntime != null && (Method != "connect" || !ManagedRuntime.Valid())) return false;
         if (IsCount) return CountResponse(request);
         if (!ValidCountFields() || !ValidPropertyGroups()) return false;
         if (Method == "bindingTree") return BindingResponse(request);

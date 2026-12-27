@@ -2,6 +2,21 @@ using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
+internal sealed record PublishedRuntime(string Framework, string Architecture)
+{
+    internal bool Valid() =>
+        Architecture is "X86" or "X64" or "Arm" or "Arm64" &&
+        Framework is { Length: <= 48 } && Framework.StartsWith(".NET ", StringComparison.Ordinal) &&
+        Version.TryParse(Framework.AsSpan(5), out var version) && version.Build >= 0 && version.Revision == -1 &&
+        version.Major >= 5 && Framework == ".NET " + version;
+}
+
+internal sealed partial record WinUiMessage
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PublishedRuntime? ManagedRuntime { get; init; }
+}
+
 internal sealed record PublishedIssue(int Id, string Rule, string Kind, int[] Fields);
 
 internal sealed record PublishedValidation(long Generation, long Revision, string State,

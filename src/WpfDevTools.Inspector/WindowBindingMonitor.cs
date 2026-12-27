@@ -80,7 +80,7 @@ public sealed partial class WindowInspection
                 return new("WatchUnavailable");
             if (properties.Resolve(element, out var resolved) == "AmbiguousProperty") return new("AmbiguousProperty");
             if (resolved == null || LocalBinding(element, resolved.Id) is not { } expression ||
-                expression.ParentBinding.IsAsync || !BindingHistory.Known(expression.Status.ToString()) ||
+                !BindingHistory.Known(expression.Status.ToString()) ||
                 properties.Verify(token) != null) return new("WatchUnavailable");
             var next = new BindingMonitor(this, id, path, request.PropertyName, resolved.Id, expression, element.Dispatcher);
             bindingMonitor = next;

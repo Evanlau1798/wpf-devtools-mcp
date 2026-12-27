@@ -61,9 +61,9 @@
 
 寬度一直是 100，可能是來源回傳 100，也可能是 WPF 採用了 100 這個回退值。透過 STDIO 連上 WPF .NET 10 後，先確認能力清單含 `watchBindingStatus`。請搭配同版 SDK 和 Server。分開升級時先更新 Server，舊版 SDK 仍可連線，但不提供這項能力。
 
-1. 從目前視覺樹或摘要選取一個可見元素。用 `get_bindings` 確認要觀測的屬性（例如 `Text`、`ItemsSource` 或 `Width`）使用直接設在元素上的同步單一 `Binding`。收到 `AmbiguousProperty` 時選用查詢列出的完整名稱，例如 `FrameworkElement.Width`，後續都沿用該名稱。此監看不涵蓋樣式、模板、非同步及複合綁定。
+1. 從目前視覺樹或摘要選取一個可見元素。用 `get_bindings` 確認要觀測的屬性（例如 `Text`、`ItemsSource` 或 `Width`）使用直接設在元素上的單一 `Binding`。收到 `AmbiguousProperty` 時選用查詢列出的完整名稱，例如 `FrameworkElement.Width`，後續都沿用該名稱。此監看不涵蓋樣式、模板及複合綁定。使用 `IsAsync` 時請配對目前版本的 Inspector。舊 Inspector 即使公告 `watchBindingStatus`，也可能對非同步綁定回覆 `WatchUnavailable`。
 2. 呼叫 `watch_binding_status(targetId, elementId, propertyName="Width")`，保留 `subscriptionId`、`initial` 和 `initialUsingFallback`。重現問題，期間避免重查視覺樹或摘要。可同時用另一筆 `watch_dp_changes` 訂閱比較相同屬性的生效值。
-3. 用原本三個引數加上 `action="read"`、訂閱代號及 `afterSequence=0`。每筆 `changes` 對應一次 WPF 綁定值通知，含 `sequence`、`elapsedMs`、`bindingStatus` 和 `usingFallback`。另外核對當下的 `current` 及 `currentUsingFallback`。來源 getter 拋錯時，狀態仍可能是 `Active` 並採用回退值。連續通知的狀態可以一樣，狀態也可能在沒有通知時改變。單憑這些欄位無法判定原因或確認傳值成功。
+3. 用原本三個引數加上 `action="read"`、訂閱代號及 `afterSequence=0`。每筆 `changes` 對應一次 WPF 綁定值通知，含 `sequence`、`elapsedMs`、`bindingStatus` 和 `usingFallback`。另外核對當下的 `current` 及 `currentUsingFallback`。來源 getter 拋錯時，狀態仍可能是 `Active` 並採用回退值。連續通知的狀態可以一樣，狀態也可能在沒有通知時改變。單憑這些欄位無法判定原因或確認傳值成功。 `IsAsync` 的 getter 擲出例外後，狀態仍可能停留在 `AsyncRequestPending`，無法據此確認背景工作是否仍在執行。
 4. 下一次讀取請傳入上一批的 `lastSequence`。要在短時間內接收 STDIO 通知，改用 `action="follow"` 並監聽 `notifications/wpf-devtools/bindingStatus`。最後用 `action="stop"` 取得末批紀錄。只保留最新 64 筆，`missed` 表示游標之後被覆蓋的筆數。
 
 同一連線一次可監看一筆綁定，60 秒後到期。讀取及追蹤不會延長期限。換綁、資料環境改變、隱藏、卸載、重查 WPF 視覺樹或摘要、斷線都可能提早結束監看。收到 `StaleSubscription` 後請重新選取及訂閱，舊紀錄無法補讀。

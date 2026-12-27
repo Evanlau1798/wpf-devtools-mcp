@@ -39,7 +39,8 @@ internal sealed partial class PreviewSession
             "WatchActive" => "Stop the active binding subscription or wait for expiry.",
             "InvalidSequence" => "Use the previous lastSequence or zero.",
             "AmbiguousProperty" => "Use a qualified property such as FrameworkElement.Width from get_bindings.",
-            "WatchUnavailable" => "Select a visible element with a local synchronous Binding. Check its name with get_bindings.",
+            "WatchUnavailable" => "Select a visible element with a local Binding. Check its name with get_bindings. " +
+                "For IsAsync, use a matching current Inspector.",
             _ => "The element, binding or subscription is no longer current. Select and start again."
         });
         return Result(new

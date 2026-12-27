@@ -185,7 +185,7 @@ public sealed partial class McpProcessTests
     }
 
     [WpfFact]
-    public async Task BindingStatusUsesOnlyLocalSynchronousPlainExpressions()
+    public async Task BindingStatusUsesOnlyLocalPlainExpressions()
     {
         var panel = new StackPanel { Width = 100 };
         var source = new StatusRoot();
@@ -197,9 +197,6 @@ public sealed partial class McpProcessTests
             await Reject();
             panel.SetBinding(FrameworkElement.WidthProperty,
                 new MultiBinding { StringFormat = "{0}", Bindings = { new Binding("Branch.Amount") { Source = source } } });
-            await Reject();
-            panel.SetBinding(FrameworkElement.WidthProperty,
-                new Binding("Branch.Amount") { Source = source, IsAsync = true });
             await Reject();
             panel.SetBinding(FrameworkElement.WidthProperty, new Binding("Branch.Amount") { Source = source });
             var id = (await client.Tool(StatusTool, start)).GetProperty("subscriptionId").GetString();

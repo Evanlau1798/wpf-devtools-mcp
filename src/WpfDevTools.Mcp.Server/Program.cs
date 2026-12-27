@@ -100,12 +100,13 @@ var options = new McpServerOptions
             "Threshold counts distinct sources with surviving binding " +
             "evidence after a full collection (default 100). Candidates are not proof of a leak.",
             session.FindBindingLeaks, false),
-        Tool("watch_binding_status", "Observe a local synchronous Binding on a visible WPF .NET 10 element " +
+        Tool("watch_binding_status", "Observe a local Binding on a visible WPF .NET 10 element " +
             "with watchBindingStatus. Use propertyName from get_bindings, qualified by owner if ambiguous. " +
             "Start by default. Repeat targetId, elementId, propertyName " +
             "and subscriptionId for read, follow or stop. Optional afterSequence is exclusive (default 0). " +
             "Last 64 binding value notifications over 60 s. Missed counts overwritten entries. " +
-            "Active may use fallback. Check currentUsingFallback. A notification need not change the value, " +
+            "AsyncRequestPending can persist after a failed getter. Active may use fallback. " +
+            "Check currentUsingFallback. A notification need not change the value, " +
             "and a status change may be silent. Follow sends notifications/wpf-devtools/bindingStatus " +
             "over 10 intervals of 100 ms plus transport time.", session.WatchBindingStatus, false),
         Tool("watch_dp_changes", "Observe numeric Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight or " +

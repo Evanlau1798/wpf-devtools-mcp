@@ -51,6 +51,7 @@ internal static class InspectionSession
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse,
                 ModelCommands: true, CommandExecution: true, DecimalCommandParameter: true,
                 LayoutInvalidation: true, PropertyWatches: true, BooleanWatches: true, BindingStatusWatches: true,
+                BindingPartWatches: true,
                 RoutedEvents: true, RenderStats: true, BindingRetention: true, BindingRows: true,
                 Scrolling: true, NestedScrolling: true, ResourceReports: reports ? true : null))
                 .ConfigureAwait(false);

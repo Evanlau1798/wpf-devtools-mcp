@@ -21,7 +21,8 @@ internal sealed record BindingPart(int? ParentIndex, string Kind, string Status,
     string? SourceKind = null, string? Path = null, string? PathState = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ResolutionState = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? UsingFallback = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PathSegment>? PathSegments = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PathSegment>? PathSegments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BindingPartId = null);
 
 public sealed partial class WindowInspection
 {
@@ -44,7 +45,11 @@ public sealed partial class WindowInspection
 
             PropertyResult result;
             PropertyIndex? properties = null;
-            if (method == "bindings") ForgetBindingUpdate();
+            if (method == "bindings")
+            {
+                ForgetBindingUpdate();
+                ForgetBindingParts();
+            }
             if (method == "source") ForgetLocalSelection();
             if (method is "layout" or "clipping")
                 result = ReadLayout(node, method == "clipping", token);
@@ -76,15 +81,19 @@ public sealed partial class WindowInspection
                 {
                     result = ScanBindings(node, root, properties, query.Recursive,
                         elementId != null && properties.Filtered && !query.Recursive,
-                        method == "validation" ? new ValidationReader() : null, token);
+                        method == "validation" ? new ValidationReader() : null, token, out var expression);
 #if !NET8_0
                     // The isolated .NET 8 inspector offers read-only catalog scans only.
                     if (method == "bindings" && elementId != null && !query.Recursive &&
                         query.PropertyName is { } name && node is FrameworkElement field &&
                         result.Scan is { Bindings.Count: 1, UnresolvedExpressions: 0 } scan &&
-                        properties.Resolve(field, out var resolved) == null && resolved != null &&
-                        OfferBindingUpdate(elementId, name, field, resolved.Id) is { } update)
-                        result = result with { Scan = scan with { Update = update } };
+                        properties.Resolve(field, out var resolved) == null && resolved != null)
+                    {
+                        if (OfferBindingUpdate(elementId, name, field, resolved.Id) is { } update)
+                            result = result with { Scan = scan with { Update = update } };
+                        else if (expression is MultiBindingExpression or PriorityBindingExpression)
+                            result = result with { Scan = OfferBindingParts(elementId, name, resolved.Id, field, expression, scan) };
+                    }
 #endif
                 }
                 else
@@ -123,8 +132,10 @@ public sealed partial class WindowInspection
     }
 
     private static PropertyResult ScanBindings(DependencyObject root, VisualAddress anchor, PropertyIndex properties,
-        bool recursive, bool focused, ValidationReader? validation, CancellationToken token)
+        bool recursive, bool focused, ValidationReader? validation, CancellationToken token,
+        out BindingExpressionBase? focusedExpression)
     {
+        focusedExpression = null;
         var found = new List<BoundProperty>();
         var visited = new List<(VisualAddress Address, int Count)>();
         var expressions = new List<(DependencyObject Node, DependencyProperty Id, BindingExpressionBase Expression)>();
@@ -149,6 +160,7 @@ public sealed partial class WindowInspection
                 !ReferenceEquals(expression, current))
                 return new("StaleElement");
         }
+        if (focused && expressions.Count == 1) focusedExpression = expressions[0].Expression;
         return new(Scan: new(visited.Count, checks, skipped, unresolved, found, properties.Coverage,
             validation?.Details));
 

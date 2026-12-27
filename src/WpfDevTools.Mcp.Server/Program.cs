@@ -102,6 +102,8 @@ var options = new McpServerOptions
             session.FindBindingLeaks, false),
         Tool("watch_binding_status", "Observe a local Binding on a visible WPF .NET 10 element " +
             "with watchBindingStatus. Use propertyName from get_bindings, qualified by owner if ambiguous. " +
+            "With watchBindingPart, pass bindingPartId from a focused get_bindings scan on every call for one " +
+            "direct child Binding. Its status and fallback describe only that child. " +
             "Start by default. Repeat targetId, elementId, propertyName " +
             "and subscriptionId for read, follow or stop. Optional afterSequence is exclusive (default 0). " +
             "Last 64 binding value notifications over 60 s. Missed counts overwritten entries. " +
@@ -150,6 +152,7 @@ var options = new McpServerOptions
             session.UpdateBinding, false, appCode: true),
         Tool("get_bindings", "Inspect current WPF bindings at the window or elementId. Set recursive for descendants. " +
             "On .NET 10 use elementId and propertyName together without recursion for available path segments and fallback state. " +
+            "With watchBindingPart, use a child's bindingPartId with watch_binding_status within 60 s before rescanning. " +
             "Reuse qualifiedProperty for custom properties. With .NET 8 bindings, only wpf-catalog is covered. " +
             "Path segments, fallback state and update IDs are unavailable on .NET 8. Check coverage and unresolvedExpressions. " +
             "With WinApp widthBinding, select by name and automationId. Ask for Width without recursion. " +

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Threading;
@@ -11,11 +12,13 @@ internal sealed record BindingNotice(long Sequence,
 
 internal sealed record BindingHistory(string Status, string? SubscriptionId = null, string? PropertyName = null,
     string? Initial = null, bool? InitialUsingFallback = null, string? Current = null, bool? CurrentUsingFallback = null,
-    long ElapsedMs = 0, long LastSequence = 0, long Missed = 0, BindingNotice[]? Changes = null)
+    long ElapsedMs = 0, long LastSequence = 0, long Missed = 0, BindingNotice[]? Changes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BindingPartId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PartIndex = null)
 {
     internal static bool Available(WatchRequest request) =>
         request.PropertyName is { Length: > 0 and <= 512 } name && !string.IsNullOrWhiteSpace(name) &&
-        request.ValidCursor();
+        (request.BindingPartId == null || ModelPages.Key(request.BindingPartId)) && request.ValidCursor();
 
     internal bool Valid(WatchRequest request)
     {
@@ -28,6 +31,8 @@ internal sealed record BindingHistory(string Status, string? SubscriptionId = nu
                 _ => false
             };
         if (!ModelPages.Key(SubscriptionId) || PropertyName != request.PropertyName ||
+            BindingPartId != request.BindingPartId ||
+            (BindingPartId == null ? PartIndex != null : PartIndex is not (>= 1 and <= 63)) ||
             !Known(Initial) || !Known(Current) || InitialUsingFallback == null || CurrentUsingFallback == null ||
             ElapsedMs is < 0 or >= WatchHistory.Lifetime || LastSequence < request.AfterSequence ||
             Missed != Math.Max(0, LastSequence - request.AfterSequence - WatchHistory.Capacity) ||
@@ -79,10 +84,13 @@ public sealed partial class WindowInspection
                 PropertyIndex.Open(request.PropertyName, token, out var properties) != null)
                 return new("WatchUnavailable");
             if (properties.Resolve(element, out var resolved) == "AmbiguousProperty") return new("AmbiguousProperty");
-            if (resolved == null || LocalBinding(element, resolved.Id) is not { } expression ||
+            if (resolved == null) return new("WatchUnavailable");
+            var part = request.BindingPartId == null ? null : SelectPart(id, element, resolved.Id, request);
+            if (request.BindingPartId != null && part == null) return new("WatchUnavailable");
+            if (SelectedExpression(element, resolved.Id, part) is not { } expression ||
                 !BindingHistory.Known(expression.Status.ToString()) ||
                 properties.Verify(token) != null) return new("WatchUnavailable");
-            var next = new BindingMonitor(this, id, path, request.PropertyName, resolved.Id, expression, element.Dispatcher);
+            var next = new BindingMonitor(this, id, path, request.PropertyName, resolved.Id, expression, element.Dispatcher, part);
             bindingMonitor = next;
             next.Start(element, expression);
             if (next.Current() && next.Read(request) is { Status: "started" } initial) return initial;
@@ -101,10 +109,16 @@ public sealed partial class WindowInspection
         return new("StaleElement");
     }
 
-    private static BindingExpression? LocalBinding(FrameworkElement element, DependencyProperty dp) =>
+    private static BindingExpression? SelectedExpression(FrameworkElement element, DependencyProperty dp, PartChoice? part)
+    {
+        var local = LocalExpression(element, dp);
+        return part == null ? local as BindingExpression : part.Resolve(local);
+    }
+
+    private static BindingExpressionBase? LocalExpression(FrameworkElement element, DependencyProperty dp) =>
         DependencyPropertyHelper.GetValueSource(element, dp) is
             { BaseValueSource: BaseValueSource.Local, IsExpression: true, IsCurrent: false }
-            ? element.ReadLocalValue(dp) as BindingExpression : null;
+            ? element.ReadLocalValue(dp) as BindingExpressionBase : null;
 
     private void EndBindingMonitor()
     {
@@ -144,6 +158,7 @@ public sealed partial class WindowInspection
         private readonly VisualAddress path;
         private readonly string name;
         private readonly DependencyProperty property;
+        private readonly PartChoice? part;
         private readonly WeakReference<BindingExpression> expression;
         private readonly string initial;
         private readonly bool initialFallback;
@@ -157,12 +172,13 @@ public sealed partial class WindowInspection
         internal string Id { get; }
 
         internal BindingMonitor(WindowInspection owner, string id, VisualAddress path, string name,
-            DependencyProperty property, BindingExpression binding, Dispatcher dispatcher)
+            DependencyProperty property, BindingExpression binding, Dispatcher dispatcher, PartChoice? part)
         {
             this.owner = owner;
             this.path = path;
             this.name = name;
             this.property = property;
+            this.part = part;
             Id = id;
             expression = new(binding);
             initial = binding.Status.ToString();
@@ -212,7 +228,7 @@ public sealed partial class WindowInspection
         internal bool Current() => !invalid && Environment.TickCount64 - started < WatchHistory.Lifetime &&
             !path.RequiresCustomChildren() && owner.ResolveVisual(path, visible: true) is FrameworkElement { IsLoaded: true } element &&
             owner.TreeRoot(Id)?.Identity == element && expression.TryGetTarget(out var binding) &&
-            ReferenceEquals(LocalBinding(element, property), binding) && BindingHistory.Known(binding.Status.ToString());
+            ReferenceEquals(SelectedExpression(element, property, part), binding) && BindingHistory.Known(binding.Status.ToString());
 
         private void Changed(object? sender, EventArgs args)
         {
@@ -232,13 +248,15 @@ public sealed partial class WindowInspection
         {
             long elapsed = Environment.TickCount64 - started;
             if (elapsed >= WatchHistory.Lifetime || !expression.TryGetTarget(out var binding) ||
-                name != request.PropertyName || request.Action != "start" && subscription != request.SubscriptionId)
+                part?.Id != request.BindingPartId || name != request.PropertyName ||
+                request.Action != "start" && subscription != request.SubscriptionId)
                 return new("StaleSubscription");
             if (request.AfterSequence > sequence) return new("InvalidSequence");
             long missed = Math.Max(0, sequence - request.AfterSequence - WatchHistory.Capacity);
             return new(request.Action switch { "start" => "started", "stop" => "stopped", _ => "active" },
                 subscription, name, initial, initialFallback, binding.Status.ToString(), Fallback!(binding),
-                elapsed, sequence, missed, changes.Where(c => c.Sequence > request.AfterSequence).ToArray());
+                elapsed, sequence, missed, changes.Where(c => c.Sequence > request.AfterSequence).ToArray(),
+                part?.Id, part?.Index);
         }
     }
 }

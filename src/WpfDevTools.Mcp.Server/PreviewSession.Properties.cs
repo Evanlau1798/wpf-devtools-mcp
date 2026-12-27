@@ -382,6 +382,7 @@ internal sealed partial class PreviewSession
                 scan.Bindings.Count > 64 || scan.Bindings.Any(b => b is not { Parts.Count: > 0 } ||
                     b.Parts.Any(p => p == null)) || scan.Bindings.Sum(b => b.Parts.Count) > 64)
                 throw new InvalidDataException();
+            ValidatePartOffers(elementId, query, scan);
             RememberDirections(elementId, query, scan);
             if (scan.Validation is { } validation)
             {

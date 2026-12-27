@@ -62,6 +62,7 @@ public sealed partial class WindowInspection
             ClearCommandWatch();
             ClearModelRead();
             ForgetBindingUpdate();
+            ForgetBindingParts();
             ForgetLocalSelection();
             ClearDispatch();
             ClearRoute();

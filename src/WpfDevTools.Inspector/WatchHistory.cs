@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace WpfDevTools.Inspector;
 
-internal sealed record WatchRequest(string PropertyName, string Action, string? SubscriptionId, long AfterSequence)
+internal sealed record WatchRequest(string PropertyName, string Action, string? SubscriptionId, long AfterSequence,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BindingPartId = null)
 {
     internal bool IsBoolean => PropertyName is "IsEnabled" or "IsHitTestVisible";
 
@@ -18,7 +19,7 @@ internal sealed record WatchRequest(string PropertyName, string Action, string? 
         return !IsBoolean && effective is double && Accepts(value);
     }
 
-    internal bool Valid() => (IsBoolean || PropertyName is "Width" or "Height" or "MinWidth" or "MinHeight" or
+    internal bool Valid() => BindingPartId == null && (IsBoolean || PropertyName is "Width" or "Height" or "MinWidth" or "MinHeight" or
         "MaxWidth" or "MaxHeight" or "Opacity") && ValidCursor();
 
     internal bool ValidCursor() => Action == "start"

@@ -17,6 +17,8 @@ internal sealed class WinUiRoute(FrameworkElement field, FrameworkElement root, 
 
     internal static RoutedEvent Signal(string eventName) => eventName switch
     {
+        "GettingFocus" => UIElement.GettingFocusEvent,
+        "LosingFocus" => UIElement.LosingFocusEvent,
         "Tapped" => UIElement.TappedEvent,
         "BringIntoViewRequested" => UIElement.BringIntoViewRequestedEvent,
         "KeyDown" => UIElement.KeyDownEvent,
@@ -43,6 +45,10 @@ internal sealed class WinUiRoute(FrameworkElement field, FrameworkElement root, 
             signal = Signal(request.EventName);
             callback = request.EventName switch
             {
+                "GettingFocus" => new TypedEventHandler<UIElement, GettingFocusEventArgs>(
+                    (sender, e) => Visit(sender, e.OriginalSource, e.Handled, e.Cancel)),
+                "LosingFocus" => new TypedEventHandler<UIElement, LosingFocusEventArgs>(
+                    (sender, e) => Visit(sender, e.OriginalSource, e.Handled, e.Cancel)),
                 "Tapped" => new TappedEventHandler((sender, e) => Visit(sender, e.OriginalSource, e.Handled)),
                 "BringIntoViewRequested" => new TypedEventHandler<UIElement, BringIntoViewRequestedEventArgs>(
                     (sender, e) => Visit(sender, e.OriginalSource, e.Handled)),
@@ -76,7 +82,7 @@ internal sealed class WinUiRoute(FrameworkElement field, FrameworkElement root, 
         }
     }
 
-    private void Visit(object sender, object? source, bool handled)
+    private void Visit(object sender, object? source, bool handled, bool? cancel = null)
     {
         if (log is not { } active || !ReferenceEquals(source, field) ||
             sender is not UIElement node || !nodes.TryGetValue(node, out var distance)) return;
@@ -84,7 +90,7 @@ internal sealed class WinUiRoute(FrameworkElement field, FrameworkElement root, 
         {
             if (!active.Expired && current())
             {
-                active.Record(distance, handled);
+                active.Record(distance, handled, cancel);
                 return;
             }
         }

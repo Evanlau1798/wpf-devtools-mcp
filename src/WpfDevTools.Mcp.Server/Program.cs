@@ -93,7 +93,8 @@ var options = new McpServerOptions
             session.Screenshot, false),
         Tool("trace_routed_events", "Observe a routed event whose OriginalSource is the selected element. WPF: " +
             "use eventName and optional ownerType. WinUI SDK: BringIntoViewRequested, Tapped, KeyDown, KeyUp, " +
-            "PreviewKeyDown or PreviewKeyUp. Start by default. For read, follow or stop repeat arguments with action, " +
+            "PreviewKeyDown or PreviewKeyUp. With focusRoutes, GettingFocus and LosingFocus also report cancel " +
+            "at each visit. Check the resulting focus separately. Start by default. For read, follow or stop repeat arguments with action, " +
             "subscriptionId and optional exclusive afterSequence. Last 64 visual ancestor callbacks, up to 60 s. " +
             "Follow sends notifications/wpf-devtools/visits over 10 intervals of 100 ms plus transport time, " +
             "without stopping the trace. No key values or event payloads.", session.TraceRoute, false),
@@ -101,7 +102,8 @@ var options = new McpServerOptions
             "optionally the full registering ownerType. Includes class, instance, style and template layers. " +
             "Check unavailable. Registration does not imply execution. Use the returned dispatchId only for " +
             "an explicitly requested synthetic event. WinUI registeredHandlers reports only app handlers attached " +
-            "through WinUiRoutedHandler, never a complete list or a dispatch ID. WinApp eventDeclaration: " +
+            "through WinUiRoutedHandler, never a complete list or a dispatch ID. With focusRoutes include " +
+            "GettingFocus or LosingFocus. WinApp eventDeclaration: " +
             "select a TextBlock by name and automationId, then ask for BringIntoViewRequested with " +
             "declarationOnly=true. This checks only the XAML attribute, not registration or invocation.", session.Handlers, true),
         Tool("fire_routed_event", "Raise a synthetic WPF event once on the same element using dispatchId within " +

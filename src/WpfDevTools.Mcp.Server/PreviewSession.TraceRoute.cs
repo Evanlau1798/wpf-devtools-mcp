@@ -24,6 +24,8 @@ internal sealed partial class PreviewSession
         {
             if (winSdk?.EventTracing != true || !query.SupportedBySdk())
                 return Failure("Unsupported", "Use an SDK trace event name without an owner filter.");
+            if (RouteRequest.FocusEvent(eventName) && !winSdk.FocusRoutes)
+                return Failure("Unsupported", "Use a WinUI SDK with focusRoutes for GettingFocus and LosingFocus.");
             return await WithWinUiErrors(async limit =>
             {
                 if (sdkElement is not { } item || item.Id != elementId) return WinUiError("StaleElement");

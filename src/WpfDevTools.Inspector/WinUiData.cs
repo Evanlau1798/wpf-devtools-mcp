@@ -22,9 +22,14 @@ internal sealed partial record WinUiMessage
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public NativeCaption? Caption { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? FocusRoutes { get; init; }
+
     private bool TitleRequest() => this == new WinUiMessage(Version, Id, Registration, Session, "windowTitle");
 
     private bool ValidHelloFields() =>
+        (FocusRoutes == null || Method == "connect" && FocusRoutes == true &&
+            EventTracing == true && RegisteredHandlers == true) &&
         (ManagedRuntime == null || Method == "connect" && ManagedRuntime.Valid()) &&
         (WindowTitles == null || Method == "connect" && WindowTitles == true) &&
         (Caption == null || Method == "windowTitle");

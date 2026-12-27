@@ -127,7 +127,7 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool booleanProperties = false, bool thicknessProperties = false)
     {
         if (Method == "windowTitle") return TitleRequest();
-        if (ManagedRuntime != null || WindowTitles != null || Caption != null || VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
+        if (FocusRoutes != null || ManagedRuntime != null || WindowTitles != null || Caption != null || VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
         if (IsCount) return visualCounts && visualSubtrees && elementsAvailable && CountQuery();
         if (Method == "bindingTree") return elementsAvailable && dataAvailable && visualSubtrees && bindingSubtrees && BindingQuery();
         if (BindingTree != null || BindingSubtrees != null) return false;

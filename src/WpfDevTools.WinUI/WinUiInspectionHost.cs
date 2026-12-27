@@ -177,7 +177,7 @@ public static class WinUiInspectionHost
                         VisualStates = visualStates == null ? null : true, NamedElements = true, LayoutGeometry = true,
                         LayoutInvalidation = true, PropertyWatches = true, BooleanWatches = true, BooleanProperties = true,
                         ThicknessProperties = true,
-                        EventTracing = true, RenderStats = true,
+                        EventTracing = true, FocusRoutes = true, RenderStats = true,
                         BindingRetention = true, BindingRows = true, Scrolling = true, NestedScrolling = true,
                         ContentTrees = true, VisualSubtrees = true, VisualCounts = true, BindingSubtrees = true, XamlSnippets = true, ButtonState = true,
                         DeclaredNames = true, PropertyMetadata = true, ExplicitStyles = true, LayoutBindings = true,

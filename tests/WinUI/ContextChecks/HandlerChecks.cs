@@ -42,6 +42,16 @@ internal static class HandlerChecks
                 Check(await client.Handlers(id), ("First", false), ("Second", true), ("Third", true));
                 Check(await client.Handlers(id, eventName: "Tapped"), ("First", false));
                 Check(await client.Handlers(id, eventName: "PreviewKeyUp"));
+                using (var entering = new WinUiRoutedHandler(control, "GettingFocus", "Enter",
+                    new TypedEventHandler<UIElement, GettingFocusEventArgs>((_, _) => ignored++), true))
+                using (var leaving = new WinUiRoutedHandler(control, "LosingFocus", "Leave",
+                    new TypedEventHandler<UIElement, LosingFocusEventArgs>((_, _) => ignored++)))
+                {
+                    Check(await client.Handlers(id, eventName: "GettingFocus"), ("Enter", true));
+                    Check(await client.Handlers(id, eventName: "LosingFocus"), ("Leave", false));
+                }
+                Check(await client.Handlers(id, eventName: "GettingFocus"));
+                Check(await client.Handlers(id, eventName: "LosingFocus"));
                 await client.Handlers(id, "UnknownEvent", ownerType: "System.Windows.UIElement");
                 await client.Handlers(id, "UnknownEvent", eventName: "Click");
                 if (handled + ignored + peerCalls != 0 || direct != 1)

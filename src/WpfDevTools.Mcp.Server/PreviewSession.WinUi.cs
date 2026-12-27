@@ -106,6 +106,7 @@ internal sealed partial class PreviewSession
             if (winSdk.BooleanProperties) sdk.Add("booleanProperties");
             if (winSdk.RegisteredHandlers) sdk.Add("registeredHandlers");
             if (winSdk.EventTracing) sdk.Add("traceRoutedEvents");
+            if (winSdk.FocusRoutes) sdk.Add("focusRoutes");
             if (winSdk.RenderStats) sdk.Add("renderStats");
             if (winSdk.BindingRetention) sdk.Add("bindingRetention");
             if (winSdk.BindingRows) sdk.Add("bindingRows");

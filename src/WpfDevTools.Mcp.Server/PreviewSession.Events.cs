@@ -51,6 +51,8 @@ internal sealed partial class PreviewSession
         if (!query.Valid("eventHandlers") || !ModelPages.Key(elementId))
             return Task.FromResult(Failure("InvalidEvent", "Use an exact event name and current element ID."));
         const string owner = "Microsoft.UI.Xaml.UIElement";
+        if (RouteRequest.FocusEvent(query.EventName) && !winSdk.FocusRoutes)
+            return Task.FromResult(Failure("Unsupported", "Use a WinUI SDK with focusRoutes for GettingFocus and LosingFocus."));
         if (!RouteRequest.KnownEvent(query.EventName) || query.OwnerType is not (null or owner))
             return Task.FromResult(Failure("UnknownEvent", "Use a supported WinUI routed event and omit ownerType or specify " + owner + "."));
         return WithWinUiErrors(async limit =>

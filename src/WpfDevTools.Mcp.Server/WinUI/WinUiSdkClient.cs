@@ -21,6 +21,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool BooleanProperties { get; private set; }
     internal bool PropertyWatches { get; private set; }
     internal bool EventTracing { get; private set; }
+    internal bool FocusRoutes { get; private set; }
     internal bool RenderStats { get; private set; }
     internal bool BindingRetention { get; private set; }
     internal bool BindingRows { get; private set; }
@@ -71,6 +72,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.BooleanProperties = hello.BooleanProperties == true;
             client.PropertyWatches = hello.PropertyWatches == true;
             client.EventTracing = hello.EventTracing == true;
+            client.FocusRoutes = hello.FocusRoutes == true;
             client.RenderStats = hello.RenderStats == true;
             client.BindingRetention = hello.BindingRetention == true;
             client.BindingRows = hello.BindingRows == true;

@@ -48,6 +48,10 @@ public sealed class WinUiRoutedHandler : IDisposable
         {
             ("BringIntoViewRequested", TypedEventHandler<UIElement, BringIntoViewRequestedEventArgs> action) =>
                 new TypedEventHandler<UIElement, BringIntoViewRequestedEventArgs>((sender, args) => action(sender, args)),
+            ("GettingFocus", TypedEventHandler<UIElement, GettingFocusEventArgs> action) =>
+                new TypedEventHandler<UIElement, GettingFocusEventArgs>((sender, args) => action(sender, args)),
+            ("LosingFocus", TypedEventHandler<UIElement, LosingFocusEventArgs> action) =>
+                new TypedEventHandler<UIElement, LosingFocusEventArgs>((sender, args) => action(sender, args)),
             ("Tapped", TappedEventHandler action) =>
                 new TappedEventHandler((sender, args) => action(sender, args)),
             ("KeyDown" or "KeyUp" or "PreviewKeyDown" or "PreviewKeyUp", KeyEventHandler action) =>

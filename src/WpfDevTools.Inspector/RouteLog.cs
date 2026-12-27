@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace WpfDevTools.Inspector;
 
 internal sealed record RouteRequest(string EventName, string? OwnerType, string Action,
@@ -12,11 +14,14 @@ internal sealed record RouteRequest(string EventName, string? OwnerType, string 
 
     internal bool SupportedBySdk() => OwnerType == null && KnownEvent(EventName);
 
-    internal static bool KnownEvent(string? eventName) => eventName is
+    internal static bool FocusEvent(string? eventName) => eventName is "GettingFocus" or "LosingFocus";
+
+    internal static bool KnownEvent(string? eventName) => FocusEvent(eventName) || eventName is
         "BringIntoViewRequested" or "Tapped" or "PreviewKeyDown" or "KeyDown" or "PreviewKeyUp" or "KeyUp";
 }
 
-internal sealed record RouteVisit(long Sequence, long ElapsedMs, int Distance, bool Handled);
+internal sealed record RouteVisit(long Sequence, long ElapsedMs, int Distance, bool Handled,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Cancel = null);
 
 internal sealed record RouteReply(string Status, string? SubscriptionId = null, string? EventName = null,
     string? OwnerType = null, string? Strategy = null, long ElapsedMs = 0,
@@ -47,7 +52,8 @@ internal sealed record RouteReply(string Status, string? SubscriptionId = null, 
         long previous = 0, sequence = request.AfterSequence + Missed;
         foreach (var visit in Visits)
         {
-            if (visit == null || visit.Sequence != ++sequence || visit.ElapsedMs < previous ||
+            if (visit == null || visit.Cancel.HasValue != (sdk && RouteRequest.FocusEvent(EventName)) ||
+                visit.Sequence != ++sequence || visit.ElapsedMs < previous ||
                 visit.ElapsedMs > ElapsedMs || visit.Distance is < 0 or > 127 ||
                 Strategy == "Direct" && visit.Distance != 0) return false;
             previous = visit.ElapsedMs;
@@ -69,12 +75,12 @@ internal sealed class RouteLog(RouteRequest start, string ownerType, string stra
 
     internal RouteReply Started() => new("started", id, start.EventName, ownerType, strategy, Visits: []);
 
-    internal void Record(int distance, bool handled)
+    internal void Record(int distance, bool handled, bool? cancel = null)
     {
         long elapsed = Elapsed;
         if (elapsed >= Lifetime) return;
         if (visits.Count == Capacity) visits.Dequeue();
-        visits.Enqueue(new(++last, elapsed, distance, handled));
+        visits.Enqueue(new(++last, elapsed, distance, handled, cancel));
     }
 
     internal RouteReply Read(RouteRequest request)

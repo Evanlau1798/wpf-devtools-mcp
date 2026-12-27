@@ -10,6 +10,15 @@ internal sealed partial class WinUiElements
     internal static DependencyProperty? LayoutProperty(FrameworkElement element, string? key) =>
         key switch
         {
+            "FrameworkElement.Margin" => FrameworkElement.MarginProperty,
+            "Control.Padding" when element is Control => Control.PaddingProperty,
+            "Control.BorderThickness" when element is Control => Control.BorderThicknessProperty,
+            "Border.Padding" when element is Border => Border.PaddingProperty,
+            "Border.BorderThickness" when element is Border => Border.BorderThicknessProperty,
+            "Grid.Padding" when element is Grid => Grid.PaddingProperty,
+            "Grid.BorderThickness" when element is Grid => Grid.BorderThicknessProperty,
+            "StackPanel.Padding" when element is StackPanel => StackPanel.PaddingProperty,
+            "StackPanel.BorderThickness" when element is StackPanel => StackPanel.BorderThicknessProperty,
             "FrameworkElement.Width" => FrameworkElement.WidthProperty,
             "FrameworkElement.Height" => FrameworkElement.HeightProperty,
             "FrameworkElement.ActualWidth" => FrameworkElement.ActualWidthProperty,
@@ -34,6 +43,9 @@ internal sealed partial class WinUiElements
 
     private static JsonElement Scalar(object? value) => value switch
     {
+        Thickness t when double.IsFinite(t.Left) && double.IsFinite(t.Top) &&
+            double.IsFinite(t.Right) && double.IsFinite(t.Bottom) =>
+            JsonSerializer.SerializeToElement(new[] { t.Left, t.Top, t.Right, t.Bottom }),
         bool flag => JsonSerializer.SerializeToElement(flag),
         int i => JsonSerializer.SerializeToElement(i),
         double d when double.IsFinite(d) => JsonSerializer.SerializeToElement(d),
@@ -65,7 +77,7 @@ internal sealed partial class WinUiElements
         {
             if (request.Method == "layoutValue")
             {
-                if (!WinUiDefinition.Writable(key, booleanProperties: true)) return reply with { Error = "UnsupportedProperty" };
+                if (!WinUiDefinition.Writable(key, booleanProperties: true, thicknessProperties: true)) return reply with { Error = "UnsupportedProperty" };
                 // Existing expression, local slot and animation base are distinct observations.
                 // A local number cannot identify a literal, theme reference or compiled binding.
                 bool local = !ReferenceEquals(element.ReadLocalValue(property), DependencyProperty.UnsetValue);

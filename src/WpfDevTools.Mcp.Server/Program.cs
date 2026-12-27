@@ -163,7 +163,8 @@ var options = new McpServerOptions
             "Value on Slider with a compatible SDK, DataContext, or a writable built-in layout property such as " +
             "Width, Visibility or Grid.Row with layoutBindings). With booleanProperties inspect IsEnabled (Control) " +
             "or IsHitTestVisible on one sdkName element without recursion. Unknown can include x:Bind. " +
-            "With bindingSubtree use recursive=true on sdkName for up to 64 ordinary bindings on that property. " +
+            "With thicknessProperties use Margin or owner.Padding / owner.BorderThickness on one sdkName element " +
+            "(Control for Button, Border, Grid or StackPanel). With bindingSubtree use recursive=true on sdkName for up to 64 ordinary bindings on that property. " +
             "Visual snapshot includes the root, skips input and item branches and gives no descendant IDs. " +
             "For listName, use only ItemsSource, SelectedItem or SelectedIndex. No list contents or index is returned. " +
             "For WinUI DataContext bindings, clrPath.publicGetters describes CLR declarations only, not transfer. " +
@@ -226,6 +227,7 @@ var options = new McpServerOptions
             "WinUI SDK layoutValues on a built-in sdkName target reports current value, animation base, " +
             "local slot and binding evidence for writable layout properties. With booleanProperties also use " +
             "IsEnabled (Control) or IsHitTestVisible. It cannot identify the winning source. " +
+            "With thicknessProperties use Margin, Control.Padding or Grid.BorderThickness for [left, top, right, bottom]. " +
             "WinApp supports Width and Visibility. On TextBlock.Width, Binding means a confirmed ordinary binding. " +
             "Local can also be x:Bind or a resource. WinApp Button adds local Height and animated Width. " +
             "Style and Template on a WinUI Button return only the DP source. " +
@@ -234,7 +236,9 @@ var options = new McpServerOptions
             session.ValueSource, true),
         Tool("get_dp_metadata", "Read dependency property metadata for a selected WPF element or a built-in WinUI 3 " +
             "SDK element. Use Width, FrameworkElement.Width or Grid.Row. Defaults are not current values. " +
-            "WinUI booleanProperties adds IsEnabled (Control) and IsHitTestVisible. WinUI does not report WPF flags.",
+            "WinUI booleanProperties adds IsEnabled (Control) and IsHitTestVisible. " +
+            "With thicknessProperties use Margin or owner.Padding / owner.BorderThickness (Control for Button, " +
+            "Border, Grid or StackPanel). WinUI does not report WPF flags.",
             session.Metadata, true),
         Tool("get_binding", "Read the current simple Text binding and target value for one boundText ID. " +
             "UnresolvedSource describes the binding once without identifying a row. Get a fresh summary to retry. " +

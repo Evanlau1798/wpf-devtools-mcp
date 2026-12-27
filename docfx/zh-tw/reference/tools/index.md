@@ -65,6 +65,12 @@ SDK 若公告 `booleanProperties`，可用 `sdkName` 選取內建按鈕。沿用
 
 先升級 Server，再升級 SDK。舊 SDK 可能單獨提供 `watchBooleanChanges`。缺少 `booleanProperties` 時，上述三種查詢無法用於這兩個旗標。
 
+### 查 Margin、Padding 與 BorderThickness
+
+SDK 公告 `thicknessProperties` 時，用 `sdkName` 選取單一內建元素。外距可用 `Margin` 或 `FrameworkElement.Margin`。內距與框線粗細要帶擁有者，按鈕用 `Control.Padding` 或 `Control.BorderThickness`，Border、Grid 或 StackPanel 則以自己的型別名稱作前綴。`Grid.Padding` 屬於 Grid 本身。
+
+例如對同一按鈕的 `Control.Padding` 查 `get_dp_metadata` 和 `get_dp_value_source`。四邊值依左、上、右、下排列。登錄預設為 `[0,0,0,0]` 時，實際內距仍可能是 `[11,5,11,6]`。再用 `get_bindings` 查目前的一般綁定，勿開遞迴。查不到表達式時，勝出來源仍未知。此能力只供讀取。
+
 ## 尺寸不變時如何判讀綁定
 
 寬度一直是 100，可能是來源回傳 100，也可能是 WPF 採用了 100 這個回退值。透過 STDIO 連上 WPF .NET 10 後，先確認能力清單含 `watchBindingStatus`。請搭配同版 SDK 和 Server。分開升級時先更新 Server，舊版 SDK 仍可連線，但不提供這項能力。

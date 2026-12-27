@@ -124,9 +124,10 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool stylesAvailable = false, bool layoutBindings = false, bool templateBindings = false,
         bool layoutValues = false, bool registeredHandlers = false, bool listBindings = false, bool bindingRows = false,
         bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false,
-        bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false, bool booleanProperties = false)
+        bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false,
+        bool booleanProperties = false, bool thicknessProperties = false)
     {
-        if (VisualCounts != null || VisualTotal != null || BooleanProperties != null) return false;
+        if (VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
         if (IsCount) return visualCounts && visualSubtrees && elementsAvailable && CountQuery();
         if (Method == "bindingTree") return elementsAvailable && dataAvailable && visualSubtrees && bindingSubtrees && BindingQuery();
         if (BindingTree != null || BindingSubtrees != null) return false;
@@ -200,11 +201,10 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         if (Method is "binding" or "viewModel" or "layoutValue" or "metadata")
             return elementsAvailable && Generation > 0 && RootKey == null && ValidationKey == null &&
                 SdkName == null && Duration == null && (Method switch {
-                    "binding" => dataAvailable && PublishedBinding.Supported(PropertyName, layoutBindings, listBindings, booleanProperties),
+                    "binding" => dataAvailable && PublishedBinding.Supported(PropertyName, layoutBindings, listBindings, booleanProperties, thicknessProperties),
                     "viewModel" => dataAvailable && PublishedModel.Filter(PropertyName),
-                    "layoutValue" => layoutValues && WinUiDefinition.Writable(PropertyName, booleanProperties),
-                    _ => metadataAvailable && WinUiDefinition.Canonical(PropertyName) != null &&
-                        (booleanProperties || !WinUiDefinition.Boolean(PropertyName))
+                    "layoutValue" => layoutValues && WinUiDefinition.Writable(PropertyName, booleanProperties, thicknessProperties),
+                    _ => metadataAvailable && WinUiDefinition.Available(PropertyName, booleanProperties, thicknessProperties)
                 });
         if (PropertyName != null) return false;
         if (Method == "scope")
@@ -261,7 +261,7 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
         if (IsCount) return CountResponse(request);
-        if (!ValidCountFields() || !ValidBooleanProperties()) return false;
+        if (!ValidCountFields() || !ValidPropertyGroups()) return false;
         if (Method == "bindingTree") return BindingResponse(request);
         if (BindingTree != null || BindingSubtrees != null && (Method != "connect" || BindingSubtrees != true ||
             VisualSubtrees != true || DataInspection != true)) return false;

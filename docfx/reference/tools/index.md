@@ -65,6 +65,12 @@ If the SDK reports `booleanProperties`, select a built-in button with `sdkName`.
 
 Upgrade the Server before the SDK. Older SDKs can support `watchBooleanChanges` independently. If `booleanProperties` is absent, these three queries are unavailable for these flags.
 
+### Inspect Margin, Padding and BorderThickness
+
+When the SDK advertises `thicknessProperties`, select one built-in element by `sdkName`. Use `Margin` or `FrameworkElement.Margin`. Qualify padding and border thickness by owner. For a button use `Control.Padding` or `Control.BorderThickness`. For Border, Grid or StackPanel use the type itself as the prefix. `Grid.Padding` belongs to the grid itself.
+
+For example, query `Control.Padding` on the same button with `get_dp_metadata` and `get_dp_value_source`. Arrays follow left, top, right, bottom order. A registered default of `[0,0,0,0]` can coexist with effective padding of `[11,5,11,6]`. Use `get_bindings` without recursion to check for an ordinary binding. An absent expression leaves the winning source unknown. These queries are read-only.
+
 ## When the size stays the same
 
 A width of 100 can mean the source returned 100 or WPF used a fallback of 100. On WPF .NET 10 over STDIO, look for `watchBindingStatus` in the connected capabilities. Use a matching SDK and Server. When upgrading separately, update the Server first. An older SDK can still connect without this capability.

@@ -102,7 +102,8 @@ internal sealed partial class PreviewSession
         if (elementId == null ||
             method == "bindings" && query.PropertyName == "Value" && winSdk?.BindingUpdates != true ||
             method == "bindings" && !PublishedBinding.Supported(query.PropertyName,
-                winSdk?.LayoutBindings == true, winSdk?.ListBindings == true, winSdk?.BooleanProperties == true))
+                winSdk?.LayoutBindings == true, winSdk?.ListBindings == true, winSdk?.BooleanProperties == true,
+                winSdk?.ThicknessProperties == true))
             return Failure("Unsupported", "Use one supported property. Layout queries need layoutBindings; listName requires listBindings.");
         if (method == "viewModel" && !PublishedModel.Filter(query.PropertyName))
             return Failure("InvalidPropertyName", "Use an exact CLR property identifier up to 512 characters.");

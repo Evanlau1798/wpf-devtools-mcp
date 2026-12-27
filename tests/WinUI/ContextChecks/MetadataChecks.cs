@@ -57,6 +57,7 @@ internal static class MetadataChecks
     internal static async Task Verify(StackPanel parent, Client client)
     {
         await VerifyBooleanProperties(parent, client);
+        await ThicknessChecks.Verify(parent, client);
         var root = new Grid { Name = "PropertyRoot" };
         var child = new Border { Name = "MetadataItem", Width = 41.5, Height = 22, Opacity = 0.6 };
         Grid.SetRow(child, 2);

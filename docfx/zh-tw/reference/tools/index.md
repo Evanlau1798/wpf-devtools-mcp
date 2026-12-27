@@ -121,7 +121,7 @@ $preview.ManifestHash
 
 ## 檢查 .NET Framework 4.8 WPF 應用程式
 
-目標為 **net48** 的 x64 開發專案可內嵌 SDK，搭配同一份安裝的 .NET 10 STDIO 伺服器。此預覽可確認 Dispatcher 回應、計算全窗視覺節點，並追查哪些上層元素可能影響具名按鈕的 `IsEnabled`。CLR4 尚不支援自動啟動或事後接入。已在安裝 4.8.1 系列的 Windows 測試，原生 4.8 執行環境仍未驗證。即使伺服器編入本機 HTTP 功能，CLR4 也只接受 STDIO 連線。HTTP 與 SSE 的 `connect` 會回覆 `Unsupported`，不會核發目標代號。
+在 Windows x64 上，目標為 **net48** 的 x86 和 x64 開發專案可內嵌同一份 AnyCPU SDK，搭配同一份安裝的 x64 .NET 10 STDIO 伺服器。可用 `get_processes` 和 `ping` 的 `architecture` 核對應用程式架構。此預覽可確認 Dispatcher 回應、計算全窗視覺節點，並追查哪些上層元素可能影響具名按鈕的 `IsEnabled`。CLR4 尚不支援自動啟動或事後接入。已在安裝 4.8.1 系列的 Windows 測試，原生 4.8 執行環境仍未驗證。即使伺服器編入本機 HTTP 功能，CLR4 也只接受 STDIO 連線。HTTP 與 SSE 的 `connect` 會回覆 `Unsupported`，不會核發目標代號。
 
 在儲存庫根目錄使用 PowerShell 7.4 以上與 .NET 10 SDK。每次選用未用過的名稱，任一步驟有錯請停止。
 

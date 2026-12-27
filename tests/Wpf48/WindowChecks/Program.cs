@@ -102,11 +102,18 @@ internal static class Program
                 json.Serialize(new { jsonrpc = "2.0", method = "notifications/initialized" }));
             using var process = Process.GetCurrentProcess();
             var scope = new { processId = process.Id, windowHandle = new WindowInteropHelper(window).Handle.ToInt64() };
+            var expected = Environment.Is64BitProcess ? "X64" : "X86";
+            Console.WriteLine($"Checking CLR4 {expected} with {executable}.");
+            if ((await Tool("get_processes", scope))["windows"] is not System.Collections.IList { Count: 1 } matches ||
+                matches[0] is not ObjectMap entry || (string)entry["architecture"] != expected)
+                throw new InvalidDataException("Wrong architecture in process listing.");
             var session = await Tool("connect", scope);
+            if (session["success"] is not true) throw new InvalidDataException(json.Serialize(session));
             if ((string)session["mode"] != "wpf-sdk-net48") throw new InvalidDataException();
             var target = new { targetId = (string)session["targetId"] };
             var ping = await Tool("ping", target);
-            if ((string)ping["probe"] != "wpf-dispatcher" || Convert.ToInt64(ping["windowHandle"]) != scope.windowHandle)
+            if ((string)ping["architecture"] != expected || (string)ping["probe"] != "wpf-dispatcher" ||
+                Convert.ToInt64(ping["windowHandle"]) != scope.windowHandle)
                 throw new InvalidDataException();
             int before = (int)(await Tool("get_visual_count", target))["total"];
             panel.Children.Add(new Border { Child = new Border(), Visibility = Visibility.Collapsed });

@@ -119,7 +119,7 @@ Verified on .NET 10.0.16 with both framework-dependent and self-contained execut
 
 ## Inspect a .NET Framework 4.8 WPF app
 
-For an x64 development project targeting **net48**, use the embedded SDK with the matching .NET 10 STDIO server. This preview checks Dispatcher responsiveness, counts realized visuals across one window and shows which ancestors can affect a named button’s `IsEnabled` state. Automatic launch and late attach remain unavailable for CLR4. Tested on a 4.8.1-family Windows installation. The original 4.8 runtime remains unverified. Even with an HTTP-enabled server, use STDIO for CLR4. HTTP and SSE return `Unsupported` on `connect` without issuing a target ID.
+On Windows x64, both x86 and x64 development apps targeting **net48** can use the same AnyCPU SDK and matching x64 .NET 10 STDIO server. Check the app's `architecture` in `get_processes` and `ping`. This preview checks Dispatcher responsiveness, counts realized visuals across one window and shows which ancestors can affect a named button’s `IsEnabled` state. Automatic launch and late attach remain unavailable for CLR4. Tested on a 4.8.1-family Windows installation. The original 4.8 runtime remains unverified. Even with an HTTP-enabled server, use STDIO for CLR4. HTTP and SSE return `Unsupported` on `connect` without issuing a target ID.
 
 From the repository root in PowerShell 7.4+ with the .NET 10 SDK, choose an unused name and stop on errors.
 

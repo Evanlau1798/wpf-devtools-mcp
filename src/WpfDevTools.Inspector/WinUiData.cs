@@ -153,3 +153,45 @@ internal sealed record PublishedModel(long Generation, PublishedContext[] Chain,
                 (p.PublicGetter || p.PublicSetter));
     }
 }
+
+internal sealed partial record WinUiMessage
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BindingSubtrees { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BindingSnapshot? BindingTree { get; init; }
+
+    private bool BindingQuery() => Generation > 0 && PublishedBinding.Supported(PropertyName) &&
+        this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation, PropertyName: PropertyName);
+
+    private bool BindingResponse(WinUiMessage request) => request.BindingQuery() &&
+        this == (request with { BindingTree = BindingTree, Error = Error }) &&
+        (Error == null ? BindingTree?.Valid(request) == true :
+            BindingTree == null && Error is "BindingLimit" or "StaleElement" or "DataUnavailable" or "Unsupported");
+}
+
+internal sealed record BindingNode(int Index, int Depth, string Type, string? Name, PublishedBinding Fact);
+
+internal sealed record BindingSnapshot(int Visited, int SkippedBranches, int Unknown, BindingNode[] Bindings)
+{
+    internal const int Limit = 64;
+
+    internal bool Valid(WinUiMessage request)
+    {
+        if (Visited is < 1 or > VisualTally.Limit || SkippedBranches < 0 || SkippedBranches > Visited ||
+            Unknown < 0 || Bindings is not { Length: <= Limit } ||
+            Unknown > Visited - SkippedBranches - Bindings.Length) return false;
+        int previous = -1, depth = -1;
+        foreach (var row in Bindings)
+        {
+            if (row == null || row.Index <= previous || row.Index >= Visited ||
+                row.Depth < 0 || (row.Depth == 0) != (row.Index == 0) ||
+                row.Depth > depth + (row.Index - previous) || !WinUiMessage.ValidName(row.Type) ||
+                row.Name != null && !WinUiMessage.ValidName(row.Name) ||
+                row.Fact is not { Kind: "Binding", Update: null } || !row.Fact.Valid(request)) return false;
+            previous = row.Index;
+            depth = row.Depth;
+        }
+        return true;
+    }
+}

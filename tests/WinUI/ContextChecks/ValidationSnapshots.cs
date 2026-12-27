@@ -4,15 +4,24 @@ namespace ContextChecks;
 
 internal static class ValidationSnapshots
 {
-    internal static async Task Verify(Client client, WinUiValidation form, Action changeRecord)
+    internal static async Task Verify(Client client, WinUiValidation form, Action changeRecord, bool prior)
     {
         string id = await client.Select("validationKey", "Amount");
+        // Earlier SDKs enumerate processes on each peer check. Calibrate the test stimulus
+        // against a full observation so the temporary issue spans more than one poll.
+        int phaseMs = 340;
+        if (prior)
+        {
+            var baseline = await client.SampleValidation(id);
+            double duration = baseline.GetProperty("samples")[5].GetProperty("endMs").GetDouble();
+            phaseMs = Math.Max(phaseMs, (int)(duration / 3));
+        }
         var work = form.Begin();
         var observe = client.SampleValidation(id);
-        await Task.Delay(340);
+        await Task.Delay(phaseMs);
         if (!form.Publish(work, new ValidationIssue(11, Rule.Range, IssueKind.Field, "Amount")))
             throw new InvalidOperationException("Validation was superseded.");
-        await Task.Delay(340);
+        await Task.Delay(phaseMs);
         if (!form.Publish(form.Begin())) throw new InvalidOperationException("The correction did not publish.");
         var result = await observe;
         var samples = result.GetProperty("samples").EnumerateArray().ToArray();

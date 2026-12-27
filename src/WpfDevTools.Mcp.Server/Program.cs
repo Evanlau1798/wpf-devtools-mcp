@@ -155,7 +155,9 @@ var options = new McpServerOptions
             "not live bindings or updates. Omitted modes remain Unknown. " +
             "WinUI sdkName requires one propertyName (Text on TextBlock, Command or CommandParameter on Button, " +
             "Value on Slider with a compatible SDK, DataContext, or a writable built-in layout property such as " +
-            "Width, Visibility or Grid.Row with layoutBindings), no recursion. Unknown can include x:Bind. " +
+            "Width, Visibility or Grid.Row with layoutBindings). Unknown can include x:Bind. " +
+            "With bindingSubtree use recursive=true on sdkName for up to 64 ordinary bindings on that property. " +
+            "Visual snapshot includes the root, skips input and item branches and gives no descendant IDs. " +
             "For listName, use only ItemsSource, SelectedItem or SelectedIndex. No list contents or index is returned. " +
             "For WinUI DataContext bindings, clrPath.publicGetters describes CLR declarations only, not transfer. " +
             "No input values or history. An exact query can offer toTargetId or toSourceId for force_binding_update.",

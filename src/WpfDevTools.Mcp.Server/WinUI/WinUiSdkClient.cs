@@ -22,6 +22,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool BindingRows { get; private set; }
     internal bool Scrolling { get; private set; }
     internal bool NestedScrolling { get; private set; }
+    internal bool BindingSubtrees { get; private set; }
     internal bool VisualSubtrees { get; private set; }
     internal bool ContentTrees { get; private set; }
     internal bool XamlSnippets { get; private set; }
@@ -66,6 +67,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.BindingRows = hello.BindingRows == true;
             client.Scrolling = hello.Scrolling == true;
             client.NestedScrolling = hello.NestedScrolling == true;
+            client.BindingSubtrees = hello.BindingSubtrees == true;
             client.VisualSubtrees = hello.VisualSubtrees == true;
             client.ContentTrees = hello.ContentTrees == true;
             client.XamlSnippets = hello.XamlSnippets == true;
@@ -202,7 +204,7 @@ internal sealed class WinUiSdkClient : IDisposable
             metadataAvailable: PropertyMetadata, stylesAvailable: ExplicitStyles, layoutBindings: LayoutBindings,
             templateBindings: TemplateBindings, layoutValues: LayoutValues, registeredHandlers: RegisteredHandlers,
             listBindings: ListBindings, bindingRows: BindingRows, nestedScrolling: NestedScrolling, buttonState: ButtonState,
-            decimalCommandParameter: DecimalCommandParameter, visualSubtrees: VisualSubtrees))
+            decimalCommandParameter: DecimalCommandParameter, visualSubtrees: VisualSubtrees, bindingSubtrees: BindingSubtrees))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

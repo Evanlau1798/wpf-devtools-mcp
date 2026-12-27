@@ -449,7 +449,7 @@ SDK 最多暫存選定的群組兩分鐘，讀取不延長期限。切換欄位�
 
 欄位可見時，使用 `read_winui_field(targetId, elementId, field="textBinding")` 查詢文字綁定的證據。只有 WinApp 證實 Text 使用一般綁定時才回傳 `Binding`。一般值會得到 `Unknown`，可能來自編譯式 `x:Bind` 或固定文字。這次回覆省略文字內容。若要讀目前的目標字串，請另查 `text`。這兩種查詢都無法確認來源路徑或通知是否送達。
 
-若視窗啟用開發 SDK，可在 `providers` 的 `sdk` 項目查找 `bindings` 與 `viewModel`，再以 `select_winui_field(targetId, sdkName="AmountLabel")` 選取唯一且已載入的 TextBlock。只使用這次取得的代號。
+若視窗啟用開發 SDK，可在 `providers` 的 `sdk` 項目查找 `bindings` 與 `viewModel`，再以 `select_winui_field(targetId, sdkName="AmountLabel")` 選取唯一且已載入的 TextBlock。只使用這次取得的代號。 若有 `bindingSubtree`，可用 `sdkName` 選取容器，再呼叫 `get_bindings(targetId, elementId, propertyName="Text", recursive=true)`。範圍包含根和已實現的視覺後代，含範本零件。`visited` 包含走訪到的輸入與項目分支邊界，`skippedBranches` 計算略過的分支數。`bindings` 列出一般綁定，`unknown` 計算屬性適用但未觀察到運算式的欄位，可能包含 `x:Bind`。`index` 是本次快照從零起算的前序走訪位置。查詢不提供後代操作代號或更新權限。遇到 `BindingLimit` 請縮小範圍，限制為 12,000 個節點、64 筆綁定及 128 KiB 的 SDK 回覆。先升級 Server 再升級 SDK，舊 SDK 仍可使用原有單欄查詢。
 
 1. 呼叫 `get_bindings(targetId, elementId, propertyName="Text")`。若 `kind` 是 `Binding`，先看模式、簡單路徑、轉換器是否存在及來源種類。`item=SameAsContext` 只代表目前 DataItem 和所選元素的 DataContext 參考相同。錯誤路徑也可能有 DataItem。對不超過 16 段的簡單 DataContext 路徑，若有 `clrPath.publicGetters`，可逐段比對。例如 `Row.Amunt` 的 `[true,false]` 表示第一段有公開 getter，但 Row 的宣告型別找不到 `Amunt` 的公開非索引 getter。SDK 從實際模型型別出發，後續只看密封參考型別的宣告，不執行 getter。陣列中的 null 代表無從判斷。這項資料不能證明執行期出錯或缺少通知。`transfer` 一律是 `Unknown`。沒有一般運算式時，`kind=Unknown` 也可能是固定文字或編譯式綁定。
 2. 若來源是 DataContext 且路徑為 `Amount`，呼叫 `get_viewmodel(targetId, elementId, propertyName="Amount")`。省略欄位會分頁列出每頁最多 64 個公開實例屬性宣告，不含索引子。只檢查所選元素目前的模型，不執行 getter、轉換器或命令，不回傳值。

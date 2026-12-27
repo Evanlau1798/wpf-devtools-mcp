@@ -79,7 +79,7 @@ internal sealed class WinUiContentTree(bool visualOnly = false)
         }
     }
 
-    private static bool Collect(FrameworkElement root, int? depth, bool visual,
+    internal static bool Collect(FrameworkElement root, int? depth, bool visual,
         List<LogicalRow> rows, CancellationToken token)
     {
         var pending = new Stack<(DependencyObject Node, int? Parent, int Depth)>();

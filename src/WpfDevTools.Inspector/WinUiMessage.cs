@@ -15,7 +15,7 @@ internal sealed record HandlerEntry(
         entries.Select(item => item.Key).Distinct(StringComparer.Ordinal).Count() == entries.Length;
 }
 
-internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Guid Session, string Method,
+internal sealed partial record WinUiMessage(int Version, long Id, Guid Registration, Guid Session, string Method,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CustomValidation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ValidationKey = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Generation = null,
@@ -126,8 +126,10 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         bool stylesAvailable = false, bool layoutBindings = false, bool templateBindings = false,
         bool layoutValues = false, bool registeredHandlers = false, bool listBindings = false, bool bindingRows = false,
         bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false,
-        bool visualSubtrees = false)
+        bool visualSubtrees = false, bool bindingSubtrees = false)
     {
+        if (Method == "bindingTree") return elementsAvailable && dataAvailable && visualSubtrees && bindingSubtrees && BindingQuery();
+        if (BindingTree != null || BindingSubtrees != null) return false;
         if (Method == "visual")
             return elementsAvailable && visualSubtrees && Generation > 0 && Query?.Valid(null) == true &&
                 this == new WinUiMessage(Version, Id, Registration, Session, Method, Generation: Generation, Query: Query);
@@ -261,6 +263,9 @@ internal sealed record WinUiMessage(int Version, long Id, Guid Registration, Gui
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
+        if (Method == "bindingTree") return BindingResponse(request);
+        if (BindingTree != null || BindingSubtrees != null && (Method != "connect" || BindingSubtrees != true ||
+            VisualSubtrees != true || DataInspection != true)) return false;
         if (Method == "visual")
             return request.ValidRequest(false, elementsAvailable: true, visualSubtrees: true) &&
                 this == (request with { Query = null, Tree = Tree }) && Tree?.ValidContent(request.Query!, visual: true) == true;

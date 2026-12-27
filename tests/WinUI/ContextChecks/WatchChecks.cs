@@ -4,7 +4,7 @@ namespace ContextChecks;
 
 internal static class WatchChecks
 {
-    private static async Task VerifyFlags(StackPanel parent, Client client)
+    private static async Task VerifyFlags(StackPanel parent, Client client, bool prior)
     {
         var button = new Button { Name = "WatchButton" };
         var peer = new Button();
@@ -17,6 +17,11 @@ internal static class WatchChecks
             foreach (string name in new[] { "IsEnabled", "IsHitTestVisible" })
             {
                 var property = name == "IsEnabled" ? Button.IsEnabledProperty : Button.IsHitTestVisibleProperty;
+                if (prior)
+                {
+                    await client.Watch(id, error: "Unsupported", propertyName: name);
+                    continue;
+                }
                 var start = await client.Watch(id, propertyName: name);
                 string key = start.GetProperty("subscriptionId").GetString()!;
                 peer.SetValue(property, false);
@@ -30,7 +35,8 @@ internal static class WatchChecks
                     throw new InvalidOperationException($"Incorrect {name} transitions from {start.GetProperty("initial")}: {result.GetProperty("changes")}.");
                 await client.Watch(id, "read", key, error: "StaleSubscription", propertyName: name);
             }
-            Console.WriteLine("WinUI watch: two Boolean properties, duplicate and peer excluded, stopped.");
+            Console.WriteLine(prior ? "Previous SDK: Boolean watches unsupported."
+                : "WinUI watch: two Boolean properties, duplicate and peer excluded, stopped.");
         }
         finally
         {
@@ -39,9 +45,9 @@ internal static class WatchChecks
         }
     }
 
-    internal static async Task Verify(StackPanel parent, Client client)
+    internal static async Task Verify(StackPanel parent, Client client, bool prior)
     {
-        await VerifyFlags(parent, client);
+        await VerifyFlags(parent, client, prior);
         var field = new Border { Name = "WatchField", Width = 125 };
         var peer = new Border { Width = 125 };
         parent.Children.Insert(0, field);

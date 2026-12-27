@@ -20,18 +20,7 @@ internal static class WinUiSources
         {
             if (request.Method == "binding")
             {
-                var property = request.PropertyName switch
-                {
-                    "ItemsSource" when element is Selector => ItemsControl.ItemsSourceProperty,
-                    "SelectedIndex" when element is Selector => Selector.SelectedIndexProperty,
-                    "SelectedItem" when element is Selector => Selector.SelectedItemProperty,
-                    "DataContext" => FrameworkElement.DataContextProperty,
-                    "Text" when element is TextBlock => TextBlock.TextProperty,
-                    "Value" when element is Slider => Slider.ValueProperty,
-                    "Command" when element is Button => Button.CommandProperty,
-                    "CommandParameter" when element is Button => Button.CommandParameterProperty,
-                    _ => WinUiElements.LayoutProperty(element, WinUiDefinition.Canonical(request.PropertyName))
-                };
+                var property = Resolve(element, request.PropertyName);
                 if (property == null) return reply with { Error = "Unsupported" };
                 var fact = BindingFact(element, property, request);
                 if (fact.Valid(request)) return reply with { Generation = null, Binding = fact };
@@ -51,8 +40,22 @@ internal static class WinUiSources
         return reply with { Error = "DataUnavailable" };
     }
 
+    internal static DependencyProperty? Resolve(FrameworkElement element, string? name) =>
+        name switch
+        {
+            "ItemsSource" when element is Selector => ItemsControl.ItemsSourceProperty,
+            "SelectedIndex" when element is Selector => Selector.SelectedIndexProperty,
+            "SelectedItem" when element is Selector => Selector.SelectedItemProperty,
+            "DataContext" => FrameworkElement.DataContextProperty,
+            "Text" when element is TextBlock => TextBlock.TextProperty,
+            "Value" when element is Slider => Slider.ValueProperty,
+            "Command" when element is Button => Button.CommandProperty,
+            "CommandParameter" when element is Button => Button.CommandParameterProperty,
+            _ => WinUiElements.LayoutProperty(element, WinUiDefinition.Canonical(name))
+        };
+
     // No expression can also mean generated x:Bind code. Never infer a literal from its absence.
-    private static PublishedBinding BindingFact(FrameworkElement element, DependencyProperty property, WinUiMessage request)
+    internal static PublishedBinding BindingFact(FrameworkElement element, DependencyProperty property, WinUiMessage request)
     {
         long generation = request.Generation!.Value;
         var name = request.PropertyName!;

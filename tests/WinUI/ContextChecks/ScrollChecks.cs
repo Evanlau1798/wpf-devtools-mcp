@@ -67,7 +67,7 @@ internal static class ScrollChecks
             await client.Scroll(id, "StaleElement");
         }
         finally { parent.Children.Remove(viewer); }
-        await Recycled(parent, client);
+        await Recycled(parent, client, prior);
         if (!prior) await Nested(parent, client);
     }
 
@@ -157,7 +157,7 @@ internal static class ScrollChecks
 
     private sealed class Row;
 
-    private static async Task Recycled(StackPanel parent, Client client)
+    private static async Task Recycled(StackPanel parent, Client client, bool previous)
     {
         var rows = Enumerable.Range(0, 1200).Select(_ => new Row()).ToArray();
         var list = new ListView { Width = 180, Height = 108, ItemsSource = rows };
@@ -170,7 +170,7 @@ internal static class ScrollChecks
                 throw new InvalidOperationException("Expected a realized row and a distant unrealized row.");
             original.Name = "RecycledItem";
             string id = await client.Select("sdkName", original.Name);
-            var started = await client.Visual(id, size: 1);
+            var started = await client.Visual(id, size: 1, error: previous ? "Unsupported" : null);
             if (list.ContainerFromIndex(910) != null) throw new InvalidOperationException("Lookup realized a distant row.");
             list.ScrollIntoView(rows[910]);
             await Task.Delay(350);
@@ -179,7 +179,7 @@ internal static class ScrollChecks
                 throw new InvalidOperationException("Expected reuse with a different row.");
             int requests = 0;
             original.BringIntoViewRequested += (_, _) => requests++;
-            await client.Visual(cursor: started.GetProperty("nextCursor").GetString(), error: "StaleElement");
+            if (!previous) await client.Visual(cursor: started.GetProperty("nextCursor").GetString(), error: "StaleElement");
             await client.Scroll(id, "StaleElement");
             if (requests != 0) throw new InvalidOperationException("The previous row caused a request.");
             var fresh = await client.Select("sdkName", original.Name);
@@ -188,11 +188,11 @@ internal static class ScrollChecks
                 !ReferenceEquals(original.Content, rows[index]) ||
                 result.GetProperty("status").GetString() is not ("Scrolled" or "AlreadyVisible") || requests > 1)
                 throw new InvalidOperationException("Scroll must keep the reselected row identity.");
-            var before = await client.Visual(fresh, size: 1);
+            var before = await client.Visual(fresh, size: 1, error: previous ? "Unsupported" : null);
             var prior = original.Content;
             original.Content = new Row();
             original.Content = prior;
-            await client.Visual(cursor: before.GetProperty("nextCursor").GetString(), error: "StaleElement");
+            if (!previous) await client.Visual(cursor: before.GetProperty("nextCursor").GetString(), error: "StaleElement");
             await client.Scroll(fresh, "StaleElement");
         }
         finally { parent.Children.Remove(list); }

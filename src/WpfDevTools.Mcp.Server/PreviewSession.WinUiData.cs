@@ -96,7 +96,10 @@ internal sealed partial class PreviewSession
     private async Task<CallToolResult> SdkData(string targetId, string? elementId, string method, PropertyQuery query,
         CancellationToken token)
     {
-        if (elementId == null || query.Recursive ||
+        if (query.Recursive && (method != "bindings" || winSdk?.BindingSubtrees != true ||
+            elementId == null || !PublishedBinding.Supported(query.PropertyName)))
+            return Failure("Unsupported", "Recursive WinUI bindings require bindingSubtree, sdkName and one non-list property.");
+        if (elementId == null ||
             method == "bindings" && query.PropertyName == "Value" && winSdk?.BindingUpdates != true ||
             method == "bindings" && !PublishedBinding.Supported(query.PropertyName,
                 winSdk?.LayoutBindings == true, winSdk?.ListBindings == true))
@@ -106,7 +109,8 @@ internal sealed partial class PreviewSession
         if (sdkElement is not { } selected || selected.Id != elementId)
             return WinUiError("StaleElement");
 
-        var result = await winSdk!.InspectData(method == "bindings" ? "binding" : method, selected.Generation,
+        var operation = query.Recursive ? "bindingTree" : method == "bindings" ? "binding" : method;
+        var result = await winSdk!.InspectData(operation, selected.Generation,
             query.PropertyName, token, query.Cursor);
         if (result.Error == "StaleCursor")
             return Failure(result.Error, "The context changed. Request the first page.");
@@ -115,10 +119,24 @@ internal sealed partial class PreviewSession
             sdkElement = null;
             return WinUiError(result.Error);
         }
+        if (result.Error == "BindingLimit")
+            return Failure(result.Error, "Select a smaller subtree. Limits are 12000 nodes, 64 bindings and a 128 KiB SDK reply.");
         if (result.Error == "Unsupported")
             return Failure(result.Error, "Check the selected control. listName allows only get_bindings for ItemsSource, SelectedItem or SelectedIndex.");
         if (result.Error != null)
             return Failure(result.Error, "Select a simpler data context or request a single property.");
+        if (result.BindingTree is { } tree)
+            return Result(new
+            {
+                success = true, targetId, elementId, framework = "winui", source = "sdk", sourceEvaluated = false,
+                query.PropertyName, coverage = "visualBindingExpressions", transfer = "Unknown",
+                tree.Visited, tree.SkippedBranches, tree.Unknown,
+                bindings = tree.Bindings.Select(row => new
+                {
+                    row.Index, row.Depth, row.Type, row.Name, row.Fact.Path, row.Fact.Mode, row.Fact.SourceKind,
+                    row.Fact.Item, row.Fact.HasConverter, row.Fact.ElementName, row.Fact.RelativeSource, row.Fact.ClrPath
+                }).ToArray()
+            });
         if (result.Binding is { } b)
         {
             if (b.Update != null) bindingUpdate = (elementId, b.PropertyName, b.Update);

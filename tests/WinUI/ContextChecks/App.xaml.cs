@@ -320,25 +320,10 @@ internal sealed class Scenario
                 if (listening.IsCompleted) await listening;
                 await using var client = new Client(server, stop.Token);
                 await client.Connect(WinRT.Interop.WindowNative.GetWindowHandle(window));
-                if (prior)
-                {
-                    if (client.CanReconstruct) throw new InvalidOperationException("Expected a pre-projection SDK.");
-                    var id = await client.Select("sdkName", scene.Name);
-                    await client.RejectList("BoundChoices", "Unsupported");
-                    id = await client.Select("sdkName", scene.Name);
-                    await client.RejectXaml(id, "Unsupported");
-                    await client.Scope(id, "Amount", "Unsupported");
-                    await client.Inspect("get_dp_metadata", id, "Width", "Unsupported");
-                    await client.Inspect("get_dp_value_source", id, "Width", "Unsupported");
-                    await client.RejectStyle(id, "Unsupported");
-                    await client.RejectTemplate(id, "Unsupported");
-                    await client.Handlers(id, "Unsupported");
-                    await client.Inspect("get_bindings", id, "Width", "Unsupported");
-                    await client.Tree(id);
-                    Console.WriteLine("Previous SDK: reconstruction unsupported and logical tree still usable.");
-                }
+                if (prior) await client.VerifyPreviousSdk(scene.Name);
                 else
                 {
+                    await BindingTreeChecks.Verify(parent, client);
                     await ButtonChecks.Verify(parent, client);
                     await ListBindingChecks.Verify(client, parent);
                     await HandlerChecks.Verify(parent, client);
@@ -350,7 +335,7 @@ internal sealed class Scenario
                     await MetadataChecks.Verify(parent, client);
                     await StyleChecks.Verify(parent, client);
                 }
-                await ValidationSnapshots.Verify(client, form, SwitchRecord);
+                await ValidationSnapshots.Verify(client, form, SwitchRecord, prior);
                 foreach (bool nested in new[] { false, true })
                 {
                     restoreInsideHandler = nested;
@@ -374,12 +359,12 @@ internal sealed class Scenario
                 await CheckOutline(client);
             await CheckGeometry(client);
             await LayoutCounter.Verify(parent, client);
-            await WatchChecks.Verify(parent, client);
+            await WatchChecks.Verify(parent, client, prior);
             await RouteChecks.Verify(parent, client);
             await RenderChecks.Verify(parent, client);
             await RetentionChecks.Verify(parent, client, prior);
             await ScrollChecks.Verify(parent, client, prior);
-            await ContentTreeChecks.Verify(parent, client);
+            await ContentTreeChecks.Verify(parent, client, prior);
                 await CheckSources(client);
                 await CheckBindingUpdate(client);
                 await CheckModelPages(client);

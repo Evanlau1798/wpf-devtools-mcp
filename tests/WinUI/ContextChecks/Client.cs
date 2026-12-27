@@ -29,6 +29,24 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
         CanReconstruct = connected.GetProperty("capabilities").EnumerateArray().Any(c => c.GetString() == "serializeToXaml");
     }
 
+    internal async Task VerifyPreviousSdk(string sceneName)
+    {
+        if (CanReconstruct) throw new InvalidOperationException("Expected a pre-projection SDK.");
+        var elementId = await Select("sdkName", sceneName);
+        await RejectList("BoundChoices", "Unsupported");
+        elementId = await Select("sdkName", sceneName);
+        await RejectXaml(elementId, "Unsupported");
+        await Scope(elementId, "Amount", "Unsupported");
+        await Inspect("get_dp_metadata", elementId, "Width", "Unsupported");
+        await Inspect("get_dp_value_source", elementId, "Width", "Unsupported");
+        await RejectStyle(elementId, "Unsupported");
+        await RejectTemplate(elementId, "Unsupported");
+        await Handlers(elementId, "Unsupported");
+        await Inspect("get_bindings", elementId, "Width", "Unsupported");
+        await Tree(elementId);
+        Console.WriteLine("Previous SDK: reconstruction unsupported and logical tree still usable.");
+    }
+
     internal async Task<string> Select(string key, string value)
     {
         var args = new Dictionary<string, string?> { ["targetId"] = targetId, [key] = value };
@@ -132,6 +150,9 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
 
     internal Task<JsonElement> Inspect(string method, string elementId, string propertyName, string? error = null) =>
         Call(method, new { targetId, elementId, propertyName }, error);
+
+    internal Task<JsonElement> Bindings(string elementId, string propertyName, string? code = null) =>
+        Call("get_bindings", new { targetId, elementId, propertyName, recursive = true }, code);
 
     internal Task<JsonElement> Evaluate(string elementId, string evaluationId, string? code = null) =>
         Call("evaluate_commands", new { targetId, elementId, evaluationId,

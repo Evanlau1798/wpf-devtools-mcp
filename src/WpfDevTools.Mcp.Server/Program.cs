@@ -8,6 +8,16 @@ if (args is ["--select-wpf-project", var app, var host, var job])
     return;
 }
 
+if (args is ["--check-winui-window", var pid, var hwnd])
+{
+    // Companion launcher preflight. No connection, titles or WinApp activation.
+    bool selected = int.TryParse(pid, out int id) && id > 0 &&
+        nint.TryParse(hwnd, out var handle) && handle > 0 &&
+        VisibleWindow.SingleWinUiHost(id, handle, existing: true);
+    Console.WriteLine(selected ? "true" : "false");
+    return;
+}
+
 if (args is ["--check-exposure"])
 {
     Environment.ExitCode = WpfDevTools.Mcp.Server.WinUI.ExposureCheck.Worker();

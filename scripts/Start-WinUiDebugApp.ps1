@@ -57,7 +57,8 @@ $info.Environment['WINAPP_CLI_TELEMETRY_OPTOUT'] = '1'
 $info.Environment['DOTNET_CLI_TELEMETRY_OPTOUT'] = '1'
 $info.Environment['WINAPP_DEVTOOLS_MUTATION'] = 'deny'
 
-function Invoke-WinAppJson([string[]]$Arguments) {
+function Invoke-ToolJson([string[]]$Arguments, [switch]$CheckWindow) {
+    $info.FileName = if ($CheckWindow) { $server.FullName } else { $cli.FullName }
     $info.ArgumentList.Clear()
     foreach ($arg in $Arguments) { $info.ArgumentList.Add($arg) }
 
@@ -74,6 +75,13 @@ function Invoke-WinAppJson([string[]]$Arguments) {
     } finally { $launch.Dispose() }
 }
 
+function Assert-SelectedWindow {
+    $selected = Invoke-ToolJson @('--check-winui-window', "$ProcessId", "$WindowHandle") -CheckWindow
+    if ($selected -isnot [bool] -or !$selected) {
+        throw 'Select the only WinUI desktop window. Close any other WinUI windows, including hidden ones.'
+    }
+}
+
 $owner = $app = $null
 try {
     if ($existing) {
@@ -88,7 +96,7 @@ try {
     } else {
         $info.WorkingDirectory = $projectFile.DirectoryName
         $started = [DateTime]::UtcNow.ToFileTimeUtc()
-        $reply = Invoke-WinAppJson @('run', $projectFile.FullName, '--arch', 'x64', '-c', $Configuration,
+        $reply = Invoke-ToolJson @('run', $projectFile.FullName, '--arch', 'x64', '-c', $Configuration,
             '--no-build', '--no-restore', '--devtools', 'headless', '--detach', '--json')
         if ($reply.devTools.mode -cne 'headless' -or $reply.devTools.overlayShown -ne $false -or
             $reply.devTools.nodeCount -le 0 -or $reply.ProcessId -le 0) { throw 'No live headless session.' }
@@ -101,7 +109,11 @@ try {
     if ($app.HasExited -or !$app.Path -or $app.Path.StartsWith('\\') -or
         $app.SessionId -ne (Get-Process -Id $PID).SessionId) { throw 'Expected a local application window.' }
     $info.WorkingDirectory = $cli.DirectoryName
-    $reply = Invoke-WinAppJson @('devtools', 'call', 'Surface.list', '-a', "$ProcessId", '--json')
+    # WinApp 0.8/0.9 resolve every visual's host title when Surface.list is window-scoped.
+    # Verify a single desktop host first, then require exactly one matching surface below.
+    if ($existing) { Assert-SelectedWindow }
+    $reply = Invoke-ToolJson @('devtools', 'call', 'Surface.list', '-a', "$ProcessId", '--json')
+    if ($existing) { Assert-SelectedWindow }
     $surface = $reply.result.surfaces
     if ($app.HasExited -or ($existing -and $owner.HasExited) -or
         $reply.ok -isnot [bool] -or !$reply.ok -or $reply.processId -ne $ProcessId -or

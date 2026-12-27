@@ -101,6 +101,8 @@ Keep the current fault visible in one trusted, unpackaged WinUI 3 window with Wi
 ./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678
 ```
 
+The selected window must be visible and the only WinUI desktop window in its process. A second WinUI window, even a hidden one, prevents selection. Native input indicators may stay open. The launcher checks the PID and HWND before asking WinApp for surfaces. The server requires one matching surface and checks the original root again during diagnostics. WinApp may read window titles internally. This mode does not return titles to MCP. If a check fails, confirm the PID and HWND and select again.
+
 Keep the job open. If several servers use this installation, add `-ServerProcessId` with the intended host's server PID. Use the HWND from the app or the single visible WinApp surface. The process main handle can belong to an input indicator. End any active SDK or launcher registration for the same window first.
 
 1. Call `connect(framework="winui", processId=1234, windowHandle=5678)`. Check for `winui-existing`. In `providers`, `externalMutation=true` means WinApp reported that changes were enabled at connection time. MCP offers read-only diagnostics here.

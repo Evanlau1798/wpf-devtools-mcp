@@ -101,6 +101,8 @@ SDK 公告 `thicknessProperties` 時，用 `sdkName` 選取單一內建元素。
 ./Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678
 ```
 
+請選取程序中唯一的 WinUI 桌面視窗，並保持該視窗可見。即使第二個 WinUI 視窗已隱藏，也會阻止選取。原生輸入指示視窗可以保留。啟動器先核對 PID 與 HWND，再向 WinApp 查詢 Surface。Server 要求唯一的相符 Surface，診斷時會再次核對原始根節點。WinApp 內部可能讀取視窗標題，此模式不會將標題回傳給 MCP。若核對失敗，請確認 PID 與 HWND 後重新選取。
+
 保持此工作執行。同一安裝有多個 Server 時，用 `-ServerProcessId` 指定主機對應的 Server PID。使用應用回報或唯一可見 WinApp Surface 的 HWND。程序主視窗代號可能指向輸入指示視窗。先結束同窗的 SDK 或啟動器登錄。
 
 1. 呼叫 `connect(framework="winui", processId=1234, windowHandle=5678)`，確認回傳 `winui-existing`。`providers` 中的 `externalMutation=true` 表示連線當下 WinApp 回報允許變更。此 MCP 連線僅提供唯讀診斷。

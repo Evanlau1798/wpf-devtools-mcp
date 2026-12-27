@@ -17,7 +17,7 @@ internal static class VisibleWindow
 
     // A native input service can own visible helper HWNDs in the app process.
     // With a pinned official surface, count all desktop XAML hosts, not helper windows.
-    internal static bool SingleWinUiHost(int processId, nint expected)
+    internal static bool SingleWinUiHost(int processId, nint expected, bool existing = false)
     {
         static bool IsHost(nint hwnd)
         {
@@ -25,15 +25,18 @@ internal static class VisibleWindow
             var name = new System.Text.StringBuilder(host.Length + 2);
             return GetClassName(hwnd, name, name.Capacity) == host.Length && name.ToString() == host;
         }
-        return expected != 0 && UniqueFor(processId, IsHost(expected) ? IsHost : null) == expected;
+        if (expected == 0 || !IsWindowVisible(expected)) return false;
+        // A targeted Surface.list cannot reveal a second host, even a hidden one.
+        if (existing) return UniqueFor(processId, IsHost, includeHidden: true) == expected;
+        return UniqueFor(processId, IsHost(expected) ? IsHost : null) == expected;
     }
 
-    internal static nint UniqueFor(int processId, Func<nint, bool>? matches = null)
+    internal static nint UniqueFor(int processId, Func<nint, bool>? matches = null, bool includeHidden = false)
     {
         nint found = 0;
         bool complete = EnumWindows((hwnd, _) =>
         {
-            if (IsWindowVisible(hwnd) && GetWindowThreadProcessId(hwnd, out var pid) != 0 && pid == processId &&
+            if ((includeHidden || IsWindowVisible(hwnd)) && GetWindowThreadProcessId(hwnd, out var pid) != 0 && pid == processId &&
                 (matches == null || matches(hwnd)))
             {
                 if (found != 0) return false;

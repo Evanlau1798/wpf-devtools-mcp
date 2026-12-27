@@ -148,8 +148,7 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
     private async Task<JsonDocument> Call(string method, string[] criteria, CancellationToken token) =>
         (await RunCli(method, criteria, token)).Document;
 
-    private async Task<(JsonDocument Document, double ProcessStartMs, double CliElapsedMs)>
-        RunCli(string method, string[] criteria, CancellationToken token)
+    internal static ProcessStartInfo Command(WinUiLease lease, string method, string[] criteria)
     {
         // A late connection has no startup hook or launch-time source information.
         if (lease.Existing != null && method is not ("Surface.list" or "DevTools.negotiate" or
@@ -161,12 +160,21 @@ internal sealed partial class WinAppClient : IWinUiProbe, IDisposable
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             ArgumentList = { "devtools", "call", method, "-a", lease.Id.ToString(CultureInfo.InvariantCulture) }
         };
-        if (method is not ("Surface.list" or "DevTools.negotiate"))
+        // Keep the full single-surface check. A window filter both hides extra surfaces
+        // and makes WinApp 0.8/0.9 traverse the visual tree on each heartbeat.
+        if (method != "Surface.list")
             start.ArgumentList.Add("window=" + lease.Window.ToString(CultureInfo.InvariantCulture));
         foreach (string arg in criteria) start.ArgumentList.Add(arg);
         start.ArgumentList.Add("--json");
         start.Environment["WINAPP_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        return start;
+    }
+
+    private async Task<(JsonDocument Document, double ProcessStartMs, double CliElapsedMs)>
+        RunCli(string method, string[] criteria, CancellationToken token)
+    {
+        var start = Command(lease, method, criteria);
 
         Check();
         token.ThrowIfCancellationRequested();

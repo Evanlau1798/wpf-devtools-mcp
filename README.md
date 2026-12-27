@@ -132,7 +132,7 @@ To check a dedicated test installation, build and launch the [unchanged unpackag
 
 ### Keep a running WinUI 3 window
 
-For one visible window with WinApp DevTools already enabled, keep the MCP server running. Use the verified PID and the HWND from the app or its sole WinApp surface. The process main handle can belong to a native input indicator. This selection lasts up to 30 minutes and supports read-only visual tree, count and layout queries. See [existing window selection](https://wpf-mcptools.evanlau1798.com/reference/tools/#inspect-a-running-winapp-window) for external permissions and revocation.
+For a running app with WinApp DevTools already enabled, keep the MCP server running. Select the sole WinUI desktop window while it is visible. A second WinUI window, including a hidden one, prevents selection. Use the verified PID and the HWND from the app or its sole WinApp surface. The process main handle can belong to a native input indicator. This selection lasts up to 30 minutes and supports read-only visual tree, count and layout queries. See [existing window selection](https://wpf-mcptools.evanlau1798.com/reference/tools/#inspect-a-running-winapp-window) for external permissions and revocation.
 
 ```powershell
 ./src/WpfDevTools.Mcp.Server/bin/Debug/net10.0-windows/Start-WinUiDebugApp.ps1 -WinApp 'C:\tools\WinApp\winapp.exe' -ProcessId 1234 -WindowHandle 5678

@@ -57,7 +57,7 @@ internal sealed record WinUiLease(int Id, long Started, string Executable, long 
         Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\", StringComparison.Ordinal);
 
     private bool HasSingleHost() => PinnedRoot == null ? VisibleWindow.UniqueFor(Id) == Window :
-        VisibleWindow.SingleWinUiHost(Id, (nint)Window);
+        VisibleWindow.SingleWinUiHost(Id, (nint)Window, existing: Existing != null);
 
     internal void Check(string file, Process app)
     {

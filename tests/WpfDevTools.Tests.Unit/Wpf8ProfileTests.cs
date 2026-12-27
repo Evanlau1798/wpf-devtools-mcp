@@ -6,6 +6,30 @@ namespace WpfDevTools.Tests.Unit;
 public class Wpf8ProfileTests
 {
     [Fact]
+    public void PassiveListingDoesNotCreateOrAcceptActionIds()
+    {
+        var id = Guid.NewGuid();
+        var prior = InspectionProtocol.Wpf8Hello(id);
+        Assert.Null(prior.PassiveSummaries);
+        Assert.Equal(prior with { PassiveSummaries = true }, InspectionProtocol.Wpf8Hello(id, passiveSummaries: true));
+        var query = new CommandQuery("Unbound");
+        var page = new ModelCommands().List("button", new PassiveModel(), query, declarationsOnly: true);
+        Assert.Equal("Unbound", Assert.Single(page.Commands!).Name);
+        Assert.Null(page.EvaluationId);
+        Assert.Null(page.ExecutionId);
+        Assert.True(page.Valid(query, declarationsOnly: true));
+        Assert.False(page.Valid(query));
+        Assert.False((page with { EvaluationId = id.ToString("N") }).Valid(query, declarationsOnly: true));
+        Assert.False((page with { ExecutionId = id.ToString("N") }).Valid(query, declarationsOnly: true));
+        Assert.False(page.Valid(new(EvaluationId: id.ToString("N"), CommandNames: ["Unbound"]), declarationsOnly: true));
+    }
+
+    private sealed class PassiveModel
+    {
+        public System.Windows.Input.ICommand Unbound => throw new InvalidOperationException();
+    }
+
+    [Fact]
     public void CatalogReadsRequireAnExplicitHello()
     {
         var id = Guid.NewGuid();
@@ -72,9 +96,12 @@ public class Wpf8ProfileTests
     [InlineData("bindings", true)]
     [InlineData("validation", false)]
     [InlineData("updateBinding", false)]
-    [InlineData("fields", false)]
     [InlineData("number", false)]
-    [InlineData("binding", false)]
+    [InlineData("fields", true)]
+    [InlineData("binding", true)]
+    [InlineData("commands", true)]
+    [InlineData("listCommands", true)]
+    [InlineData("evaluateCommands", false)]
     [InlineData("metadata", true)]
     [InlineData("source", true)]
     [InlineData("changeProperty", false)]

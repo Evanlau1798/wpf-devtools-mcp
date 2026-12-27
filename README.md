@@ -258,6 +258,10 @@ For all three connection modes, check `capabilities` in the `connect` result. Wi
 
 For a selected element, check `dpValueSource` and `dpMetadata` separately. Pass the same `targetId`, `elementId` and `propertyName` (for example `Width` or `Grid.Row`) to `get_dp_value_source` and `get_dp_metadata`. Compare the winning source and current value with the type’s default. A bound Width can be 121 while its default is NaN. Both queries use the compatibility catalog. Object values such as Content are withheld. No edit ID is issued. Upgrade the server before the SDK.
 
+With `modelCommands`, call `get_commands(targetId, elementId)` to list public command properties, including unbound ones. Page with `nextOffset`. On .NET 8, `NotEvaluated` means that the getter and CanExecute have not run. No evaluation or execution IDs are offered.
+
+With `commands`, call `get_ui_summary(targetId, kind="commands")` and use a returned button ID with `get_interaction_readiness` to check the binding path and status. With `boundText`, use `kind="boundText"` and pass a named TextBlock ID to `get_binding` for the target text and simple path. Each summary replaces earlier selections. Unresolved sources may provide only binding metadata once. .NET 8 does not offer source reads.
+
 .NET 8 reports `coverage="wpf-catalog"` and only checks properties in the [compatibility catalog](docfx/reference/tools/index.md#compatibility-catalog). Check `unresolvedExpressions` and `skippedBranches`. Style bindings can remain unresolved, so an empty result cannot rule out bindings. Inspect the current expression status, mode and simple path. Path segment resolution and fallback use remain unknown. Queries do not offer update IDs or edits.
 
 To check a disabled button, call `get_ui_summary(targetId)` and match the intended button by name and location. Pass its `elementId` to `get_interaction_readiness(targetId, elementId)`. Follow `path` from the button to its parents. A parent with `localValue=false` can disable a button even if the button has `localValue=true`.

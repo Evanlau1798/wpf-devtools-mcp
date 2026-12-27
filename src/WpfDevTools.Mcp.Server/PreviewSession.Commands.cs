@@ -38,7 +38,9 @@ internal sealed partial class PreviewSession
             if (targetId != address) return Stale();
             if (!CommandQuery.Id(elementId) || !query.Valid(method))
                 return Failure("InvalidCommandRequest", "Use a valid selection, page or explicit command names and scalar parameter.");
-            if (HasWinUi ? winSdk?.ModelCommands != true : !wpfModelCommands)
+            if (passiveSummaries && active)
+                return Failure("Unsupported", "The .NET 8 profile lists declarations only.");
+            if (HasWinUi ? winSdk?.ModelCommands != true : !wpfModelCommands && !passiveSummaries)
                 return Failure("Unsupported", "Connect to an app with modelCommands support.");
             if (query.Parameter?.ValueKind == JsonValueKind.Object &&
                 !(HasWinUi ? winSdk!.DecimalCommandParameter : wpfCommandDecimal))
@@ -80,7 +82,7 @@ internal sealed partial class PreviewSession
                     dispatched = active;
                     var reply = await Exchange(method, elementId, limit, command: query);
                     if (reply is not { Command: { } data, Observation: null, Summary: null, Binding: null,
-                        Number: null, Runtime: null } || !data.Valid(query)) throw new InvalidDataException();
+                        Number: null, Runtime: null } || !data.Valid(query, passiveSummaries)) throw new InvalidDataException();
                     report = data;
                 }
                 if (report.ExecutionId != null && !canExecute) throw new InvalidDataException();

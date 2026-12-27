@@ -238,6 +238,10 @@ await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable
 
 選定元素後，分別核對 `dpValueSource` 和 `dpMetadata`。將同一組 `targetId`、`elementId`、`propertyName`（例如 `Width` 或 `Grid.Row`）傳給 `get_dp_value_source` 和 `get_dp_metadata`，比對生效來源、目前值和該型別的預設值。綁定後的 Width 可以是 121，預設值仍是 NaN。兩項查詢都限相容清單，不回傳 Content 等物件值，不發編輯代號。升級時先更新伺服器，再更新 SDK。
 
+有 `modelCommands` 時，呼叫 `get_commands(targetId, elementId)` 列出公開命令屬性，包含沒有綁定按鈕的命令。用 `nextOffset` 續查。在 .NET 8 上，`NotEvaluated` 表示這次查詢未呼叫 getter 或 CanExecute，也不提供求值或執行代號。
+
+有 `commands` 時，呼叫 `get_ui_summary(targetId, kind="commands")`，將回傳的按鈕代號交給 `get_interaction_readiness` 查看綁定路徑與狀態。有 `boundText` 時，改用 `kind="boundText"`，將具名 TextBlock 的代號交給 `get_binding` 查看目標文字和簡單路徑。每次摘要都取代先前選取。來源無法解析時可能僅提供一次綁定資訊。.NET 8 不提供額外來源讀取。
+
 .NET 8 僅查下方相容清單內的屬性，回報 `coverage="wpf-catalog"`。先核對 `unresolvedExpressions` 與 `skippedBranches`。樣式中的綁定可能無法辨識，空結果無法排除其他綁定。可查看現有運算式的狀態、模式與簡單路徑。路徑各段與備援值的使用情形仍未知。查詢不提供更新代號或編輯功能。
 
 檢查按鈕為何停用時，先呼叫 `get_ui_summary(targetId)`，用名稱和位置確認按鈕，再將它的 `elementId` 傳給 `get_interaction_readiness(targetId, elementId)`。從 `path` 的按鈕往父層查找。即使按鈕的 `localValue=true`，父層的 `localValue=false` 仍可能讓它停用。

@@ -58,8 +58,10 @@ internal sealed record CommandReport(string? Error = null, CommandItem[]? Comman
     string? EvaluationId = null, int? NextOffset = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExecutionId = null)
 {
-    internal bool Valid(CommandQuery query)
+    internal bool Valid(CommandQuery query, bool declarationsOnly = false)
     {
+        if (declarationsOnly && (!query.Valid("listCommands") || EvaluationId != null || ExecutionId != null))
+            return false;
         if (Error != null)
             return Commands == null && EvaluationId == null && ExecutionId == null && NextOffset == null &&
                 (Error is "StaleElement" or "CommandsUnavailable" ||
@@ -77,7 +79,7 @@ internal sealed record CommandReport(string? Error = null, CommandItem[]? Comman
             return EvaluationId == null && NextOffset == null && Commands.Select(x => x.Name).SequenceEqual(names) &&
                 Commands.All(x => x.State is "Allowed" or "Denied" or "Null" or "GetterFailed" or "CanExecuteFailed");
         return Commands.Length <= query.PageSize &&
-            (Commands.Length == 0 ? EvaluationId == null : CommandQuery.Id(EvaluationId)) &&
+            (declarationsOnly || (Commands.Length == 0 ? EvaluationId == null : CommandQuery.Id(EvaluationId))) &&
             (NextOffset == null || Commands.Length == query.PageSize && NextOffset == (long)query.Offset + Commands.Length) &&
             Commands.All(x => x.State == "NotEvaluated" && (query.CommandName == null || query.CommandName == x.Name));
     }
@@ -169,7 +171,7 @@ internal sealed class ModelCommands
     private static CommandItem Describe(PropertyInfo member, string state) =>
         new(member.Name, ModelProperty.ModelType(member.DeclaringType!), member.PropertyType.Name, state);
 
-    private CommandReport List(string element, object? model, CommandQuery query)
+    internal CommandReport List(string element, object? model, CommandQuery query, bool declarationsOnly = false)
     {
         if (model == null) return new(Commands: []);
         var props = model.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public)
@@ -181,10 +183,11 @@ internal sealed class ModelCommands
         if (visible.Length == 0) return new(Commands: []);
         var items = visible.Select(p => Describe(p, "NotEvaluated")).ToArray();
         if (items.Any(item => !item.Valid())) return new("CommandsUnavailable");
+        var end = query.Offset + visible.Length;
+        if (declarationsOnly) return new(Commands: items, NextOffset: end < props.Length ? end : null);
         var names = new Dictionary<string, PropertyInfo?>(StringComparer.Ordinal);
         foreach (var p in visible)
             names[p.Name] = props.Count(q => q.Name == p.Name) == 1 ? p : null;
-        var end = query.Offset + visible.Length;
         var executionId = query.CommandName != null && props.Length == 1 ? Guid.NewGuid().ToString("N") : null;
         page = new(Guid.NewGuid().ToString("N"), executionId, element, new(model), names);
         return new(Commands: items, EvaluationId: page.Id, NextOffset: end < props.Length ? end : null,

@@ -30,6 +30,7 @@ internal sealed partial class PreviewSession : IDisposable
     private bool wpf48LocalBindings;
     private bool catalogBindings;
     private bool catalogProperties;
+    private bool passiveSummaries;
     private sealed class UnsupportedProfileMethod : Exception;
 
     private readonly Dictionary<string, (WindowEndpoint Window, Guid? Registration)> candidates = new(StringComparer.Ordinal);
@@ -103,8 +104,9 @@ internal sealed partial class PreviewSession : IDisposable
                 !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
-                    reply.CatalogBindings == true, reply.BooleanWatches == true, reply.CatalogProperties == true) ||
-                !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null) ||
+                    reply.CatalogBindings == true, reply.BooleanWatches == true, reply.CatalogProperties == true,
+                    reply.PassiveSummaries == true) ||
+                !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null || reply.PassiveSummaries != null) ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
@@ -166,6 +168,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (catalogBindings) capabilities = [.. capabilities, "bindings"];
             catalogProperties = reply.CatalogProperties == true;
             if (catalogProperties) capabilities = [.. capabilities, "dpValueSource", "dpMetadata"];
+            passiveSummaries = reply.PassiveSummaries == true;
+            if (passiveSummaries) capabilities = [.. capabilities, "boundText", "commands", "modelCommands"];
             wpfModelCommands = reply.ModelCommands == true;
             if (wpfModelCommands) capabilities = [.. capabilities, "modelCommands", "evaluateCommands"];
             wpfCommandDecimal = reply.DecimalCommandParameter == true;
@@ -305,7 +309,8 @@ internal sealed partial class PreviewSession : IDisposable
             }))
             throw new UnsupportedProfileMethod();
         if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings ||
-            method is "source" or "metadata" && !catalogProperties))
+            method is "source" or "metadata" && !catalogProperties ||
+            method is "fields" or "binding" or "commands" or "listCommands" && !passiveSummaries))
             throw new UnsupportedProfileMethod();
         var request = field != null ? new InspectionRequest(++sequence, field.Operation, grant, elementId)
             : new InspectionRequest(++sequence, method, grant, elementId, query, property,
@@ -320,7 +325,8 @@ internal sealed partial class PreviewSession : IDisposable
                 reply != new InspectionResponse(sequence, grant, ButtonBinding: found)) throw new InvalidDataException();
             reply = new(sequence, grant, Property: found.ToProperty(field));
         }
-        if (reply.ButtonBinding != null || reply.ButtonLocalBindings != null ||
+        if (reply.ButtonBinding != null || reply.ButtonLocalBindings != null || reply.PassiveSummaries != null ||
+            wpf8 && (reply.Binding?.SourceReadAvailable == true || reply.Observation?.CommandEvaluated == true) ||
             reply.Id != sequence || reply.TargetId != grant || reply.Mode != null ||
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
@@ -430,6 +436,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpf48LocalBindings = false;
         catalogBindings = false;
         catalogProperties = false;
+        passiveSummaries = false;
         wpfModelCommands = false;
         wpfExecution = false;
         wpfCommandDecimal = false;

@@ -181,7 +181,8 @@ var options = new McpServerOptions
             session.ValidationErrors, true),
         Tool("get_commands", "List public ICommand properties of the selected DataContext, including unbound commands. " +
             "Use WPF tree IDs or WinUI sdkName. Optional exact commandName, offset and pageSize (1-16). " +
-            "No getters or CanExecute. Only an exact unique name can offer executionId. " +
+            "No getters or CanExecute. .NET 8 lists declarations only, without action IDs. " +
+            "Only an exact unique name can offer executionId. " +
             "Use either evaluationId or executionId from the latest page once.",
             session.GetCommands, true),
         Tool("evaluate_commands", "Run application getters and CanExecute for explicit commandNames from one " +
@@ -246,6 +247,7 @@ var options = new McpServerOptions
             "Border, Grid or StackPanel). WinUI does not report WPF flags.",
             session.Metadata, true),
         Tool("get_binding", "Read the current simple Text binding and target value for one boundText ID. " +
+            "On .NET 8 the source getter is unavailable. " +
             "UnresolvedSource describes the binding once without identifying a row. Get a fresh summary to retry. " +
             "PathError alone cannot distinguish a missing member from a null parent.", session.Binding, true),
         Tool("read_binding_number", "Runs one app getter. Use only for an explicitly requested source comparison " +

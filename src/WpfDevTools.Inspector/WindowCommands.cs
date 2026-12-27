@@ -27,6 +27,10 @@ public sealed partial class WindowInspection
             bool Current() => !token.IsCancellationRequested && peer() && watch.Matches(field) &&
                 TreeRoot(id) is { } current && ReferenceEquals(ResolveVisual(current, visible: true), field) &&
                 ReferenceEquals(field.DataContext, model) && watch.Matches(field);
+#if NET8_0
+            if (!request.Valid("listCommands") || !Current()) return new("StaleElement");
+            var result = modelCommands.List(id, model, request, declarationsOnly: true);
+#else
             var result = modelCommands.Inspect(id, model, request, Current,
                 (command, argument) => QueryCommand(field, command, argument),
                 (command, argument) =>
@@ -34,6 +38,7 @@ public sealed partial class WindowInspection
                     if (command is RoutedCommand routed) routed.Execute(argument, field);
                     else command.Execute(argument);
                 });
+#endif
             // Execute can itself navigate or change DataContext. Preserve the observed call outcome.
             if (result.Error != null || execute) return result;
             if (!Current()) return new(listing ? "StaleElement" : "EvaluationInterrupted");
@@ -47,7 +52,11 @@ public sealed partial class WindowInspection
         }
         finally
         {
+#if NET8_0
+            ClearCommandWatch();
+#else
             if (!listing) ClearCommandWatch();
+#endif
         }
     }
 

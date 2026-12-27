@@ -218,8 +218,7 @@ public sealed partial class McpProcessTests
             await using var client = await McpClient.CreateAsync(transport,
                 new McpClientOptions { ProtocolVersion=version }, cancellationToken:token);
             Assert.Equal(version, client.NegotiatedProtocolVersion);
-            if (old) Assert.Null(client.ServerCapabilities.Resources);
-            else Assert.True(client.ServerCapabilities.Resources?.Subscribe);
+            Assert.True(client.ServerCapabilities.Resources?.Subscribe);
             var tools = await client.ListToolsAsync(cancellationToken:token);
             Assert.Equal(new[] { "connect","disconnect","get_visual_tree","ping","select_winui_field",
                 "trace_routed_events","watch_dp_changes" },tools.Select(t=>t.Name).Order(StringComparer.Ordinal));
@@ -266,6 +265,30 @@ public sealed partial class McpProcessTests
             var body=await packet.Task.WaitAsync(token);
             Assert.Equal(subscriptionId,body.GetProperty("subscriptionId").GetString());
             Assert.Equal(new[] { 55,25 },body.GetProperty("changes").EnumerateArray().Select(x=>x.GetProperty("value").GetInt32()));
+
+            if (old)
+            {
+                string resource = "xaml-devtools://observations/" + subscriptionId;
+                var update = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                await using var handler = client.RegisterNotificationHandler("notifications/resources/updated", (message, _) =>
+                {
+                    update.TrySetResult(message.Params!["uri"]!.GetValue<string>());
+                    return ValueTask.CompletedTask;
+                });
+                await client.SubscribeToResourceAsync(resource, cancellationToken: token);
+                Assert.Equal(resource, await update.Task.WaitAsync(token));
+                await client.UnsubscribeFromResourceAsync(resource, cancellationToken: token);
+                field.Width = 65;
+                var read = await client.ReadResourceAsync(resource, cancellationToken: token);
+                var item = Assert.IsType<ModelContextProtocol.Protocol.TextResourceContents>(Assert.Single(read.Contents));
+                Assert.Equal(resource, item.Uri);
+                using var page = JsonDocument.Parse(item.Text);
+                Assert.Equal(subscriptionId, page.RootElement.GetProperty("subscriptionId").GetString());
+                Assert.Equal(new[] { 55, 25, 65 }, page.RootElement.GetProperty("changes").EnumerateArray()
+                    .Select(x => x.GetProperty("value").GetInt32()));
+                field.Width = 25;
+                await client.SubscribeToResourceAsync(resource, cancellationToken: token);
+            }
 
             // Close the private owner pipe while the subscription is live.
             process.StandardInput.Close();

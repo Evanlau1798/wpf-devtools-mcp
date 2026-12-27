@@ -44,7 +44,7 @@
 | `find_binding_leaks` | `targetId`、`elementId`、`propertyName`，可選 `action`、`observationId`、`threshold`、`processId`、`sampleRows` | 取樣指定 WPF 或 WinUI 3 SDK 綁定的來源留存情況，預設門檻 100 個。重新整理 WPF 摘要或視覺樹前須先停止預設定時觀察。若連線提供 `bindingRows`，每次可傳 `sampleRows=true`，換列後重新選取同一個控制項。WinUI 用同一個 `sdkName` 直接重選，改選其他欄位會結束觀察，清單自動產生的列不適用。這個模式只在呼叫時取樣。 |
 | `watch_binding_status` | `targetId`、`elementId`、`propertyName`，選填 `action`、`subscriptionId`、`afterSequence` | 在 WPF .NET 10 [監看綁定狀態與回退值](#尺寸不變時如何判讀綁定)，限單一本機綁定。 |
 | `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一屬性的監看。有 `watchBooleanChanges` 時可監看 `IsEnabled`（WinUI 僅限 Control）和 `IsHitTestVisible`。用 `follow` 接收通知。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆紀錄。持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
-| `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。用 `follow` 接收通知。最多 60 秒，保留 64 筆節點回呼。 持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
+| `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。用 `follow` 接收通知。最多 60 秒，保留 64 筆節點回呼。持續通知見 [舊版 SSE 訂閱](#透過舊版-sse-接收更新)、[2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `get_event_handlers` | `targetId`、`elementId`、`eventName`，可選 `ownerType`、`declarationOnly`（預設 false） | 列出 WPF 單一元素的事件註冊，或 WinUI 3 SDK 持有的部分。請查 `complete` 和 `unavailable`。WinApp 有 `eventDeclaration` 時，`declarationOnly=true` 只查所選 TextBlock 是否明寫 `BringIntoViewRequested` 屬性，不能判斷目前的註冊。 |
 | `fire_routed_event` | 相同事件查詢參數及 `dispatchId` | 合成派送一次 WPF 路由事件。會執行應用程式碼，不能代替真實輸入。 |
 | `clear_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue` | 清除已觀測的 WPF 本機值，查明下一層生效來源。請勿自動重送或還原。 |
@@ -235,6 +235,12 @@ dotnet test tests/WpfDevTools.Tests.Unit --no-build --no-restore -p:LocalHttp=tr
    舊版 [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 向 `/mcp` 傳送 `initialize`，指定 `2025-11-25` 或 [`2025-06-18`](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)。首次請求不用附版本標頭；若有，須符合協商版本。確認客戶端支援回覆的版本後，後續每次請求都要附 `Mcp-Session-Id` 和協商好的 `MCP-Protocol-Version`。同一工作階段中途改版會收到 400。可選的獨立 GET 串流只能開啟一次。即使第一條已關閉，再次 GET 仍會收到 405。請用 POST 呼叫工具並接收該次請求的通知。[舊版 SSE](https://modelcontextprotocol.io/specification/2024-11-05/basic/transports) 用 `2024-11-05`，先開啟 `GET /events`，再向收到的同源 `/mcp` 傳送 POST。
 5. 只連線一次。呼叫 `connect` 時**三個參數都要提供**：`framework`、`processId`、`windowHandle`。其他工具只有 `ping`、`get_visual_tree`、`select_winui_field`、`watch_dp_changes`、`trace_routed_events` 和 `disconnect`。以 `action="follow"` 在該次請求期間接收通知，檢查訂閱、序號及 `missed`。不會在請求結束後持續推送。 持續通知見 [2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。
 6. 停止訂閱，斷線並關閉 Host 的輸入管道。每個程序只接一個工作階段，最長三分鐘，最多接受 512 次範圍內的 HTTP 請求。請求內容上限 16 KiB。斷線後不續傳，不沿用代號，也不能假設中間沒有遺漏。請以新金鑰啟動新程序，重新選取相同視窗。
+
+### 透過舊版 SSE 接收更新
+
+使用 `2024-11-05` 時，全程保持已驗證的 `GET /events` 開啟，向串流公告的同源 `/mcp` 傳送 POST。HTTP 202 只表示收到請求。請在原串流依 ID 配對 JSON-RPC 回覆，更新通知可穿插其間。
+
+初始化後確認 `capabilities.resources.subscribe`，啟動屬性監測或路由追蹤，再依下節步驟 2 到 4 操作對應的 URI。一次更新可涵蓋多筆變更，請讀取資源並核對序號和 `missed`。退訂後仍可讀取監測。關閉 `/events` 會結束工作階段並要求清理。重連需由 Host 建立新工作階段並重新選取目標。
 
 ### 在 2025 工作階段接收更新
 

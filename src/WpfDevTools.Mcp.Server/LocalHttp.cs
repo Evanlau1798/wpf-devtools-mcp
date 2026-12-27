@@ -54,7 +54,7 @@ internal static class LocalHttp
             "For other WinUI modes check providers before select_winui_field. Use only tools listed by this transport. " +
             "A new session needs a fresh selection.";
         options.ProtocolVersion = old ? "2024-11-05" : "2025-11-25";
-        var resources = old ? null : session.EnableResources();
+        var resources = session.EnableResources();
 
         // Signal readiness before the owner writes its random key, so an older STDIO
         // server never receives any key material as JSON-RPC input.
@@ -75,7 +75,7 @@ internal static class LocalHttp
     }
 
     private static async Task<int> Listen(Stream input, byte[] key, bool old, McpServerOptions options,
-        ObservationResources? resources)
+        ObservationResources resources)
     {
         using var lifetime = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var stop = lifetime.Token;

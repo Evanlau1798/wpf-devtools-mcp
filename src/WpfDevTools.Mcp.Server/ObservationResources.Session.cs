@@ -1,5 +1,4 @@
 #if LOCAL_HTTP
-using System.IO;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -8,7 +7,7 @@ namespace WpfDevTools.Mcp.Server;
 
 internal sealed partial class ObservationResources
 {
-    // The 2025 transport has a single standalone GET. A POST's request
+    // Session transports have a single long-lived GET. A POST's request
     // token ends too soon to own these notifications.
     private readonly SemaphoreSlim delivery = new(1, 1);
     private readonly Dictionary<Entry, long> subscriptions = [];
@@ -42,10 +41,10 @@ internal sealed partial class ObservationResources
         finally { delivery.Release(); }
     }
 
-    internal async Task Stream(StreamableHttpServerTransport transport, Stream output, CancellationToken token)
+    internal async Task Stream(ITransport transport, Func<CancellationToken, Task> open, CancellationToken token)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var stream = transport.HandleGetRequestAsync(output, stop.Token);
+        var stream = open(stop.Token);
         try
         {
             await delivery.WaitAsync(token);

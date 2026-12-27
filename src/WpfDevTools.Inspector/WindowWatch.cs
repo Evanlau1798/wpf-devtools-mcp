@@ -90,7 +90,7 @@ public sealed partial class WindowInspection
         {
             descriptor.AddValueChanged(element, Changed);
             listening = true;
-            element.DataContextChanged += ContextChanged;
+            path.ObserveData(ContextChanged);
             element.IsVisibleChanged += ContextChanged;
             element.Unloaded += Unloaded;
             element.Dispatcher.ShutdownStarted += Expire;
@@ -132,7 +132,7 @@ public sealed partial class WindowInspection
             element.Dispatcher.ShutdownStarted -= Expire;
             element.Unloaded -= Unloaded;
             element.IsVisibleChanged -= ContextChanged;
-            element.DataContextChanged -= ContextChanged;
+            path.ReleaseData(ContextChanged);
             if (listening) descriptor.RemoveValueChanged(element, Changed);
         }
     }

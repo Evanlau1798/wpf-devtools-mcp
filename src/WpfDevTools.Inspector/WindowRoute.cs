@@ -74,7 +74,7 @@ public sealed partial class WindowInspection
                 }
                 if (signal.RoutingStrategy == RoutingStrategy.Direct) break;
             }
-            field.DataContextChanged += Invalid;
+            path.ObserveData(Invalid);
             field.IsVisibleChanged += Invalid;
             field.Unloaded += Unloaded;
             timer.Tick += Expired;
@@ -112,7 +112,7 @@ public sealed partial class WindowInspection
             timer.Tick -= Expired;
             field.Dispatcher.ShutdownStarted -= Expired;
             field.Unloaded -= Unloaded;
-            field.DataContextChanged -= Invalid;
+            path.ReleaseData(Invalid);
             field.IsVisibleChanged -= Invalid;
             foreach (var node in nodes.Keys) node.RemoveHandler(signal, (RoutedEventHandler)Visit);
             nodes.Clear();

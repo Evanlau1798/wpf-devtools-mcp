@@ -57,6 +57,8 @@
 
 請同時核對 `isError` 與 `structuredContent.success`。把應用程式回傳的內容視為不受信任的資料，再獨立核對實際結果。
 
+在 WPF，選定元素或視覺樹上任一祖先的資料內容（`DataContext`）變更時，`watch_dp_changes`、`trace_routed_events`、`watch_binding_status` 和單一元素的 `find_binding_leaks` 觀測都會停止。即使元素自訂了資料內容，或上層在下次讀取前恢復原資料，也會停止。收到 `StaleSubscription` 或 `StaleObservation` 時，請重新選取元素並開始新的觀測。可用操作以連線回覆的能力清單為準。
+
 ## 尺寸不變時如何判讀綁定
 
 寬度一直是 100，可能是來源回傳 100，也可能是 WPF 採用了 100 這個回退值。透過 STDIO 連上 WPF .NET 10 後，先確認能力清單含 `watchBindingStatus`。請搭配同版 SDK 和 Server。分開升級時先更新 Server，舊版 SDK 仍可連線，但不提供這項能力。

@@ -97,7 +97,7 @@ public sealed partial class WindowInspection
         internal void Listen()
         {
             field.Unloaded += Unloaded;
-            field.DataContextChanged += Changed;
+            address.ObserveData(Changed);
             field.IsVisibleChanged += Changed;
             field.Dispatcher.ShutdownStarted += Shutdown;
             timer.Tick += Tick;
@@ -110,7 +110,7 @@ public sealed partial class WindowInspection
             timer.Tick -= Tick;
             field.Dispatcher.ShutdownStarted -= Shutdown;
             field.IsVisibleChanged -= Changed;
-            field.DataContextChanged -= Changed;
+            address.ReleaseData(Changed);
             field.Unloaded -= Unloaded;
         }
     }

@@ -194,8 +194,7 @@ public sealed partial class WindowInspection
             Notification.AddMethod!.Invoke(binding, [handler]);
             element.Unloaded += Unloaded;
             element.IsVisibleChanged += ChangedContext;
-            for (var step = path; step != null; step = step.Parent)
-                if (step.Identity is FrameworkElement node) node.DataContextChanged += ChangedContext;
+            path.ObserveData(ChangedContext);
             element.Dispatcher.ShutdownStarted += End;
             timer.Tick += End;
             timer.Start();
@@ -219,8 +218,7 @@ public sealed partial class WindowInspection
                 element.Unloaded -= Unloaded;
                 element.IsVisibleChanged -= ChangedContext;
             }
-            for (var step = path; step != null; step = step.Parent)
-                if (step.Identity is FrameworkElement node) node.DataContextChanged -= ChangedContext;
+            path.ReleaseData(ChangedContext);
             if (handler != null && expression.TryGetTarget(out var binding))
                 Notification!.RemoveMethod!.Invoke(binding, [handler]);
         }

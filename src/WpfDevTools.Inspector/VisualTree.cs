@@ -41,6 +41,19 @@ public sealed partial class WindowInspection
             return false;
         }
 
+        // A local DataContext can mask an ancestor changing and changing back between reads.
+        internal void ObserveData(DependencyPropertyChangedEventHandler handler)
+        {
+            for (var step = this; step != null; step = step.Parent)
+                if (step.Identity is FrameworkElement node) node.DataContextChanged += handler;
+        }
+
+        internal void ReleaseData(DependencyPropertyChangedEventHandler handler)
+        {
+            for (var step = this; step != null; step = step.Parent)
+                if (step.Identity is FrameworkElement node) node.DataContextChanged -= handler;
+        }
+
         internal DependencyObject? Current()
         {
             if (!instance.TryGetTarget(out var node)) return null;

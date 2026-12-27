@@ -6,7 +6,7 @@
 
 每個 Server 同時只能保留一個事後選取的專案。要換專案，請先停止前一個選取工作。
 
-自含式 .NET 8.0.34 請依[既有視窗接入說明](reference/tools/index.md#wpf8)操作。以下是 .NET 10 流程。如果故障已經出現，請保留程式與 MCP Server。依[原始碼建置說明](https://github.com/Evanlau1798/wpf-devtools-mcp#try-the-wpf-source-build)，在開發主機用 `Select-WpfDebugProject.ps1` 選定本機專案的執行檔。限自己信任的 .NET 10 x64 WPF 偵錯專案，使用已安裝的框架，保留偵錯符號並關閉最佳化。主機必須能辨識這次使用的 Server。連線時使用選取結果中的程序與主視窗。若 Windows 未提供主視窗代號，請只保留 WPF 主視窗可見。即使設定了 `ShowInTaskbar="False"`，仍可用相同方式選取。`connect` 本身不會啟用程式。
+自含式 .NET 8.0.34 請依[既有視窗接入說明](reference/tools/index.md#wpf8)操作。以下是 .NET 10 流程。如果故障已經出現，請保留程式與 MCP Server。依[原始碼建置說明](https://github.com/Evanlau1798/wpf-devtools-mcp#try-the-wpf-source-build)，在開發主機用 `Select-WpfDebugProject.ps1` 選定本機專案的執行檔。限自己信任的 .NET 10 x64 WPF 偵錯專案，使用已安裝的框架，保留偵錯符號並關閉最佳化。請選取 `bin/<組態>/<目標框架>` 下的執行檔。.NET 10 Windows 專案可以在 `bin/` 後加上 `x64/`，或在目標框架後加上 `/win-x64`，兩者也可同時出現。請使用原建置目錄，避開 `publish` 子目錄。主機必須能辨識這次使用的 Server。連線時使用選取結果中的程序與主視窗。若 Windows 未提供主視窗代號，請只保留 WPF 主視窗可見。即使設定了 `ShowInTaskbar="False"`，仍可用相同方式選取。`connect` 本身不會啟用程式。
 
 使用 `wpf-attach` 時可在原視窗查具名按鈕、命令綁定及具名 TextBlock 的文字綁定。在 `get_ui_summary` 選擇 `buttons`、`commands` 或 `boundText`，再依下方相應步驟查詢。即使屬性有標記，事後接入也會回報 `sourceReadAvailable=false`，並拒絕 `read_binding_number`。選取工作最多持續 30 分鐘，停止工作、關閉視窗或 Server 退出都會撤銷存取。檢查器可能留到應用程式結束。同一工作內重連會保留接入方式並回報 `reusedExistingHost`，請重新取得目標及元素代號。
 

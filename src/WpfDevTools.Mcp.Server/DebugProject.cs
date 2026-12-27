@@ -144,6 +144,13 @@ internal static class DebugProject
         }
     }
 
+    private static bool IsNet10Windows(string name)
+    {
+        const string prefix = "net10.0-windows";
+        return name == prefix || name.StartsWith(prefix, StringComparison.Ordinal) &&
+            Version.TryParse(name.AsSpan(prefix.Length), out var version) && prefix + version == name;
+    }
+
     // Explicitly limit selection to unoptimized, multi-file builds inside a
     // local WPF source project. Never evaluate MSBuild files or run app code.
     internal static bool IsDebugProject(string path, out bool wpf8)
@@ -157,8 +164,12 @@ internal static class DebugProject
         var output = new FileInfo(path);
         var tfm = output.Directory;
         wpf8 = tfm is { Name: "win-x64", Parent.Name: "net8.0-windows" };
-        if (wpf8) tfm = tfm!.Parent;
-        if (tfm?.Parent?.Parent is not { Name: "bin", Parent: { } root } ||
+        // Only account for the SDK's optional RID and platform segments, never search ancestors.
+        if (wpf8 || tfm is { Name: "win-x64", Parent: { } framework } && IsNet10Windows(framework.Name))
+            tfm = tfm!.Parent;
+        var bin = tfm?.Parent?.Parent;
+        if (bin is { Name: "x64" } && IsNet10Windows(tfm!.Name)) bin = bin.Parent;
+        if (bin is not { Name: "bin", Parent: { } root } ||
             wpf8 && File.Exists(Path.Join(output.DirectoryName, "WpfDevTools.Wpf8.dll")) ||
             new DriveInfo(root.Root.FullName).DriveType != DriveType.Fixed ||
             File.Exists(Path.Join(output.DirectoryName, "WpfDevTools.Inspector.dll")))

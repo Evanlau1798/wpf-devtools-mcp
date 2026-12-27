@@ -17,7 +17,7 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
             using var process = Process.GetProcessById(id);
             if (process.HasExited || Identity?.Allows(PeerIdentity.Read(process)) != true ||
                 !ProcessIdToSessionId(id, out int session) || session != Session ||
-                process.MainModule?.FileName is not { } path)
+                ImagePath(process) is not { } path)
                 return null;
             var result = new PeerProcess(id, process.StartTime.ToFileTimeUtc(), path);
             return process.HasExited ? null : result;
@@ -31,6 +31,33 @@ internal sealed record PeerProcess(int Id, long Started, string Executable)
         catch (NullReferenceException) { return null; }
 #endif
     }
+
+    private static string? ImagePath(Process process)
+    {
+#if NETFRAMEWORK
+        // A WOW64 app cannot enumerate the x64 server's modules. Query the process handle directly.
+        if (!Environment.Is64BitProcess)
+        {
+            var buffer = new System.Text.StringBuilder(512);
+            int size = buffer.Capacity;
+            if (!QueryFullProcessImageName(process.SafeHandle, 0, buffer, ref size))
+            {
+                const int insufficientBuffer = 122;
+                if (Marshal.GetLastWin32Error() != insufficientBuffer) return null;
+                size = buffer.EnsureCapacity(32768);
+                if (!QueryFullProcessImageName(process.SafeHandle, 0, buffer, ref size)) return null;
+            }
+            return size > 0 && size == buffer.Length ? buffer.ToString() : null;
+        }
+#endif
+        return process.MainModule?.FileName;
+    }
+
+#if NETFRAMEWORK
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags,
+        System.Text.StringBuilder path, ref int size);
+#endif
 
     // Process.SessionId on each fresh peer can enumerate all processes on the UI thread.
     [DllImport("kernel32.dll")]

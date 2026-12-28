@@ -241,6 +241,8 @@ await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable
 
 選定元素後，分別核對 `dpValueSource` 和 `dpMetadata`。將同一組 `targetId`、`elementId`、`propertyName`（例如 `Width` 或 `Grid.Row`）傳給 `get_dp_value_source` 和 `get_dp_metadata`，比對生效來源、目前值和該型別的預設值。綁定後的 Width 可以是 121，預設值仍是 NaN。兩項查詢都限相容清單，不回傳 Content 等物件值，不發編輯代號。升級時先更新伺服器，再更新 SDK。
 
+有 `passiveEvents` 時，可對已選取的可見元素使用 `get_event_handlers` 和 `trace_routed_events`。例如先查按鈕的 `eventName="Click"`，再於應用執行時追蹤同一事件。註冊清單可能與實際執行的回呼不同。.NET 8 不簽發 `dispatchId`，也不支援 `fire_routed_event`。請先更新 Server。舊版 Server 連接新版 .NET 8 SDK 時可能回傳 `StaleTarget`。舊版 SDK 雖可連線，卻可能沒有 `passiveEvents`。
+
 有 `modelCommands` 時，呼叫 `get_commands(targetId, elementId)` 列出公開命令屬性，包含沒有綁定按鈕的命令。用 `nextOffset` 續查。在 .NET 8 上，`NotEvaluated` 表示這次查詢未呼叫 getter 或 CanExecute，也不提供求值或執行代號。
 
 有 `commands` 時，呼叫 `get_ui_summary(targetId, kind="commands")`，將回傳的按鈕代號交給 `get_interaction_readiness` 查看綁定路徑與狀態。有 `boundText` 時，改用 `kind="boundText"`，將具名 TextBlock 的代號交給 `get_binding` 查看目標文字和簡單路徑。每次摘要都取代先前選取。來源無法解析時可能僅提供一次綁定資訊。.NET 8 不提供額外來源讀取。

@@ -9,6 +9,12 @@ internal sealed partial class PreviewSession
 {
     private bool wpfEvents;
 
+    internal static bool ValidEventReply(string method, InspectionResponse reply, bool passive) =>
+        reply.RoutedEvents == null && reply.PassiveEvents == null &&
+        (method == "traceRoute") == (reply.Route != null) &&
+        (method is "eventHandlers" or "raiseEvent") == (reply.Events != null) &&
+        (!passive || reply.Events?.DispatchId == null);
+
     public Task<CallToolResult> Handlers(string targetId, string elementId, string eventName,
         CancellationToken cancellationToken, string? ownerType = null, bool declarationOnly = false) =>
         Events(targetId, elementId, new(eventName, ownerType, null), cancellationToken, declarationOnly);
@@ -81,8 +87,9 @@ internal sealed partial class PreviewSession
             if (targetId != address) return Stale();
             if (declarationOnly) return await WinAppEventDeclaration(targetId, elementId, query, token);
             if (HasWinUi) return await WinUiHandlers(targetId, elementId, query, token);
+            if (raise && wpf8) return Failure("Unsupported", ".NET 8 supports observation only.");
             if (!wpfEvents)
-                return Failure("Unsupported", "Use a WPF Inspector with routedEvents.");
+                return Failure("Unsupported", "Use a WPF Inspector with routedEvents or passiveEvents.");
             if (!query.Valid(method) || !ModelPages.Key(elementId))
                 return Failure("InvalidEvent", "Use the exact event name and a current element ID. Raise requires a dispatchId.");
             if (pipe == null || selected?.IsCurrent() != true)

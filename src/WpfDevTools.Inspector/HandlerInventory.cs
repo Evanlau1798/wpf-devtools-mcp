@@ -6,7 +6,7 @@ namespace WpfDevTools.Inspector;
 
 public sealed partial class WindowInspection
 {
-    // .NET 10 has no public enumeration of registrations. Do not build an EventRoute:
+    // WPF has no public enumeration of registrations. Do not build an EventRoute:
     // it can call application overrides and would conflate this node with its ancestors.
     private const BindingFlags EventFields = BindingFlags.NonPublic | BindingFlags.Public |
         BindingFlags.Instance | BindingFlags.Static;
@@ -20,9 +20,16 @@ public sealed partial class WindowInspection
         selected = null!;
         var core = typeof(EventManager).Assembly;
         var manager = core.GetType("System.Windows.GlobalEventManager");
+#if NET8_0
+        // WpfInspectionHost checks the self-contained 8.0.34 runtime before loading us.
+        if (core.GetName().Version?.Major != 8 || Framework.Assembly.GetName().Version?.Major != 8 ||
+            manager?.GetField("Synchronized", EventFields)?.GetValue(null) is not object gate ||
+            gate.GetType() != typeof(object) || !Monitor.TryEnter(gate)) return unavailable;
+#else
         if (core.GetName().Version?.Major != 10 || Framework.Assembly.GetName().Version?.Major != 10 ||
             manager?.GetField("Synchronized", EventFields)?.GetValue(null) is not Lock gate ||
             !gate.TryEnter()) return unavailable;
+#endif
         try
         {
             var matches = EventManager.GetRoutedEvents().Where(e => e.Name == name &&
@@ -34,7 +41,11 @@ public sealed partial class WindowInspection
             return null;
         }
         catch (HandlerLimitException) { return "HandlerLimit"; }
+#if NET8_0
+        finally { Monitor.Exit(gate); }
+#else
         finally { gate.Exit(); }
+#endif
     }
 
     private static RoutedReport ReadHandlers(FrameworkElement element, RoutedQuery request,
@@ -130,7 +141,11 @@ public sealed partial class WindowInspection
                 bool handled = (bool)t.GetProperty("InvokeHandledEventsToo", EventFields)!.GetValue(item)!;
                 int index = 0;
                 registration++;
+#if NET8_0
+                foreach (var callback in handler.GetInvocationList())
+#else
                 foreach (var callback in Delegate.EnumerateInvocationList(handler))
+#endif
                 {
                     if (rows.Count >= RoutedReport.Limit) throw new HandlerLimitException();
                     var method = callback.Method;

@@ -105,8 +105,9 @@ internal sealed partial class PreviewSession : IDisposable
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
                     reply.CatalogBindings == true, reply.BooleanWatches == true, reply.CatalogProperties == true,
-                    reply.PassiveSummaries == true, reply.WindowTitles == true) ||
-                !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null || reply.PassiveSummaries != null) ||
+                    reply.PassiveSummaries == true, reply.WindowTitles == true, reply.PassiveEvents == true) ||
+                !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null ||
+                    reply.PassiveSummaries != null || reply.PassiveEvents != null) ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
                 selected.SelectedServer.HasValue != reply.ReusedExistingHost.HasValue ||
                 reply.Summary != null || reply.Observation != null || reply.Binding != null || reply.Number != null ||
@@ -188,8 +189,8 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfBindingParts) capabilities = [.. capabilities, "watchBindingPart"];
             wpfBooleanWatches = reply.BooleanWatches == true;
             if (wpfBooleanWatches) capabilities = [.. capabilities, "watchBooleanChanges"];
-            wpfEvents = reply.RoutedEvents == true;
-            if (wpfEvents) capabilities = [.. capabilities, "routedEvents"];
+            wpfEvents = reply.RoutedEvents == true || reply.PassiveEvents == true;
+            if (wpfEvents) capabilities = [.. capabilities, limited ? "passiveEvents" : "routedEvents"];
             wpfFrames = reply.RenderStats == true;
             if (wpfFrames) capabilities = [.. capabilities, "renderStats"];
             wpfRetention = reply.BindingRetention == true;
@@ -312,6 +313,7 @@ internal sealed partial class PreviewSession : IDisposable
             throw new UnsupportedProfileMethod();
         if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings ||
             method is "source" or "metadata" && !catalogProperties ||
+            method is "traceRoute" or "eventHandlers" && !wpfEvents ||
             method is "fields" or "binding" or "commands" or "listCommands" && !passiveSummaries))
             throw new UnsupportedProfileMethod();
         var request = field != null ? new InspectionRequest(++sequence, field.Operation, grant, elementId)
@@ -336,13 +338,12 @@ internal sealed partial class PreviewSession : IDisposable
             reply.BindingPartWatches != null || reply.BindingStatusWatches != null ||
             (method == "watchBinding") != (reply.BindingStatuses != null) ||
             reply.PropertyWatches != null || reply.BooleanWatches != null || (method == "watchProperty") != (reply.History != null) ||
-            (method == "traceRoute") != (reply.Route != null) ||
+            !ValidEventReply(method, reply, wpf8) ||
             reply.RenderStats != null || (method == "renderStats") != (reply.Frames != null) ||
             reply.BindingRetention != null || (method is "retention" or "rowRetention") != (reply.Retention != null) ||
             (method == "rowRetention" ? reply.BindingRows != true : reply.BindingRows != null) ||
             reply.Scrolling != null || reply.NestedScrolling != null || reply.ResourceReports != null ||
             (method is "scroll" or "nestedScroll") != (reply.Scroll != null) ||
-            reply.RoutedEvents != null || (method is "eventHandlers" or "raiseEvent") != (reply.Events != null) ||
             reply.ModelCommands != null || reply.CommandExecution != null || reply.DecimalCommandParameter != null ||
             reply.CatalogBindings != null || reply.CatalogProperties != null || reply.NamedButtons != null || reply.ButtonVisualCount != null ||
             wpf8 && method is "source" or "metadata" && (reply.Property is not { } readback ||

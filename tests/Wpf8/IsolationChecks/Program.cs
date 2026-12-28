@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 using WpfDevTools.Inspector;
 
 internal static class Program
@@ -57,6 +58,125 @@ internal static class Program
         }
     }
 
+    // Raise events only from this disposable app. The inspector can't request dispatch.
+    private static async Task CheckRoutes(Grid parent, string key,
+        Func<string, string?, object?, object?, object?, Task<JsonElement>> send)
+    {
+        var button = (Button)parent.Children[0];
+        int calls = 0;
+        RoutedEventHandler handled = (_, args) => { calls++; args.Handled = true; };
+        async Task<JsonElement> Inventory(string element, RoutedEvent signal)
+        {
+            var body = new { eventName = signal.Name, ownerType = signal.OwnerType.FullName, dispatchId = (string?)null };
+            var report = (await send("eventHandlers", element, null, body, null)).GetProperty("events");
+            Require(!report.TryGetProperty("dispatchId", out var grant) || grant.ValueKind == JsonValueKind.Null);
+            return report;
+        }
+
+        foreach (var strategy in new[] { RoutingStrategy.Tunnel, RoutingStrategy.Direct })
+        {
+            var signal = EventManager.RegisterRoutedEvent("Probe" + Guid.NewGuid().ToString("N"), strategy,
+                typeof(RoutedEventHandler), typeof(Button));
+            async Task<JsonElement> Trace(string action, string? subscriptionId)
+            {
+                var body = new { eventName = signal.Name, ownerType = signal.OwnerType.FullName, action, subscriptionId, afterSequence = 0 };
+                return (await send("traceRoute", key, null, null, body)).GetProperty("route");
+            }
+
+            UIElement target = strategy == RoutingStrategy.Tunnel ? parent : button;
+            target.AddHandler(signal, handled);
+            try
+            {
+                var started = await Trace("start", null);
+                int count = strategy == RoutingStrategy.Tunnel ? 1 : 65;
+                for (int i = 0; i < count; i++) button.RaiseEvent(new RoutedEventArgs(signal, button));
+                var ended = await Trace("stop", started.GetProperty("subscriptionId").GetString());
+                var visits = ended.GetProperty("visits").EnumerateArray().ToArray();
+                var distances = visits.Select(v => v.GetProperty("distance").GetInt32()).ToArray();
+                Require(calls == count && ended.GetProperty("strategy").GetString() == strategy.ToString());
+                if (strategy == RoutingStrategy.Tunnel)
+                {
+                    Require(distances.Length >= 3 && distances[^2] == 1 && distances[^1] == 0);
+                    Require(distances.SequenceEqual(distances.Distinct().OrderDescending()));
+                    Require(visits.TakeLast(2).All(v => v.GetProperty("handled").GetBoolean()));
+                }
+                else
+                {
+                    Require(distances.Length == 64 && distances.All(d => d == 0) && ended.GetProperty("missed").GetInt32() == 1);
+                    Require(visits[0].GetProperty("sequence").GetInt32() == 2);
+                }
+            }
+            finally { target.RemoveHandler(signal, handled); }
+            calls = 0;
+            Require((await Inventory(key, signal)).GetProperty("handlers").GetArrayLength() == 0);
+        }
+
+        var local = EventManager.RegisterRoutedEvent("Local" + Guid.NewGuid().ToString("N"), RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler), typeof(Button));
+        for (int i = 0; i < 49; i++) button.AddHandler(local, handled, true);
+        try
+        {
+            var over = await Inventory(key, local);
+            Require(over.GetProperty("status").GetString() == "HandlerLimit");
+            button.RemoveHandler(local, handled);
+            var exact = await Inventory(key, local);
+            Require(exact.GetProperty("handlers").GetArrayLength() == 48 && calls == 0);
+        }
+        finally { for (int i = 0; i < 48; i++) button.RemoveHandler(local, handled); }
+
+        var factory = new FrameworkElementFactory(typeof(Button), "TemplateButton");
+        factory.AddHandler(local, handled, true);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = factory };
+        var trigger = new EventTrigger(local);
+        var storyboard = new Storyboard();
+        var opacity = new DoubleAnimation(0.5, TimeSpan.Zero);
+        Storyboard.SetTargetProperty(opacity, new PropertyPath(UIElement.OpacityProperty));
+        storyboard.Children.Add(opacity);
+        trigger.Actions.Add(new BeginStoryboard { Storyboard = storyboard });
+        template.Triggers.Add(trigger);
+        var host = new Button { Name = "TemplateHost", Template = template };
+        parent.Children.Add(host);
+        try
+        {
+            parent.UpdateLayout();
+            var real = (Button)host.Template.FindName("TemplateButton", host);
+            // The summary selects a local name. A template namescope entry alone isn't one.
+            real.Name = "LocalTemplateButton";
+            var items = (await send("summary", null, null, null, null)).GetProperty("summary").GetProperty("elements");
+            var owner = items.EnumerateArray().Single(n => n.GetProperty("name").GetString() == "TemplateHost");
+            var inventory = await Inventory(owner.GetProperty("elementId").GetString()!, local);
+            var self = inventory.GetProperty("handlers").EnumerateArray().Single();
+            Require(self.GetProperty("source").GetString() == "template" && host.Opacity == 1);
+            host.RaiseEvent(new RoutedEventArgs(local, host));
+            await host.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Require(host.Opacity == 0.5);
+            var child = items.EnumerateArray().Single(n => n.GetProperty("name").GetString() == "LocalTemplateButton");
+            var metadata = await Inventory(child.GetProperty("elementId").GetString()!, local);
+            var entry = metadata.GetProperty("handlers").EnumerateArray().Single();
+            Require(entry.GetProperty("source").GetString() == "parentTemplate" && calls == 0);
+            real.RaiseEvent(new RoutedEventArgs(local, real));
+            Require(calls == 1);
+
+            var childKey = child.GetProperty("elementId").GetString()!;
+            async Task<JsonElement> Follow(string action, string? subscriptionId)
+            {
+                var body = new { eventName = local.Name, ownerType = local.OwnerType.FullName, action, subscriptionId, afterSequence = 0 };
+                return (await send("traceRoute", childKey, null, null, body)).GetProperty("route");
+            }
+            var started = await Follow("start", null);
+            string subscription = started.GetProperty("subscriptionId").GetString()!;
+            var unloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            real.Unloaded += (_, _) => unloaded.TrySetResult();
+            parent.Children.Remove(host);
+            await unloaded.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            parent.Children.Add(host);
+            parent.UpdateLayout();
+            var stale = await Follow("read", subscription);
+            Require(stale.GetProperty("status").GetString() == "StaleSubscription" && calls == 1);
+        }
+        finally { parent.Children.Remove(host); }
+    }
+
     private static async Task<WeakReference> Exercise(Window window, Model model)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -102,19 +222,43 @@ internal static class Program
                 report.GetProperty("bindings").EnumerateArray().Any(row => row.GetProperty("name").GetString() == "Submit"));
             var custom = await Send("bindings", key, new { propertyName = "NotRegistered" });
             Require(custom.GetProperty("property").GetProperty("error").GetString() == "UnsupportedProperty");
-            Require((await Send("source", key, new { propertyName = "Content" })).GetProperty("error").GetString() == "Unsupported");
-            Require((await Send("fields")).GetProperty("error").GetString() == "Unsupported");
+            var source = (await Send("source", key, new { propertyName = "Content" }))
+                .GetProperty("property").GetProperty("source");
+            Require(source.GetProperty("isExpression").GetBoolean() && source.GetProperty("valueState").GetString() == "Withheld");
+            Require(!source.TryGetProperty("changeId", out _) && !source.TryGetProperty("styleAction", out _));
             Require((await Send("invalidateLayout")).GetProperty("error").GetString() == "Unsupported");
             var pathValues = (await Send("inspect", key)).GetProperty("observation").GetProperty("path");
             Require(!pathValues[0].GetProperty("effective").GetBoolean() && !pathValues[1].GetProperty("localValue").GetBoolean());
+            var denied = await Send("raiseEvent", key, routed: new
+            {
+                eventName = "Click", ownerType = (string?)null, dispatchId = Guid.NewGuid().ToString("N")
+            });
+            Require(denied.GetProperty("error").GetString() == "Unsupported");
+            var handlers = (await Send("eventHandlers", key,
+                routed: new { eventName = "Click", ownerType = (string?)null, dispatchId = (string?)null })).GetProperty("events");
+            Require(handlers.GetProperty("status").GetString() == "Observed" &&
+                handlers.GetProperty("dispatchId").ValueKind == JsonValueKind.Null);
+            await CheckRoutes((Grid)window.Content, key, Send);
+            var fields = (await Send("fields")).GetProperty("summary");
+            Require(fields.GetProperty("elements").GetArrayLength() == 0);
+            var again = (await Send("summary")).GetProperty("summary").GetProperty("elements").EnumerateArray().Single();
+            string next = again.GetProperty("elementId").GetString()!;
+            var trace = await Send("traceRoute", next, trace: new
+            {
+                eventName = "Click", ownerType = (string?)null, action = "start",
+                subscriptionId = (string?)null, afterSequence = 0
+            });
+            Require(trace.GetProperty("route").GetProperty("status").GetString() == "started");
+            // Leave the trace active. Disconnect must remove its handlers and let the context unload.
             Require(counts == (model.Reads, model.Evaluations));
             client.Close();
             await serving.WaitAsync(stop.Token);
             return new WeakReference(context);
 
-            async Task<JsonElement> Send(string method, string? elementId = null, object? property = null)
+            async Task<JsonElement> Send(string method, string? elementId = null, object? property = null,
+                object? routed = null, object? trace = null)
             {
-                var body = JsonSerializer.SerializeToUtf8Bytes(new { id = ++id, method, targetId, elementId, property });
+                var body = JsonSerializer.SerializeToUtf8Bytes(new { id = ++id, method, targetId, elementId, property, routed, trace });
                 await client.WriteAsync(BitConverter.GetBytes(body.Length), stop.Token);
                 await client.WriteAsync(body, stop.Token);
                 byte[] header = new byte[4];

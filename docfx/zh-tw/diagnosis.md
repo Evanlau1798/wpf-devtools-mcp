@@ -287,7 +287,7 @@ WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 
 
 ## 追蹤一種路由事件
 
-選取可見元素。WPF 連線須提供 `routedEvents`，可追蹤已註冊的事件。WinUI 3 須提供 `traceRoutedEvents` 並透過 SDK 按名稱選取元素。SDK 接受 `BringIntoViewRequested`、`Tapped`、`PreviewKeyDown`、`KeyDown`、`PreviewKeyUp` 或 `KeyUp`。如有 `focusRoutes`，可在預期接收焦點的元素追蹤 `GettingFocus`，或在原先持有焦點的元素追蹤 `LosingFocus`。逐筆比較已處理旗標 `handled` 和取消旗標 `cancel`。祖先仍可改變兩者，請在應用程式核對最終焦點。追蹤本身不會移動焦點。請先更新 Server，舊版會拒絕新版 SDK 的連線。只有原始來源正是選取實例的事件才會記錄，所以點到按鈕範本內的子元素時可能看不到紀錄。
+選取可見元素。WPF 連線須提供 `routedEvents` 或 `passiveEvents`（.NET 8），可追蹤已註冊的事件。WinUI 3 須提供 `traceRoutedEvents` 並透過 SDK 按名稱選取元素。SDK 接受 `BringIntoViewRequested`、`Tapped`、`PreviewKeyDown`、`KeyDown`、`PreviewKeyUp` 或 `KeyUp`。如有 `focusRoutes`，可在預期接收焦點的元素追蹤 `GettingFocus`，或在原先持有焦點的元素追蹤 `LosingFocus`。逐筆比較已處理旗標 `handled` 和取消旗標 `cancel`。祖先仍可改變兩者，請在應用程式核對最終焦點。追蹤本身不會移動焦點。請先更新 Server，舊版會拒絕新版 SDK 的連線。只有原始來源正是選取實例的事件才會記錄，所以點到按鈕範本內的子元素時可能看不到紀錄。
 
 **重新查詢 WPF 視覺樹或摘要前，先停止追蹤並讀完最後一批紀錄。** 開始新的 `get_visual_tree` 查詢（含子樹）或呼叫 `get_ui_summary` 會結束追蹤並捨棄未讀紀錄。沿用舊 `subscriptionId` 會得到 `StaleSubscription`。這兩種查詢也會撤銷尚未使用的 `dispatchId`（`StaleDispatch`）。請重新選取元素，再呼叫 `get_event_handlers` 取得新代號。以有效游標接續讀取同一棵樹不會重設這些代號。
 
@@ -299,7 +299,7 @@ WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 
 
 **WinUI 3 註冊清單。** 有 `registeredHandlers` 能力時，先以 `sdkName` 選取元素，再呼叫 `get_event_handlers`，例如指定 `eventName="BringIntoViewRequested"`。也支援 Tapped、KeyDown、KeyUp、PreviewKeyDown、PreviewKeyUp。如有 `focusRoutes`，還可查詢 `GettingFocus` 和 `LosingFocus`。SDK 依註冊順序列出應用程式透過 `WinUiRoutedHandler` 掛上的處理常式。例如元素載入後，在 UI 執行緒保留 `new WinUiRoutedHandler(panel, "Tapped", "OpenDetails", new TappedEventHandler(OnTapped), handledEventsToo: true)`，不要再另外掛一次。每個元素最多 48 筆，同一事件的識別鍵須唯一且不含敏感資料（ASCII 字母開頭，限英數及底線，最多 64 字元）。請在同一執行緒 Dispose，元素卸載也會解除。`scope="sdkRegistrations"` 固定回覆 `complete=false`。即使清單是空的，應用程式仍可能有其他處理常式。查詢不觸發事件，也不提供 `dispatchId`。若 WinApp 有 `eventDeclaration`，以 `name` 與 `automationId` 選取 TextBlock，再用 `get_event_handlers` 指定 `eventName="BringIntoViewRequested"` 和 `declarationOnly=true`。`attribute=Present` 或 `Absent` 只表示核實過的自閉合 XAML 標記中有無這個直接屬性，屬性可分行書寫。程式可以解除原始註冊，也可以另行新增，因此 `currentRegistration` 和 `invocation` 都是 `Unknown`。只接受簡單的處理常式識別字，不會回傳名稱。無法核實的標記回 `SourceUnavailable`。
 ## 查 WPF 路由事件
-連線列出 `routedEvents` 時，選取可見的 WPF 元素。呼叫 `get_event_handlers(targetId, elementId, eventName="Click")` 查詢已註冊事件。同名事件不只一個時，另給登錄型別的完整 `ownerType`，例如 `System.Windows.Controls.Primitives.ButtonBase`。查詢不會觸發事件。
+連線列出 `routedEvents` 或 `passiveEvents` 時，選取可見的 WPF 元素。`passiveEvents` 僅供觀察，不簽發派送代號。呼叫 `get_event_handlers(targetId, elementId, eventName="Click")` 查詢已註冊事件。同名事件不只一個時，另給登錄型別的完整 `ownerType`，例如 `System.Windows.Controls.Primitives.ButtonBase`。查詢不會觸發事件。
 
 - `handlers` 列出這個節點的註冊來源、類別、宣告型別、方法與 `handledEventsToo`。同一筆註冊可能含多個呼叫，重複註冊也會分列。分別查類別、實例、樣式、控制項模板及父模板。清單不含祖先、一般 CLR 事件及處理常式內部再呼叫的程式碼。
 - 請先看 `complete` 和 `unavailable`。目前依賴 .NET 10 WPF 內部結構，部分來源可能無法辨識，例如 ContentPresenter 的模板。註冊表忙碌或無法存取時可能回報錯誤，超過 48 筆則拒絕。部分清單即使空白也不能證明沒有註冊。無法從清單判斷實際執行者。

@@ -258,6 +258,8 @@ For all three connection modes, check `capabilities` in the `connect` result. Wi
 
 For a selected element, check `dpValueSource` and `dpMetadata` separately. Pass the same `targetId`, `elementId` and `propertyName` (for example `Width` or `Grid.Row`) to `get_dp_value_source` and `get_dp_metadata`. Compare the winning source and current value with the type’s default. A bound Width can be 121 while its default is NaN. Both queries use the compatibility catalog. Object values such as Content are withheld. No edit ID is issued. Upgrade the server before the SDK.
 
+With `passiveEvents`, use `get_event_handlers` and `trace_routed_events` on a visible selection. For example, check `eventName="Click"` on a button, then trace the same event while the app runs. Registrations and observed callbacks can differ. The .NET 8 profile never issues a `dispatchId` or supports `fire_routed_event`. Update the server first. An older server can return `StaleTarget` when connecting to the new .NET 8 SDK. An older SDK may connect without `passiveEvents`.
+
 With `modelCommands`, call `get_commands(targetId, elementId)` to list public command properties, including unbound ones. Page with `nextOffset`. On .NET 8, `NotEvaluated` means that the getter and CanExecute have not run. No evaluation or execution IDs are offered.
 
 With `commands`, call `get_ui_summary(targetId, kind="commands")` and use a returned button ID with `get_interaction_readiness` to check the binding path and status. With `boundText`, use `kind="boundText"` and pass a named TextBlock ID to `get_binding` for the target text and simple path. Each summary replaces earlier selections. Unresolved sources may provide only binding metadata once. .NET 8 does not offer source reads.

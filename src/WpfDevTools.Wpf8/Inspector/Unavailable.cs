@@ -2,7 +2,7 @@ using System.Windows;
 
 namespace WpfDevTools.Inspector;
 
-// The .NET 10 event and property registries use different locks and table layouts.
+// The .NET 10 property registry uses a different lock and table layout.
 // Keep the shared callers fail-closed, even behind the profile's method check.
 internal static class WpfRegistrations
 {
@@ -16,20 +16,4 @@ internal static class WpfRegistrations
     }
 
     internal static string Verify(Entry[] prior, CancellationToken token) => "PropertyRegistryUnavailable";
-}
-
-public sealed partial class WindowInspection
-{
-    private static string FindEvent(string name, string? owner, string unavailable, out RoutedEvent selected)
-    {
-        selected = null!;
-        return unavailable;
-    }
-
-    private static RoutedReport ReadHandlers(FrameworkElement element, RoutedQuery request,
-        CancellationToken cancellation, out RoutedEvent? signal)
-    {
-        signal = null;
-        return new("EventsUnavailable");
-    }
 }

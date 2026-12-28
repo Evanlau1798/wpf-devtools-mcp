@@ -32,7 +32,7 @@ internal sealed partial class PreviewSession
                 return Report(await winSdk.Trace(item.Generation, query, limit), true);
             }, token, fromSdk: true);
         }
-        if (!wpfEvents) return Failure("Unsupported", "Use an Inspector with routedEvents.");
+        if (!wpfEvents) return Failure("Unsupported", "Use an Inspector with routedEvents or passiveEvents.");
         if (!ModelPages.Key(elementId)) return Failure("InvalidElement", "Use a current element ID.");
         if (pipe == null || selected?.IsCurrent() != true)
         {

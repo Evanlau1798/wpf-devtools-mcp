@@ -6,6 +6,39 @@ namespace WpfDevTools.Tests.Unit;
 public class Wpf8ProfileTests
 {
     [Fact]
+    public void PassiveInventoryRejectsDispatchIdsAndHandshakeFields()
+    {
+        var reply = new InspectionResponse(2, Guid.NewGuid(), Events: new RoutedReport("Observed"));
+        Assert.True(Mcp.Server.PreviewSession.ValidEventReply("eventHandlers", reply, true));
+        Assert.False(Mcp.Server.PreviewSession.ValidEventReply("traceRoute", reply, true));
+        Assert.False(Mcp.Server.PreviewSession.ValidEventReply("eventHandlers", reply with { PassiveEvents = true }, true));
+        var grant = reply with { Events = reply.Events! with { DispatchId = Guid.NewGuid().ToString("N") } };
+        Assert.False(Mcp.Server.PreviewSession.ValidEventReply("eventHandlers", grant, true));
+        Assert.True(Mcp.Server.PreviewSession.ValidEventReply("eventHandlers", grant, false));
+    }
+
+    [Fact]
+    public void PassiveEventsAreAnExplicitOptInForEachMode()
+    {
+        var target = Guid.NewGuid();
+        foreach (var old in new[] {
+            InspectionProtocol.Wpf8Hello(target), InspectionProtocol.Wpf8Hello(target, launch: true),
+            InspectionProtocol.Wpf8Hello(target, reuse: false), InspectionProtocol.Wpf8Hello(target, reuse: true) })
+        {
+            var json = System.Text.Json.JsonSerializer.SerializeToNode(old, PipeFrame.Options)!.AsObject();
+            Assert.False(json.ContainsKey("passiveEvents"));
+            json.Add("passiveEvents", true);
+            var hello = System.Text.Json.JsonSerializer.Deserialize<InspectionResponse>(json.ToJsonString(), PipeFrame.Options)!;
+            Assert.Null(hello.RoutedEvents);
+            Assert.True(hello.PassiveEvents);
+            Assert.Equal(InspectionProtocol.Wpf8Hello(target, old.Mode == InspectionProtocol.Wpf8LaunchMode,
+                old.ReusedExistingHost, passiveEvents: true), hello);
+            Assert.Equal(old.Mode, hello.Mode);
+            Assert.Equal(old.ReusedExistingHost, hello.ReusedExistingHost);
+        }
+    }
+
+    [Fact]
     public void PassiveListingDoesNotCreateOrAcceptActionIds()
     {
         var id = Guid.NewGuid();
@@ -93,6 +126,9 @@ public class Wpf8ProfileTests
     [InlineData("logical", true)]
     [InlineData("count", true)]
     [InlineData("watchProperty", true)]
+    [InlineData("traceRoute", true)]
+    [InlineData("eventHandlers", true)]
+    [InlineData("raiseEvent", false)]
     [InlineData("bindings", true)]
     [InlineData("validation", false)]
     [InlineData("updateBinding", false)]

@@ -45,7 +45,8 @@ internal static class InspectionSession
             pending = ReceiveAsync();
 #if NET8_0
             await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId, debugLaunch, attachedReuse,
-                catalogBindings: true, booleanWatches: true, catalogProperties: true, passiveSummaries: true, windowTitles: true))
+                catalogBindings: true, booleanWatches: true, catalogProperties: true, passiveSummaries: true,
+                windowTitles: true, passiveEvents: true))
                 .ConfigureAwait(false);
             const bool offerSourceRead = false;
 #else

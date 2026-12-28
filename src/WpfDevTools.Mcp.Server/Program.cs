@@ -92,7 +92,7 @@ var options = new McpServerOptions
             "The image may contain visible app data. Use only for an explicit pixel request. Desktop occlusion is unknown.",
             session.Screenshot, false),
         Tool("trace_routed_events", "Observe a routed event whose OriginalSource is the selected element. WPF: " +
-            "use eventName and optional ownerType. WinUI SDK: BringIntoViewRequested, Tapped, KeyDown, KeyUp, " +
+            "use eventName and optional ownerType with routedEvents or passiveEvents (.NET 8). WinUI SDK: BringIntoViewRequested, Tapped, KeyDown, KeyUp, " +
             "PreviewKeyDown or PreviewKeyUp. With focusRoutes, GettingFocus and LosingFocus also report cancel " +
             "at each visit. Check the resulting focus separately. Start by default. For read, follow or stop repeat arguments with action, " +
             "subscriptionId and optional exclusive afterSequence. Last 64 visual ancestor callbacks, up to 60 s. " +
@@ -101,7 +101,8 @@ var options = new McpServerOptions
         Tool("get_event_handlers", "Inspect WPF routed event registrations on one element using eventName and " +
             "optionally the full registering ownerType. Includes class, instance, style and template layers. " +
             "Check unavailable. Registration does not imply execution. Use the returned dispatchId only for " +
-            "an explicitly requested synthetic event. WinUI registeredHandlers reports only app handlers attached " +
+            "an explicitly requested synthetic event. On .NET 8, passiveEvents provides no dispatch ID. " +
+            "WinUI registeredHandlers reports only app handlers attached " +
             "through WinUiRoutedHandler, never a complete list or a dispatch ID. With focusRoutes include " +
             "GettingFocus or LosingFocus. WinApp eventDeclaration: " +
             "select a TextBlock by name and automationId, then ask for BringIntoViewRequested with " +

@@ -63,6 +63,7 @@ public sealed partial class WindowInspection
 
             var inventory = ReadHandlers(field, request, cancellation, out var signal);
             if (!Current()) return stale;
+#if !NET8_0
             if (inventory is { Status: "Observed", Unavailable.Length: 0 } &&
                 signal?.HandlerType == typeof(RoutedEventHandler) &&
                 signal != FrameworkElement.LoadedEvent && signal != FrameworkElement.UnloadedEvent)
@@ -80,6 +81,7 @@ public sealed partial class WindowInspection
                 timer.Start();
                 return inventory with { DispatchId = key };
             }
+#endif
             return inventory;
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or AccessViolationException))

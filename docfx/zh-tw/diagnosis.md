@@ -302,8 +302,8 @@ WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 
 連線列出 `routedEvents` 或 `passiveEvents` 時，選取可見的 WPF 元素。`passiveEvents` 僅供觀察，不簽發派送代號。呼叫 `get_event_handlers(targetId, elementId, eventName="Click")` 查詢已註冊事件。同名事件不只一個時，另給登錄型別的完整 `ownerType`，例如 `System.Windows.Controls.Primitives.ButtonBase`。查詢不會觸發事件。
 
 - `handlers` 列出這個節點的註冊來源、類別、宣告型別、方法與 `handledEventsToo`。同一筆註冊可能含多個呼叫，重複註冊也會分列。分別查類別、實例、樣式、控制項模板及父模板。清單不含祖先、一般 CLR 事件及處理常式內部再呼叫的程式碼。
-- 請先看 `complete` 和 `unavailable`。目前依賴 .NET 10 WPF 內部結構，部分來源可能無法辨識，例如 ContentPresenter 的模板。註冊表忙碌或無法存取時可能回報錯誤，超過 48 筆則拒絕。部分清單即使空白也不能證明沒有註冊。無法從清單判斷實際執行者。
-- 使用者明確要求合成派送時，才能在 60 秒內沿用相同參數及取得的 `dispatchId` 呼叫 `fire_routed_event`。每次查詢都會取代上次的派送代號。只有清單完整且採用一般 `RoutedEventHandler` 的事件才可能提供代號。Loaded、Unloaded 和需要專用引數的事件不提供。
+- 請先看 `complete` 和 `unavailable`。在 .NET 8 及 .NET 10 上，查詢都依賴 WPF 內部註冊表，部分來源可能無法辨識，例如 ContentPresenter 的模板。註冊表忙碌或無法存取時可能回報錯誤，超過 48 筆則拒絕。部分清單即使空白也不能證明沒有註冊。無法從清單判斷實際執行者。
+- 使用者明確要求合成派送時，才能在 60 秒內沿用相同參數及取得的 `dispatchId` 呼叫 `fire_routed_event`。每次查詢都會取代上次的派送代號。只有在 .NET 10 上，清單完整且事件採用一般 `RoutedEventHandler` 時才可能提供代號。Loaded、Unloaded 和需要專用引數的事件不提供。
 - 工具以選定元素為來源呼叫一次 `RaiseEvent`，可執行應用處理常式及造成不可逆的影響。`Raised` 表示派送已返回，`handled` 為最後處理狀態。這項操作無法模擬真實輸入或證明命令執行。中斷後應另行查證，勿自動重送。
 
 本版 WinUI 3 未提供這兩項操作。

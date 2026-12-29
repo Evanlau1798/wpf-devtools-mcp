@@ -9,6 +9,20 @@ internal sealed partial class PreviewSession
 {
     private bool wpfWatches;
     private bool wpfBooleanWatches;
+    private bool wpfVisibilityWatches;
+
+    private static bool ValidWatchCapabilities(InspectionResponse reply) =>
+        (reply.BooleanWatches == null || reply.BooleanWatches == true && reply.PropertyWatches == true) &&
+        (reply.VisibilityWatches == null || reply.VisibilityWatches == true && reply.PropertyWatches == true);
+
+    private string[] WatchCapabilities(InspectionResponse reply, string[] capabilities)
+    {
+        wpfBooleanWatches = reply.BooleanWatches == true;
+        if (wpfBooleanWatches) capabilities = [.. capabilities, "watchBooleanChanges"];
+        wpfVisibilityWatches = reply.VisibilityWatches == true;
+        if (wpfVisibilityWatches) capabilities = [.. capabilities, "watchVisibilityChanges"];
+        return capabilities;
+    }
 
     public Task<CallToolResult> WatchProperty(string targetId, string elementId, string propertyName,
         CancellationToken cancellationToken, string action = "start", string? subscriptionId = null,
@@ -25,6 +39,8 @@ internal sealed partial class PreviewSession
             return Failure("InvalidWatch", "Use a listed property. Start without a subscription. Read or stop with its ID and a nonnegative cursor.");
         if (request.IsBoolean && !(HasWinUi ? winSdk?.BooleanWatches == true : wpfBooleanWatches))
             return Failure("Unsupported", "Use a provider with watchBooleanChanges.");
+        if (request.IsVisibility && !(HasWinUi ? winSdk?.VisibilityWatches == true : wpfVisibilityWatches))
+            return Failure("Unsupported", "Use a provider with watchVisibilityChanges.");
         if (HasWinUi)
         {
             if (winSdk?.PropertyWatches != true)
@@ -49,7 +65,7 @@ internal sealed partial class PreviewSession
 
         CallToolResult Report(WatchReply reply, string source)
         {
-            if (!reply.Valid(request)) throw new InvalidDataException();
+            if (!reply.Valid(request, winUi: source == "sdk")) throw new InvalidDataException();
             if (reply.Changes == null) return Failure(reply.Status, reply.Status switch
             {
                 "WatchActive" => "Stop the active subscription or wait for expiry.",
@@ -61,15 +77,14 @@ internal sealed partial class PreviewSession
             Observe(false, reply.Status, reply.SubscriptionId!,
                 (action, ct) => Watch(targetId, elementId, propertyName, reply.SubscriptionId, action, 0, ct));
 #endif
-            double initial = reply.Initial!.Value;
             return Result(new
             {
                 success = true, source, targetId, elementId, propertyName, reply.Status, reply.SubscriptionId,
-                initial = request.IsBoolean ? initial == 1 : double.IsFinite(initial) ? (object)initial : double.IsNaN(initial) ? "NaN" : "Infinity",
+                initial = reply.Initial!.Value.JsonValue(request.IsBoolean),
                 reply.ElapsedMs, lifetimeMs = WatchHistory.Lifetime, capacity = WatchHistory.Capacity,
                 reply.LastSequence, reply.Missed,
-                changes = request.IsBoolean ? (object)reply.Changes.Select(change =>
-                    new { change.Sequence, change.ElapsedMs, value = change.Value == 1 }).ToArray() : reply.Changes
+                changes = reply.Changes.Select(change =>
+                    new { change.Sequence, change.ElapsedMs, value = change.Value.JsonValue(request.IsBoolean) }).ToArray()
             });
         }
     }

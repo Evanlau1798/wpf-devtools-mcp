@@ -74,13 +74,14 @@ internal sealed partial class WinUiElements
         return match == null ? (null, "FieldNotFound") : (match, null);
     }
 
-    private bool Visible(FrameworkElement element)
+    private bool Visible(FrameworkElement element, bool allowSelfHidden = false)
     {
         if (!element.IsLoaded || !ReferenceEquals(element.XamlRoot, root.XamlRoot)) return false;
         DependencyObject? node = element;
         for (int i = 0; node != null && i < 128; i++)
         {
-            if (node is UIElement ui && (ui.Visibility != Visibility.Visible || !(ui.Opacity > 0))) return false;
+            if (node is UIElement ui && (!(ui.Opacity > 0) ||
+                (i != 0 || !allowSelfHidden) && ui.Visibility != Visibility.Visible)) return false;
             if (ReferenceEquals(node, root)) return true;
             node = VisualTreeHelper.GetParent(node);
         }

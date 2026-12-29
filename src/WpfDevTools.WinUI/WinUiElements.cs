@@ -242,10 +242,17 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
             var reply = request with { Watch = null, History = new WatchReply("StaleElement") };
             if (active == null || active.Session != request.Session || active.Generation != request.Generation ||
                 connected?.Invoke() != true) return reply;
-            if (active.Current())
+            var watch = request.Watch!;
+            bool continued = watch.IsVisibility && watch.Action != "start" && active.Observer.IsVisibility;
+            bool Current() => continued ? active.CurrentVisibilityRequest() : active.Current();
+            if (Current())
             {
-                var result = active.Observer.Execute(request.Watch!);
-                if (active.Current()) return reply with { History = result };
+                var result = active.Observer.Execute(watch);
+                if (connected() && Current())
+                {
+                    if (result.Status == "stopped" && active.VisibilityOnly) Release(request.Session);
+                    return reply with { History = result };
+                }
             }
             Release(request.Session);
             return reply;
@@ -301,7 +308,7 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         return request with { Error = "StaleElement" };
     }
 
-    private sealed class Selection : IDisposable
+    private sealed partial class Selection : IDisposable
     {
         private readonly WinUiElements owner;
         private readonly FrameworkElement element;
@@ -341,8 +348,9 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
             // During dispatch, use the exact source and the selection's invalidation
             // callbacks. Searching unrelated subtrees here can stall every route node.
             Route = new(element, owner.Root, () => ReferenceEquals(this, owner.selected) &&
-                Environment.TickCount64 - started < Lifetime && element.IsLoaded && owner.IsCurrent());
-            Observer = new(element, CurrentInstance);
+                !VisibilityOnly && Environment.TickCount64 - started < Lifetime && element.IsLoaded && owner.IsCurrent());
+            Observer = new(element, visibility => visibility ? CurrentVisibility() : CurrentInstance(),
+                () => { if (VisibilityOnly) Invalidate(); }, ObserveVisibilityContext);
             Retention = new(element, CurrentInstance);
             try
             {
@@ -371,18 +379,6 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
             {
                 Dispose();
                 throw;
-            }
-        }
-
-        private void Watch(DependencyObject node, DependencyProperty property) =>
-            watches.Add((node, property, node.RegisterPropertyChangedCallback(property, Changed)));
-
-        private void Changed(DependencyObject node, DependencyProperty property)
-        {
-            if (property == FrameworkElement.NameProperty || property == ContentControl.ContentProperty ||
-                !owner.Visible(element))
-            {
-                if (ReferenceEquals(this, owner.selected)) owner.Release(endRows: true);
             }
         }
 
@@ -457,34 +453,17 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
 
         internal PublishedGeometry? Measure(FrameworkElement root) => WinUiGeometry.Read(element, root, Generation);
 
-        // The ID identifies the selected instance. Retention never resolves another name.
-        internal bool ListOnly => element is ListView or ListBox or ComboBox;
-        internal bool CurrentList() => ListOnly && HasLivePath() &&
-            ReferenceEquals(owner.Find(name, out _, listsOnly: true).Element, element);
-        internal bool CurrentVisual() => items == null ? CurrentInstance() : CurrentForScroll();
-        internal bool CurrentInstance() => !ListOnly && items == null && HasLivePath();
-
-        private bool HasLivePath() => ReferenceEquals(this, owner.selected) &&
-            Environment.TickCount64 - started < Lifetime && owner.IsCurrent() &&
-            element.Name == name && context.Current() && owner.Visible(element);
-
-        internal bool Current() => items == null && CurrentForScroll();
-
-        internal bool CurrentForScroll() => !ListOnly && HasLivePath() &&
-            (items == null || rowIndex >= 0 && RealizedIndex(items, element) == rowIndex) &&
-            ReferenceEquals(owner.Find(name, out var source).Element, element) && ReferenceEquals(source, items);
-
         public void Dispose()
         {
             timer.Stop();
             timer.Tick -= Expired;
             lease?.Dispose();
+            Observer.Dispose();
             foreach (var watch in watches)
                 watch.Node.UnregisterPropertyChangedCallback(watch.Property, watch.Token);
             watches.Clear();
             Route.Dispose();
             Retention.Dispose();
-            Observer.Dispose();
             context.Dispose();
             Outline.Clear();
         }

@@ -63,6 +63,7 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BooleanWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchRequest? Watch = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? VisibilityWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BindingUpdated? Updated = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? XamlSnippets = null,
@@ -124,8 +125,10 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool layoutValues = false, bool registeredHandlers = false, bool listBindings = false, bool bindingRows = false,
         bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false,
         bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false,
-        bool booleanProperties = false, bool thicknessProperties = false, bool repeaterVisualRows = false)
+        bool booleanProperties = false, bool thicknessProperties = false, bool repeaterVisualRows = false,
+        bool visibilityWatches = false)
     {
+        if (VisibilityWatches != null) return false;
         if (Method == "selectRepeaterRow")
             return elementsAvailable && visualSubtrees && repeaterVisualRows && RepeaterRowQuery();
         if (RealizedIndex != null || RepeaterVisualRows != null) return false;
@@ -177,7 +180,8 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         if (Method == "watchProperty")
             return elementsAvailable && watchesAvailable && Generation > 0 && Duration == null && Command == null &&
                 RootKey == null && ValidationKey == null && SdkName == null && PropertyName == null &&
-                ModelRead == null && Edit == null && Update == null && Watch?.Valid() == true;
+                ModelRead == null && Edit == null && Update == null && Watch?.Valid() == true &&
+                (!Watch.IsVisibility || visibilityWatches);
         if (Watch != null) return false;
         if (Method == "updateBinding")
             return elementsAvailable && dataAvailable && updatesAvailable && Generation > 0 && Duration == null &&
@@ -262,6 +266,8 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         if (Version != request.Version || Id != request.Id || Method != request.Method ||
             Registration != request.Registration || Session == Guid.Empty || Method != "connect" && Session != request.Session ||
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
+        if (VisibilityWatches != null && (Method != "connect" || VisibilityWatches != true || PropertyWatches != true))
+            return false;
         if (Method == "selectRepeaterRow") return RepeaterRowResponse(request);
         if (RealizedIndex != null || RepeaterVisualRows != null &&
             (Method != "connect" || RepeaterVisualRows != true || NamedElements != true || VisualSubtrees != true))
@@ -378,7 +384,7 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&
                 Validation == null && Geometry == null && Duration == null && Status == null && Error == null &&
                 CommandResult == null && Reading == null && Edited == null && Updated == null &&
-                request.Watch != null && History?.Valid(request.Watch) == true;
+                request.Watch != null && History?.Valid(request.Watch, winUi: true) == true;
         if (History != null) return false;
         if (Method == "updateBinding")
             return Generation == request.Generation && Binding == null && Model == null && StateGroups == null &&

@@ -171,11 +171,12 @@ public sealed partial class McpProcessTests
     }
 
     [WpfTheory]
-    [InlineData("streamable", "2026-07-28")]
-    [InlineData("streamable", "2025-11-25")]
-    [InlineData("streamable", "2025-06-18")]
-    [InlineData("sse", "2024-11-05")]
-    public async Task LocalHttpUsesOnlyOneSelectedWindowAndOwner(string mode, string version)
+    [InlineData("streamable", "2026-07-28", false)]
+    [InlineData("streamable", "2025-11-25", false)]
+    [InlineData("streamable", "2025-06-18", false)]
+    [InlineData("sse", "2024-11-05", false)]
+    [InlineData("streamable", "2026-07-28", true)]
+    public async Task LocalHttpUsesOnlyOneSelectedWindowAndOwner(string mode, string version, bool visibility)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = limit.Token;
@@ -248,9 +249,10 @@ public sealed partial class McpProcessTests
             string? targetId = owner.GetProperty("targetId").GetString();
             var tree = await Call("get_visual_tree",new { targetId,filter="StackPanel" });
             var elementId = tree.GetProperty("nodes").EnumerateArray().Single().GetProperty("elementId").GetString();
-            const string propertyName="Width";
+            string propertyName = visibility ? "Visibility" : "Width";
             var started=await Call("watch_dp_changes",new { targetId,elementId,propertyName });
-            Assert.Equal(25,started.GetProperty("initial").GetInt32());
+            if (visibility) Assert.Equal("Visible", started.GetProperty("initial").GetString());
+            else Assert.Equal(25, started.GetProperty("initial").GetInt32());
             var subscriptionId=started.GetProperty("subscriptionId").GetString();
             var packet = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
             await using var listener = client.RegisterNotificationHandler("notifications/wpf-devtools/changes",(message,_) =>
@@ -258,13 +260,24 @@ public sealed partial class McpProcessTests
                 packet.TrySetResult(JsonSerializer.SerializeToElement(message.Params, JsonSerializerOptions.Web));
                 return ValueTask.CompletedTask;
             });
-            field.Width=55;
-            field.Width=25;
+            if (visibility)
+            {
+                field.Visibility = Visibility.Collapsed;
+                field.Visibility = Visibility.Visible;
+                field.Visibility = Visibility.Hidden;
+            }
+            else
+            {
+                field.Width = 55;
+                field.Width = 25;
+            }
             var notification=await Call("watch_dp_changes",new { targetId,elementId,propertyName,action="follow",subscriptionId,afterSequence=0 });
             Assert.Equal(1,notification.GetProperty("notificationCount").GetInt32());
             var body=await packet.Task.WaitAsync(token);
             Assert.Equal(subscriptionId,body.GetProperty("subscriptionId").GetString());
-            Assert.Equal(new[] { 55,25 },body.GetProperty("changes").EnumerateArray().Select(x=>x.GetProperty("value").GetInt32()));
+            var values = body.GetProperty("changes").EnumerateArray().Select(x => x.GetProperty("value"));
+            if (visibility) Assert.Equal(new[] { "Collapsed", "Visible", "Hidden" }, values.Select(x => x.GetString()));
+            else Assert.Equal(new[] { 55, 25 }, values.Select(x => x.GetInt32()));
 
             if (old)
             {

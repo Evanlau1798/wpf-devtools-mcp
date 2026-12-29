@@ -105,7 +105,7 @@ internal sealed partial class PreviewSession : IDisposable
                 limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
                     reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
                     reply.CatalogBindings == true, reply.BooleanWatches == true, reply.CatalogProperties == true,
-                    reply.PassiveSummaries == true, reply.WindowTitles == true, reply.PassiveEvents == true) ||
+                    reply.PassiveSummaries == true, reply.WindowTitles == true, reply.PassiveEvents == true, reply.VisibilityWatches == true) ||
                 !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null ||
                     reply.PassiveSummaries != null || reply.PassiveEvents != null) ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
@@ -118,7 +118,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.BindingStatuses != null || reply.BindingStatusWatches == false ||
                 reply.BindingPartWatches != null && (reply.BindingPartWatches != true || reply.BindingStatusWatches != true) ||
                 reply.Route != null || reply.History != null || reply.PropertyWatches == false ||
-                reply.BooleanWatches != null && (reply.BooleanWatches != true || reply.PropertyWatches != true) ||
+                !ValidWatchCapabilities(reply) ||
                 reply.Events != null || reply.RoutedEvents == false ||
                 reply.Frames != null || reply.RenderStats == false ||
                 reply.Retention != null || reply.BindingRetention == false ||
@@ -187,8 +187,7 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfBindingStatuses) capabilities = [.. capabilities, "watchBindingStatus"];
             wpfBindingParts = reply.BindingPartWatches == true;
             if (wpfBindingParts) capabilities = [.. capabilities, "watchBindingPart"];
-            wpfBooleanWatches = reply.BooleanWatches == true;
-            if (wpfBooleanWatches) capabilities = [.. capabilities, "watchBooleanChanges"];
+            capabilities = WatchCapabilities(reply, capabilities);
             wpfEvents = reply.RoutedEvents == true || reply.PassiveEvents == true;
             if (wpfEvents) capabilities = [.. capabilities, limited ? "passiveEvents" : "routedEvents"];
             wpfFrames = reply.RenderStats == true;
@@ -337,7 +336,7 @@ internal sealed partial class PreviewSession : IDisposable
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
             reply.BindingPartWatches != null || reply.BindingStatusWatches != null ||
             (method == "watchBinding") != (reply.BindingStatuses != null) ||
-            reply.PropertyWatches != null || reply.BooleanWatches != null || (method == "watchProperty") != (reply.History != null) ||
+            reply.PropertyWatches != null || reply.BooleanWatches != null || reply.VisibilityWatches != null || (method == "watchProperty") != (reply.History != null) ||
             !ValidEventReply(method, reply, wpf8) ||
             reply.RenderStats != null || (method == "renderStats") != (reply.Frames != null) ||
             reply.BindingRetention != null || (method is "retention" or "rowRetention") != (reply.Retention != null) ||
@@ -448,7 +447,7 @@ internal sealed partial class PreviewSession : IDisposable
         wpfWatches = false;
         wpfBindingStatuses = false;
         wpfBindingParts = false;
-        wpfBooleanWatches = false;
+        wpfBooleanWatches = wpfVisibilityWatches = false;
         wpfEvents = false;
         wpfFrames = false;
         wpfRetention = false;

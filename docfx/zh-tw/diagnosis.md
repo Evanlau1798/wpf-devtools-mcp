@@ -252,9 +252,9 @@ WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 
 
 呼叫 `invalidate_layout(targetId, elementId)`。WPF 省略元素時作用於已連線視窗。WinUI 3 需要支援 `invalidateLayout` 的開發 SDK 及以 `sdkName` 選定的元素。工具只呼叫一次 `InvalidateMeasure`。收到 `Requested` 後，等待正常排版，再以 `get_layout_info` 查詢原元素。框架可能合併請求，重算後尺寸也可能相同。若收到 `LayoutInterrupted` 或失聯，請先核對畫面，勿自動重送。 WPF 版面要求可指定已載入且透明度為零的元素。
 
-## 監看數值或布林屬性
+## 監看相依性屬性
 
-連線列出 `watchDpChanges` 時，可用 `watch_dp_changes` 監看單一元素。WPF 使用目前樹或摘要的元素代號。WinUI 3 以 `sdkName` 選取 SDK 內的具名元素。可選 `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight` 或 `Opacity`。自動尺寸會顯示為 `"NaN"`，無上限會顯示為 `"Infinity"`。 若有 `watchBooleanChanges`，也能監看 `IsEnabled`（WinUI 僅限 `Control`）或 `IsHitTestVisible`。初始值和後續值都是 JSON 布林值，值改變時才增加序號。`true` 仍可能受到祖先或遮擋影響。布林監看請搭配同版 Server 與 SDK。新版 Server 仍可使用舊版的數值監看。
+連線列出 `watchDpChanges` 時，可用 `watch_dp_changes` 監看單一元素。WPF 使用目前樹或摘要的元素代號。WinUI 3 以 `sdkName` 選取 SDK 內的具名元素。可選 `Width`、`Height`、`MinWidth`、`MinHeight`、`MaxWidth`、`MaxHeight` 或 `Opacity`。自動尺寸會顯示為 `"NaN"`，無上限會顯示為 `"Infinity"`。 若有 `watchBooleanChanges`，也能監看 `IsEnabled`（WinUI 僅限 `Control`）或 `IsHitTestVisible`。初始值和後續值都是 JSON 布林值，值改變時才增加序號。`true` 仍可能受到祖先或遮擋影響。布林監看請搭配同版 Server 與 SDK。新版 Server 仍可使用舊版的數值監看。若有 `watchVisibilityChanges`，也能[監看選定元素的 `Visibility` 相依性屬性](reference/tools/index.md#監看-visibility)。
 
 1. 呼叫 `watch_dp_changes(targetId, elementId, propertyName="Width")`，保留回傳的 `subscriptionId` 及初始值 `initial`。同一視窗連線同時只保留一筆生效值訂閱。 尺寸沒變時也能另行[監看綁定狀態與回退值](reference/tools/index.md#尺寸不變時如何判讀綁定)。
 2. 重現問題後，沿用相同目標、元素和屬性，帶入 `action="read"`、訂閱代號及 `afterSequence=0`。之後讀取可帶入上次的 `lastSequence`。讀取不會刪除紀錄，超前的序號會被拒絕。
@@ -295,7 +295,7 @@ WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 
 2. 重現操作。以原參數加上訂閱代號、`action="read"` 和 `afterSequence=0` 讀取。下次沿用上次的 `lastSequence` 作為游標。以 `action="stop"` 取回最後一批並解除監聽。
 3. 按序閱讀 `visits`。每筆代表監聽節點的一次回呼，含已處理的事件。`distance` 是沿視覺樹向上幾層，選取元素為零。`handled` 是當下的處理狀態。不收集事件內容與按鍵值。
 
-一次只追蹤一種事件，最長 60 秒，保留最近 64 筆回呼。`missed` 計算游標之後已覆寫的筆數。同一路由可能分布在不同批次。紀錄沒有逐次派送的識別碼，也無法據此判定特定應用處理常式有執行。僅監聽視覺路徑上的 UI 元素。直接事件只監聽選取元素。選取消失、逾時或中斷連線可能使未讀紀錄失效。需要通知時可用 `action="follow"`，用法見「監看數值或布林屬性」。
+一次只追蹤一種事件，最長 60 秒，保留最近 64 筆回呼。`missed` 計算游標之後已覆寫的筆數。同一路由可能分布在不同批次。紀錄沒有逐次派送的識別碼，也無法據此判定特定應用處理常式有執行。僅監聽視覺路徑上的 UI 元素。直接事件只監聽選取元素。選取消失、逾時或中斷連線可能使未讀紀錄失效。需要通知時可用 `action="follow"`，用法見「監看相依性屬性」。
 
 **WinUI 3 註冊清單。** 有 `registeredHandlers` 能力時，先以 `sdkName` 選取元素，再呼叫 `get_event_handlers`，例如指定 `eventName="BringIntoViewRequested"`。也支援 Tapped、KeyDown、KeyUp、PreviewKeyDown、PreviewKeyUp。如有 `focusRoutes`，還可查詢 `GettingFocus` 和 `LosingFocus`。SDK 依註冊順序列出應用程式透過 `WinUiRoutedHandler` 掛上的處理常式。例如元素載入後，在 UI 執行緒保留 `new WinUiRoutedHandler(panel, "Tapped", "OpenDetails", new TappedEventHandler(OnTapped), handledEventsToo: true)`，不要再另外掛一次。每個元素最多 48 筆，同一事件的識別鍵須唯一且不含敏感資料（ASCII 字母開頭，限英數及底線，最多 64 字元）。請在同一執行緒 Dispose，元素卸載也會解除。`scope="sdkRegistrations"` 固定回覆 `complete=false`。即使清單是空的，應用程式仍可能有其他處理常式。查詢不觸發事件，也不提供 `dispatchId`。若 WinApp 有 `eventDeclaration`，以 `name` 與 `automationId` 選取 TextBlock，再用 `get_event_handlers` 指定 `eventName="BringIntoViewRequested"` 和 `declarationOnly=true`。`attribute=Present` 或 `Absent` 只表示核實過的自閉合 XAML 標記中有無這個直接屬性，屬性可分行書寫。程式可以解除原始註冊，也可以另行新增，因此 `currentRegistration` 和 `invocation` 都是 `Unknown`。只接受簡單的處理常式識別字，不會回傳名稱。無法核實的標記回 `SourceUnavailable`。
 ## 查 WPF 路由事件

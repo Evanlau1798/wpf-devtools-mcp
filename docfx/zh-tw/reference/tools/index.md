@@ -44,7 +44,7 @@
 | `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
 | `find_binding_leaks` | `targetId`、`elementId`、`propertyName`，可選 `action`、`observationId`、`threshold`、`processId`、`sampleRows` | 取樣指定 WPF 或 WinUI 3 SDK 綁定的來源留存情況，預設門檻 100 個。重新整理 WPF 摘要或視覺樹前須先停止預設定時觀察。若連線提供 `bindingRows`，每次可傳 `sampleRows=true`，換列後重新選取同一個控制項。WinUI 用同一個 `sdkName` 直接重選，改選其他欄位會結束觀察，清單自動產生的列不適用。這個模式只在呼叫時取樣。 |
 | `watch_binding_status` | `targetId`、`elementId`、`propertyName`，選填 `bindingPartId`、`action`、`subscriptionId`、`afterSequence` | 在 WPF .NET 10 [監看綁定狀態與回退值](#尺寸不變時如何判讀綁定)，限單一本機綁定或選定的子綁定。 |
-| `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一屬性的監看。有 `watchBooleanChanges` 時可監看 `IsEnabled`（WinUI 僅限 Control）和 `IsHitTestVisible`。用 `follow` 接收通知。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆紀錄。持續通知見 [舊版 SSE 訂閱](#透過舊版-sse-接收更新)、[2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
+| `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一屬性的監看。有 `watchBooleanChanges` 時可監看 `IsEnabled`（WinUI 僅限 Control）和 `IsHitTestVisible`。另見[監看 Visibility](#監看-visibility)。用 `follow` 接收通知。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆紀錄。持續通知見 [舊版 SSE 訂閱](#透過舊版-sse-接收更新)、[2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。WinUI 提供 `focusRoutes` 時，可追蹤 `GettingFocus`、`LosingFocus` 及查詢處理常式。每筆焦點回呼記錄當時的 `handled` 和 `cancel`。用 `follow` 接收通知。最多 60 秒，保留 64 筆節點回呼。持續通知見 [舊版 SSE 訂閱](#透過舊版-sse-接收更新)、[2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `get_event_handlers` | `targetId`、`elementId`、`eventName`，可選 `ownerType`、`declarationOnly`（預設 false） | 列出 WPF 單一元素的事件註冊，或 WinUI 3 SDK 持有的部分。請查 `complete` 和 `unavailable`。WinApp 有 `eventDeclaration` 時，`declarationOnly=true` 只查所選 TextBlock 是否明寫 `BringIntoViewRequested` 屬性，不能判斷目前的註冊。 |
 | `fire_routed_event` | 相同事件查詢參數及 `dispatchId` | 合成派送一次 WPF 路由事件。會執行應用程式碼，不能代替真實輸入。 |
@@ -71,6 +71,14 @@ SDK 若公告 `booleanProperties`，可用 `sdkName` 選取內建按鈕。沿用
 SDK 公告 `thicknessProperties` 時，用 `sdkName` 選取單一內建元素。外距可用 `Margin` 或 `FrameworkElement.Margin`。內距與框線粗細要帶擁有者，按鈕用 `Control.Padding` 或 `Control.BorderThickness`，Border、Grid 或 StackPanel 則以自己的型別名稱作前綴。`Grid.Padding` 屬於 Grid 本身。
 
 例如對同一按鈕的 `Control.Padding` 查 `get_dp_metadata` 和 `get_dp_value_source`。四邊值依左、上、右、下排列。登錄預設為 `[0,0,0,0]` 時，實際內距仍可能是 `[11,5,11,6]`。再用 `get_bindings` 查目前的一般綁定，勿開遞迴。查不到表達式時，勝出來源仍未知。此能力只供讀取。
+
+## 監看 Visibility
+
+若連線有 `watchVisibilityChanges`，可對已選取且當時可見的實例呼叫 `watch_dp_changes` 並指定 `propertyName="Visibility"`。初始值及各次變更都是 JSON 字串。兩個框架均回報 `"Visible"` 和 `"Collapsed"`，WPF 另有 `"Hidden"`。回傳內容是 `UIElement.Visibility` 相依性屬性的生效值。螢幕可見性、遮擋與祖先的可見性皆不在結果範圍內。
+
+即使選定元素自行隱藏或再次顯示，仍可讀取、追蹤或停止同一筆訂閱。框架回呼觀測到的同步變更依序記錄，包含同一 UI 輪次內摺疊後恢復的變更。重複值不增加序號。祖先隱藏、卸載、資料或路徑失效、重新選取、逾期和斷線都可能撤銷訂閱。WPF 排除視窗本身及 ItemsControl、ItemsPresenter 和 VirtualizingPanel 分支。WinUI 使用既有 SDK 具名元素選取方式。若選定 WinUI 元素自行隱藏，舊代號只能延續該筆訂閱。元素恢復可見後，請重新選取以使用其他操作或開始新監看。
+
+先升級 Server，再升級 SDK。新版 Server 仍會提供舊端原有的監看能力。向不支援 Visibility 的提供者提出此請求時，會收到 `Unsupported`。
 
 ## 尺寸不變時如何判讀綁定
 

@@ -67,8 +67,8 @@ public sealed class PropertyWatchWireTests
         Assert.Equal(66, result.LastSequence);
         Assert.Equal(2, result.Missed);
         Assert.False(history.Record(1.0));
-        Assert.Equal(0, result.Changes![0].Value);
-        Assert.Equal(1, result.Changes![^1].Value);
+        Assert.Equal(0, result.Changes![0].Value.Number);
+        Assert.Equal(1, result.Changes![^1].Value.Number);
     }
 
     [Fact]

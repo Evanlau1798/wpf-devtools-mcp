@@ -55,6 +55,7 @@ internal sealed record InspectionResponse(long Id, Guid TargetId, string? Error 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoutedReport? Events = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PropertyWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BooleanWatches = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? VisibilityWatches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WatchReply? History = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RouteReply? Route = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invalidation = null,
@@ -86,12 +87,12 @@ internal static class InspectionProtocol
 
     internal static InspectionResponse Wpf8Hello(Guid target, bool launch = false, bool? reuse = null,
         bool catalogBindings = false, bool booleanWatches = false, bool catalogProperties = false,
-        bool passiveSummaries = false, bool windowTitles = false, bool passiveEvents = false) =>
+        bool passiveSummaries = false, bool windowTitles = false, bool passiveEvents = false, bool visibilityWatches = false) =>
         new(1, target, Mode: reuse.HasValue ? Wpf8AttachMode : launch ? Wpf8LaunchMode : Wpf8Mode,
             ReusedExistingHost: reuse, PropertyWatches: true, BooleanWatches: booleanWatches ? true : null,
             CatalogBindings: catalogBindings ? true : null, CatalogProperties: catalogProperties ? true : null,
             PassiveSummaries: passiveSummaries ? true : null, WindowTitles: windowTitles ? true : null,
-            PassiveEvents: passiveEvents ? true : null);
+            PassiveEvents: passiveEvents ? true : null, VisibilityWatches: visibilityWatches ? true : null);
 
     internal static bool SupportsWpf8(string method) =>
         method is "windowTitle" or "ping" or "summary" or "inspect" or "count" or "tree" or "logical" or "watchProperty" or "bindings"

@@ -362,6 +362,7 @@ internal sealed class Scenario
             await CheckGeometry(client);
             await LayoutCounter.Verify(parent, client);
             await WatchChecks.Verify(parent, client, prior);
+            await VisibilityWatchChecks.Verify(parent, client, prior);
             await RouteChecks.Verify(parent, client);
             await RenderChecks.Verify(parent, client);
             await RetentionChecks.Verify(parent, client, prior);

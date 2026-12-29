@@ -46,7 +46,7 @@ internal static class InspectionSession
 #if NET8_0
             await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId, debugLaunch, attachedReuse,
                 catalogBindings: true, booleanWatches: true, catalogProperties: true, passiveSummaries: true,
-                windowTitles: true, passiveEvents: true))
+                windowTitles: true, passiveEvents: true, visibilityWatches: true))
                 .ConfigureAwait(false);
             const bool offerSourceRead = false;
 #else
@@ -54,7 +54,7 @@ internal static class InspectionSession
             string mode = attachedReuse.HasValue ? "wpf-attach" : debugLaunch ? "wpf-launch" : "wpf-sdk";
             await ReplyAsync(new(1, targetId, Mode: mode, ReusedExistingHost: attachedReuse, WindowTitles: true,
                 ModelCommands: true, CommandExecution: true, DecimalCommandParameter: true,
-                LayoutInvalidation: true, PropertyWatches: true, BooleanWatches: true, BindingStatusWatches: true,
+                LayoutInvalidation: true, PropertyWatches: true, BooleanWatches: true, VisibilityWatches: true, BindingStatusWatches: true,
                 BindingPartWatches: true,
                 RoutedEvents: true, RenderStats: true, BindingRetention: true, BindingRows: true,
                 Scrolling: true, NestedScrolling: true, ResourceReports: reports ? true : null))

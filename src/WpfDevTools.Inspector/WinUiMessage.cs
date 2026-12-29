@@ -126,12 +126,13 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
         bool nestedScrolling = false, bool buttonState = false, bool decimalCommandParameter = false,
         bool visualSubtrees = false, bool bindingSubtrees = false, bool visualCounts = false,
         bool booleanProperties = false, bool thicknessProperties = false, bool repeaterVisualRows = false,
-        bool visibilityWatches = false)
+        bool visibilityWatches = false, bool listViewVisualRows = false)
     {
         if (VisibilityWatches != null) return false;
-        if (Method == "selectRepeaterRow")
-            return elementsAvailable && visualSubtrees && repeaterVisualRows && RepeaterRowQuery();
-        if (RealizedIndex != null || RepeaterVisualRows != null) return false;
+        if (Method is "selectRepeaterRow" or "selectRealizedRow")
+            return elementsAvailable && visualSubtrees && repeaterVisualRows &&
+                (Method == "selectRepeaterRow" || listViewVisualRows) && RepeaterRowQuery();
+        if (RealizedIndex != null || RepeaterVisualRows != null || ListViewVisualRows != null) return false;
         if (Method == "windowTitle") return TitleRequest();
         if (FocusRoutes != null || ManagedRuntime != null || WindowTitles != null || Caption != null || VisualCounts != null || VisualTotal != null || BooleanProperties != null || ThicknessProperties != null) return false;
         if (IsCount) return visualCounts && visualSubtrees && elementsAvailable && CountQuery();
@@ -268,7 +269,9 @@ internal sealed partial record WinUiMessage(int Version, long Id, Guid Registrat
             ValidationKey != null || CustomValidation != null && (Method != "connect" || CustomValidation != true)) return false;
         if (VisibilityWatches != null && (Method != "connect" || VisibilityWatches != true || PropertyWatches != true))
             return false;
-        if (Method == "selectRepeaterRow") return RepeaterRowResponse(request);
+        if (Method is "selectRepeaterRow" or "selectRealizedRow") return RepeaterRowResponse(request);
+        if (ListViewVisualRows != null && (Method != "connect" || ListViewVisualRows != true || RepeaterVisualRows != true))
+            return false;
         if (RealizedIndex != null || RepeaterVisualRows != null &&
             (Method != "connect" || RepeaterVisualRows != true || NamedElements != true || VisualSubtrees != true))
             return false;

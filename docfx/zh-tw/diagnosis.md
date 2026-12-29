@@ -29,7 +29,7 @@
 
 ## 定位同名控制項
 
-1. 呼叫 `get_visual_tree(targetId, pageSize=32)`。WPF 從視窗開始，WinApp 從已連線的 DevTools Surface 開始。WinUI SDK 有 `visualSubtree` 時，先以 `select_winui_field` 的 `sdkName` 選取，再於首個樹查詢傳入該 `elementId`。未具名且已實現的 ItemsRepeater 列可用 [SDK 索引選取](reference/tools/index.md#inspect-an-unnamed-repeater-row)。同窗雙來源省略根時走 WinApp。SDK 頁面標記 `source="sdk"`，只列結構，不核發子項操作代號。遇受保護輸入或巢狀清單會停止深入，判斷缺項前請查 `relation.skipped`。實例無法核實而回覆 `TreeUnavailable` 時請重新查詢。根節點的 `index` 與 `depth` 都是 0。每頁預設 48 個節點，最多 64 個。
+1. 呼叫 `get_visual_tree(targetId, pageSize=32)`。WPF 從視窗開始，WinApp 從已連線的 DevTools Surface 開始。WinUI SDK 有 `visualSubtree` 時，先以 `select_winui_field` 的 `sdkName` 選取，再於首個樹查詢傳入該 `elementId`。未具名且已實現的 ItemsRepeater 或 ListView 列可用 [SDK 索引選取](reference/tools/index.md#inspect-an-unnamed-realized-row)。同窗雙來源省略根時走 WinApp。SDK 頁面標記 `source="sdk"`，只列結構，不核發子項操作代號。遇受保護輸入或巢狀清單會停止深入，判斷缺項前請查 `relation.skipped`。實例無法核實而回覆 `TreeUnavailable` 時請重新查詢。根節點的 `index` 與 `depth` 都是 0。每頁預設 48 個節點，最多 64 個。
 2. 用 `parentIndex` 追溯各候選所在容器。若有 `nextCursor`，只帶 `targetId` 與 `cursor=nextCursor` 繼續呼叫。每個游標只可使用一次。只合併 `snapshotId` 相同的頁面。遇到 `TreeChanged` 或 `StaleCursor` 請重新查詢。
 3. 如需縮小範圍，另開查詢並指定 `elementId`、深度上限 `depth` 或型別短名 `filter`，例如 `Button`。型別須完全符合。設定 `compact=true` 會省略名稱與子節點數。篩選請用工具顯示的型別。WinUI DevTools 顯示的模板子項型別可能比應用端的 .NET 型別更具體。篩選保留前序走訪的索引，父節點可能位於其他頁或不在篩選結果內。需要追溯路徑時請保留完整結果。
 4. 非空的樹節點代號可交給 `get_visual_count` 或當作新樹的根。可見的 WPF 按鈕也能查 `get_interaction_readiness`。命令資訊仍須使用命令摘要。查文字時請使用 WPF 綁定文字摘要或以 `select_winui_field` 選取靜態 WinUI 欄位。

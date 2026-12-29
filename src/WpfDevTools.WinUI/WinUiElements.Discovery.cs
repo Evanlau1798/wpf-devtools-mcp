@@ -10,7 +10,7 @@ internal sealed partial class WinUiElements
     // A partial search cannot establish uniqueness. Do not realize templates
     // or call FindName, GetOrCreateElement or an application data provider.
     private (FrameworkElement? Element, string? Error) Find(string name, out FrameworkElement? items,
-        bool listsOnly = false, bool repeatersOnly = false)
+        bool listsOnly = false, bool rowHostsOnly = false)
     {
         items = null;
         var stack = new Stack<(DependencyObject Node, FrameworkElement? Owner)>();
@@ -23,12 +23,12 @@ internal sealed partial class WinUiElements
             remaining--;
             // A list query stops before every items host, never at a generated
             // row or a control in its template. Normal sdkName discovery is unchanged.
-            if (repeatersOnly && node is (ItemsControl or ItemsRepeater))
+            if (rowHostsOnly && node is (ItemsControl or ItemsRepeater))
             {
-                if (node is ItemsRepeater { IsLoaded: true } repeater && repeater.Name == name)
+                if (node is (ItemsRepeater or ListView) && node is FrameworkElement { IsLoaded: true } host && host.Name == name)
                 {
                     if (match != null) return (null, "AmbiguousElement");
-                    match = repeater;
+                    match = host;
                 }
                 continue;
             }
@@ -62,7 +62,7 @@ internal sealed partial class WinUiElements
                 if (owner != null) continue;
                 owner = (FrameworkElement)node;
             }
-            if (!listsOnly && !repeatersOnly && owner == null && node is FrameworkElement { IsLoaded: true } element && element.Name == name)
+            if (!listsOnly && !rowHostsOnly && owner == null && node is FrameworkElement { IsLoaded: true } element && element.Name == name)
             {
                 if (match != null) return (null, "AmbiguousElement");
                 match = element;

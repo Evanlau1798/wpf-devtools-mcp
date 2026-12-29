@@ -67,5 +67,42 @@ public sealed class RepeaterRowWireTests
         Assert.False((request with { RealizedIndex = null, Generation = 1 }).ValidResponse(request));
     }
 
+    [Fact]
+    public void CombinedRowCapabilityRequiresBothNamedVisualCapabilities()
+    {
+        var connect = new WinUiMessage(1, 1, Guid.NewGuid(), Guid.Empty, "connect");
+        var payload = JsonSerializer.SerializeToNode(connect with
+        {
+            Session = Guid.NewGuid(), NamedElements = true, VisualSubtrees = true, RepeaterVisualRows = true
+        }, PipeFrame.Options)!;
+        payload["listViewVisualRows"] = true;
+        Assert.True(Parse(payload).ValidResponse(connect));
+        payload["repeaterVisualRows"] = null;
+        Assert.False(Parse(payload).ValidResponse(connect));
+        payload["repeaterVisualRows"] = true;
+        payload["listViewVisualRows"] = false;
+        Assert.False(Parse(payload).ValidResponse(connect));
+    }
+
+    [Fact]
+    public void CombinedSelectorRequiresNegotiatedCapabilityAndStrictResponse()
+    {
+        var request = new WinUiMessage(1, 2, Guid.NewGuid(), Guid.NewGuid(), "selectRealizedRow",
+            SdkName: "Orders") { RealizedIndex = 5 };
+        Assert.False(request.ValidRequest(false, elementsAvailable: true, visualSubtrees: true, repeaterVisualRows: true));
+        bool Valid(WinUiMessage value) => value.ValidRequest(false, elementsAvailable: true,
+            visualSubtrees: true, repeaterVisualRows: true, listViewVisualRows: true);
+        Assert.True(Valid(request));
+        Assert.False(Valid(request with { RealizedIndex = -1 }));
+        Assert.False(Valid(request with { ListViewVisualRows = true }));
+        Assert.False(Valid(request with { ValidationKey = "Amount" }));
+        Assert.False(Valid(request with { RootKey = "Panel" }));
+        var reply = request with { SdkName = null, RealizedIndex = null, Generation = 2 };
+        Assert.True(reply.ValidResponse(request));
+        Assert.False((reply with { ListViewVisualRows = true }).ValidResponse(request));
+        Assert.False((reply with { Method = "selectRepeaterRow" }).ValidResponse(request));
+        Assert.True((reply with { Generation = null, Error = "AmbiguousElement" }).ValidResponse(request));
+    }
+
     private static WinUiMessage Parse(JsonNode payload) => payload.Deserialize<WinUiMessage>(PipeFrame.Options)!;
 }

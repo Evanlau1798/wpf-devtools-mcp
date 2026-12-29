@@ -10,8 +10,12 @@ internal sealed partial record WinUiMessage
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RealizedIndex { get; init; }
 
-    private bool RepeaterRowQuery() => ValidName(SdkName) && RealizedIndex >= 0 &&
-        this == new WinUiMessage(Version, Id, Registration, Session, "selectRepeaterRow", SdkName: SdkName)
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ListViewVisualRows { get; init; }
+
+    private bool RepeaterRowQuery() => Method is "selectRepeaterRow" or "selectRealizedRow" &&
+        ValidName(SdkName) && RealizedIndex >= 0 &&
+        this == new WinUiMessage(Version, Id, Registration, Session, Method, SdkName: SdkName)
             { RealizedIndex = RealizedIndex };
 
     private bool RepeaterRowResponse(WinUiMessage request) => request.RepeaterRowQuery() &&

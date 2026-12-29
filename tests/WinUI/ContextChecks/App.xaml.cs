@@ -329,6 +329,7 @@ internal sealed class Scenario
                     await ListBindingChecks.Verify(client, parent);
                     await HandlerChecks.Verify(parent, client);
                     await UnnamedRepeaterChecks.Verify(parent, client);
+                    await UnnamedListChecks.Verify(parent, client);
                     await RepeaterChecks.Verify(parent, client);
                     await ResourcePage.Verify(parent, client);
                     await TemplatePage.Verify(parent, client);

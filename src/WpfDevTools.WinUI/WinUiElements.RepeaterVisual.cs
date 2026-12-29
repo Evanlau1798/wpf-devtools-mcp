@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -8,34 +9,61 @@ namespace WpfDevTools.WinUI;
 
 internal sealed partial class WinUiElements
 {
-    private RepeaterVisualSelection? visualRow;
+    private VisualRowSelection? visualRow;
 
-    internal WinUiMessage SelectRepeaterRow(WinUiMessage request, Func<bool> connected)
+    internal WinUiMessage SelectRealizedRow(WinUiMessage request, Func<bool> connected)
     {
         Release(endRows: true);
         var reply = request with { SdkName = null, RealizedIndex = null };
-        var (element, error) = Find(request.SdkName!, out _, repeatersOnly: true);
-        if (element is not ItemsRepeater panel) return reply with { Error = error };
+        var (panel, error) = Find(request.SdkName!, out _, rowHostsOnly: true);
+        if (panel == null) return reply with { Error = error };
         int index = request.RealizedIndex!.Value;
-        if (panel.TryGetElement(index) is not FrameworkElement { Name: "" } row ||
-            !PlainRoot(row) || RealizedIndex(panel, row) != index)
+        FrameworkElement? row = panel switch
+        {
+            ItemsRepeater repeater => repeater.TryGetElement(index) as FrameworkElement,
+            ListView list when request.Method == "selectRealizedRow" && SupportedList(list) =>
+                list.ContainerFromIndex(index) as FrameworkElement,
+            _ => null
+        };
+        if (row is not { Name: "" } || !OwnedRow(panel, row, index))
             return reply with { Error = "FieldNotFound" };
         if (!connected() || !Visible(row)) return reply with { Error = "StaleElement" };
-        var next = new RepeaterVisualSelection(this, panel, row, index, request.SdkName!, request.Session, ++generation);
+        var next = new VisualRowSelection(this, panel, row, index, request.SdkName!, request.Session, ++generation);
         visualRow = next;
         if (connected() && next.Current()) return reply with { Generation = next.Generation };
         Release(request.Session);
         return reply with { Error = "StaleElement" };
     }
 
-    private sealed class RepeaterVisualSelection : IDisposable
+    // Direct Items and exact framework ObservableCollection<T> deliver the
+    // collection notifications needed to reject an index round trip. Never
+    // inspect or enumerate user collection implementations to infer that contract.
+    private static bool SupportedList(ListView list)
+    {
+        if (list.GetType() != typeof(ListView) || list.ItemsPanelRoot is not ItemsStackPanel) return false;
+        var type = list.ItemsSource?.GetType();
+        return type == null || type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ObservableCollection<>);
+    }
+
+    private static bool OwnedRow(FrameworkElement panel, FrameworkElement row, int index) =>
+        panel switch
+        {
+            ItemsRepeater repeater => PlainRoot(row) && ReferenceEquals(VisualTreeHelper.GetParent(row), repeater) &&
+                repeater.GetElementIndex(row) == index,
+            ListView list => row.GetType() == typeof(ListViewItem) &&
+                list.ItemsPanelRoot is ItemsStackPanel host && ReferenceEquals(VisualTreeHelper.GetParent(row), host) &&
+                list.IndexFromContainer(row) == index,
+            _ => false
+        };
+
+    private sealed class VisualRowSelection : IDisposable
     {
         private readonly WinUiElements owner;
-        private readonly ItemsRepeater panel;
+        private readonly FrameworkElement panel;
         private readonly int index;
         private readonly string name;
         private readonly WinUiDataContext context;
-        private readonly RepeaterLease? lease;
+        private readonly IDisposable? lease;
         private readonly DispatcherQueueTimer timer;
         private readonly List<(DependencyObject Node, DependencyProperty Property, long Token)> watches = [];
         private readonly List<FrameworkElement> path = [];
@@ -47,7 +75,7 @@ internal sealed partial class WinUiElements
         internal long Generation { get; }
         internal WinUiContentTree Tree { get; } = new(visualOnly: true);
 
-        internal RepeaterVisualSelection(WinUiElements owner, ItemsRepeater panel, FrameworkElement row,
+        internal VisualRowSelection(WinUiElements owner, FrameworkElement panel, FrameworkElement row,
             int index, string name, Guid session, long generation)
         {
             this.owner = owner;
@@ -61,10 +89,20 @@ internal sealed partial class WinUiElements
             context = new(owner.Root, [row], Invalidate);
             try
             {
-                lease = new RepeaterLease(panel, row, Invalidate);
                 Watch(row, FrameworkElement.NameProperty);
                 Watch(panel, FrameworkElement.NameProperty);
-                Watch(panel, ItemsRepeater.ItemsSourceProperty);
+                if (panel is ItemsRepeater repeater)
+                {
+                    lease = new RepeaterLease(repeater, row, Invalidate);
+                    Watch(panel, ItemsRepeater.ItemsSourceProperty);
+                }
+                else if (panel is ListView list)
+                {
+                    lease = new ListLease(list.Items, index, Invalidate);
+                    list.ContainerContentChanging += ContainerChanged;
+                    Watch(panel, ItemsControl.ItemsSourceProperty);
+                    Watch(row, ContentControl.ContentProperty);
+                }
                 // A local DataContext can shield the leaf from an ancestor's
                 // data change. An unload anywhere on the path still revokes it.
                 for (DependencyObject? node = row; node != null; node = VisualTreeHelper.GetParent(node))
@@ -95,8 +133,8 @@ internal sealed partial class WinUiElements
             if (revoked || !ReferenceEquals(owner.visualRow, this) || Environment.TickCount64 - started >= Lifetime ||
                 !owner.IsCurrent() || Row.Name != "" || panel.Name != name || !panel.IsLoaded ||
                 !context.Current() || !owner.Visible(Row) ||
-                !ReferenceEquals(VisualTreeHelper.GetParent(Row), panel) || panel.GetElementIndex(Row) != index ||
-                !ReferenceEquals(owner.Find(name, out _, repeatersOnly: true).Element, panel))
+                !OwnedRow(panel, Row, index) ||
+                !ReferenceEquals(owner.Find(name, out _, rowHostsOnly: true).Element, panel))
             {
                 Invalidate();
                 return false;
@@ -106,6 +144,11 @@ internal sealed partial class WinUiElements
 
         private void Watch(DependencyObject node, DependencyProperty property) =>
             watches.Add((node, property, node.RegisterPropertyChangedCallback(property, Changed)));
+
+        private void ContainerChanged(ListViewBase sender, ContainerContentChangingEventArgs args)
+        {
+            if (ReferenceEquals(args.ItemContainer, Row)) Invalidate();
+        }
 
         private void Changed(DependencyObject sender, DependencyProperty property) => Invalidate();
         private void Unloaded(object sender, RoutedEventArgs e) => Invalidate();
@@ -123,6 +166,7 @@ internal sealed partial class WinUiElements
             timer.Stop();
             timer.Tick -= Expired;
             lease?.Dispose();
+            if (panel is ListView list) list.ContainerContentChanging -= ContainerChanged;
             foreach (var (node, property, token) in watches) node.UnregisterPropertyChangedCallback(property, token);
             foreach (var element in path) element.Unloaded -= Unloaded;
             context.Dispose();

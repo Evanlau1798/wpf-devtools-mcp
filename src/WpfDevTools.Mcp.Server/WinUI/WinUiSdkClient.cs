@@ -32,6 +32,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool VisualCounts { get; private set; }
     internal bool VisualSubtrees { get; private set; }
     internal bool RepeaterVisualRows { get; private set; }
+    internal bool ListViewVisualRows { get; private set; }
     internal bool ContentTrees { get; private set; }
     internal bool XamlSnippets { get; private set; }
     internal bool DeclaredNames { get; private set; }
@@ -85,6 +86,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.VisualCounts = hello.VisualCounts == true;
             client.VisualSubtrees = hello.VisualSubtrees == true;
             client.RepeaterVisualRows = hello.RepeaterVisualRows == true;
+            client.ListViewVisualRows = hello.ListViewVisualRows == true;
             client.ContentTrees = hello.ContentTrees == true;
             client.XamlSnippets = hello.XamlSnippets == true;
             client.DeclaredNames = hello.DeclaredNames == true;
@@ -131,8 +133,8 @@ internal sealed class WinUiSdkClient : IDisposable
     internal Task<WinUiMessage> SelectElement(string name, CancellationToken token, bool list = false) =>
         Exchange(list ? "selectList" : "selectElement", token, sdkName: name);
 
-    internal Task<WinUiMessage> SelectRepeaterRow(string name, int index, CancellationToken token) =>
-        Exchange("selectRepeaterRow", token, sdkName: name, realizedIndex: index);
+    internal Task<WinUiMessage> SelectRealizedRow(string name, int index, CancellationToken token) =>
+        Exchange("selectRealizedRow", token, sdkName: name, realizedIndex: index);
 
     internal Task<WinUiMessage> ClearElement(CancellationToken token) => Exchange("clearElement", token);
 
@@ -231,7 +233,8 @@ internal sealed class WinUiSdkClient : IDisposable
             listBindings: ListBindings, bindingRows: BindingRows, nestedScrolling: NestedScrolling, buttonState: ButtonState,
             decimalCommandParameter: DecimalCommandParameter, visualSubtrees: VisualSubtrees,
             bindingSubtrees: BindingSubtrees, visualCounts: VisualCounts, booleanProperties: BooleanProperties,
-            thicknessProperties: ThicknessProperties, repeaterVisualRows: RepeaterVisualRows, visibilityWatches: VisibilityWatches))
+            thicknessProperties: ThicknessProperties, repeaterVisualRows: RepeaterVisualRows, visibilityWatches: VisibilityWatches,
+            listViewVisualRows: ListViewVisualRows))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

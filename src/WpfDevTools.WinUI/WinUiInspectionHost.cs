@@ -115,7 +115,7 @@ public static class WinUiInspectionHost
                         contentTrees: true, visualSubtrees: true, visualCounts: true, bindingSubtrees: true, xamlSnippets: true, declaredNames: true, metadataAvailable: true,
                         stylesAvailable: true, layoutBindings: true, templateBindings: true, layoutValues: true,
                         registeredHandlers: true, listBindings: true, bindingRows: true, nestedScrolling: true,
-                        buttonState: true, decimalCommandParameter: true, booleanProperties: true, thicknessProperties: true, repeaterVisualRows: true, visibilityWatches: true) ||
+                        buttonState: true, decimalCommandParameter: true, booleanProperties: true, thicknessProperties: true, repeaterVisualRows: true, visibilityWatches: true, listViewVisualRows: true) ||
                     !ValidPeer()) return;
                 if (id == 1) session = Guid.NewGuid();
                 if (request.Method is "scroll" or "nestedScroll")
@@ -170,7 +170,7 @@ public static class WinUiInspectionHost
             {
                 if (!current()) { completion.TrySetResult(null); return; }
                 if (request.Method is "selectRoot" or "selectField") elements.Release(endRows: true);
-                if (request.Method is "selectElement" or "selectList" or "selectRepeaterRow") visualStates?.Release();
+                if (request.Method is "selectElement" or "selectList" or "selectRepeaterRow" or "selectRealizedRow") visualStates?.Release();
                 var reply = request.Method switch
                 {
                     "connect" => request with { WindowTitles = true, ManagedRuntime = CurrentRuntime(), CustomValidation = validation == null ? null : true,
@@ -183,7 +183,7 @@ public static class WinUiInspectionHost
                         DeclaredNames = true, PropertyMetadata = true, ExplicitStyles = true, LayoutBindings = true,
                         TemplateBindings = true, LayoutValues = true, RegisteredHandlers = true, ListBindings = true,
                         DataInspection = true, ModelCommands = true, CommandExecution = true,
-                        DecimalCommandParameter = true, BindingUpdates = true, RepeaterVisualRows = true },
+                        DecimalCommandParameter = true, BindingUpdates = true, RepeaterVisualRows = true, ListViewVisualRows = true },
                     "template" => elements.TemplateParts(request, () => !token.IsCancellationRequested && clientConnected()),
                     "styles" => elements.Styles(request, () => !token.IsCancellationRequested && clientConnected()),
                     "metadata" or "layoutValue" =>
@@ -203,7 +203,7 @@ public static class WinUiInspectionHost
                         elements.ModelValue(request, () => !token.IsCancellationRequested && clientConnected()),
                     "listCommands" or "evaluateCommands" or "executeCommand" =>
                         elements.Commands(request, () => !token.IsCancellationRequested && clientConnected()),
-                    "selectRepeaterRow" => elements.SelectRepeaterRow(request, () => !token.IsCancellationRequested && clientConnected()),
+                    "selectRepeaterRow" or "selectRealizedRow" => elements.SelectRealizedRow(request, () => !token.IsCancellationRequested && clientConnected()),
                     "selectElement" or "selectList" or "highlight" or "clearElement" or "geometry" or "binding" or "viewModel" =>
                         elements.Inspect(request),
                     "selectRoot" or "states" or "clearRoot" => visualStates!.Inspect(request),

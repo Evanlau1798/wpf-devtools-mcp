@@ -87,4 +87,80 @@ public sealed partial class McpProcessTests
         }
         finally { window.Close(); }
     }
+
+    [WpfTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WinUiIndexedRowCapabilitiesMatchTheAvailableSelector(bool modern)
+    {
+        var window = CreateWindow();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            await using var client = new Client();
+            await client.Initialize();
+            long windowHandle = new WindowInteropHelper(window).Handle.ToInt64();
+            int processId = Environment.ProcessId;
+            Guid registration = Guid.NewGuid(), session = Guid.NewGuid();
+            using var endpoint = new NamedPipeServerStream($"WpfDevTools.WinUI.v1.{processId}.{windowHandle}.{registration:N}",
+                PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
+
+            async Task Serve()
+            {
+                await endpoint.WaitForConnectionAsync(timeout.Token);
+                var hello = await WinUiMessage.Read(endpoint, timeout.Token);
+                await (hello with
+                {
+                    Session = session, NamedElements = true, VisualSubtrees = true,
+                    RepeaterVisualRows = true, ListViewVisualRows = modern ? true : null
+                }).Write(endpoint, timeout.Token);
+                if (modern)
+                {
+                    foreach (string name in new[] { "RepeaterRows", "ListRows" })
+                    {
+                        if (name == "ListRows")
+                        {
+                            var clear = await WinUiMessage.Read(endpoint, timeout.Token);
+                            Assert.Equal("clearElement", clear.Method);
+                            await clear.Write(endpoint, timeout.Token);
+                        }
+                        var pick = await WinUiMessage.Read(endpoint, timeout.Token);
+                        Assert.Equal("selectRealizedRow", pick.Method);
+                        Assert.Equal(name, pick.SdkName);
+                        Assert.Equal(5, pick.RealizedIndex);
+                        await (pick with { SdkName = null, RealizedIndex = null, Generation = pick.Id })
+                            .Write(endpoint, timeout.Token);
+                    }
+                }
+                var ping = await WinUiMessage.Read(endpoint, timeout.Token);
+                Assert.Equal("ping", ping.Method);
+                await ping.Write(endpoint, timeout.Token);
+            }
+
+            var serve = Serve();
+            var connected = await client.Tool("connect", new { framework = "winui", processId, windowHandle });
+            var targetId = connected.GetProperty("targetId").GetString();
+            foreach (string sdkName in new[] { "RepeaterRows", "ListRows" })
+            {
+                var selection = await client.Tool("select_winui_field", new { targetId, sdkName, realizedIndex = 5 }, modern);
+                if (modern) Assert.Equal("visualSubtree", selection.GetProperty("scope").GetString());
+                else Assert.Equal("Unsupported", selection.GetProperty("code").GetString());
+            }
+            await client.Tool("ping", new { targetId });
+            await serve;
+            await client.Tool("disconnect", new { targetId });
+
+            var sdk = Assert.Single(connected.GetProperty("providers").EnumerateArray());
+            Assert.Equal("sdk", sdk.GetProperty("source").GetString());
+            foreach (var capabilities in new[] { connected.GetProperty("capabilities"), sdk.GetProperty("capabilities") })
+            {
+                var names = capabilities.EnumerateArray().Select(capability => capability.GetString()).ToArray();
+                Assert.Equal(modern, names.Contains("repeaterVisualRows"));
+                Assert.Equal(modern, names.Contains("listViewVisualRows"));
+                Assert.Contains("namedElements", names);
+            }
+        }
+        finally { window.Close(); }
+    }
 }

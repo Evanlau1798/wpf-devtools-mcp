@@ -115,7 +115,8 @@ internal sealed partial class PreviewSession
             if (winSdk.Scrolling) sdk.Add("scrollToElement");
             if (winSdk.NestedScrolling) sdk.Add("nestedScroll");
             if (winSdk.VisualSubtrees) sdk.Add("visualSubtree");
-            if (winSdk.RepeaterVisualRows) sdk.Add("repeaterVisualRows");
+            // Indexed selection needs the combined SDK lookup to reject cross-host name collisions.
+            if (winSdk.ListViewVisualRows) sdk.AddRange(["repeaterVisualRows", "listViewVisualRows"]);
             if (winSdk.VisualCounts) sdk.Add("sdkVisualCount");
             if (winSdk.WindowTitles) sdk.Add("windowTitle");
             if (winSdk.BindingSubtrees) sdk.Add("bindingSubtree");
@@ -168,10 +169,10 @@ internal sealed partial class PreviewSession
         {
             if (index < 0 || !WpfDevTools.Inspector.WinUiMessage.ValidName(sdkName) ||
                 listName != null || name != null || automationId != null || validationKey != null || rootKey != null)
-                return Failure("InvalidField", "Supply an ItemsRepeater sdkName and a zero-based realizedIndex alone.");
-            if (winSdk?.RepeaterVisualRows != true)
-                return Failure("Unsupported", "Use a WinUI 3 SDK that advertises repeaterVisualRows.");
-            var row = await winSdk.SelectRepeaterRow(sdkName!, index, token);
+                return Failure("InvalidField", "Supply an ItemsRepeater or ListView sdkName and a zero-based realizedIndex alone.");
+            if (winSdk?.ListViewVisualRows != true)
+                return Failure("Unsupported", "Use a WinUI 3 SDK that advertises listViewVisualRows for unambiguous indexed selection.");
+            var row = await winSdk.SelectRealizedRow(sdkName!, index, token);
             if (row.Error != null) return WinUiError(row.Error);
             string elementId = Guid.NewGuid().ToString("N");
             sdkVisualRow = (elementId, row.Generation!.Value);

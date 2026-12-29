@@ -83,6 +83,9 @@ internal sealed class Client(string server, CancellationToken token) : IAsyncDis
     internal Task<JsonElement> RejectList(string listName, string error) =>
         Call("select_winui_field", new { targetId, listName }, error);
 
+    internal Task<JsonElement> RepeaterRow(string? sdkName, int realizedIndex, string? error = null,
+        string? listName = null) => Call("select_winui_field", new { targetId, sdkName, realizedIndex, listName }, error);
+
     internal Task<JsonElement> Ambiguous(string sdkName) =>
         Call("select_winui_field", new { targetId, sdkName }, "AmbiguousElement");
 

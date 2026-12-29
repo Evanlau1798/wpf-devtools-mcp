@@ -16,6 +16,7 @@ internal sealed partial class PreviewSession
     private FieldPath? fieldPath;
     private string? fieldId;
     private (string Id, long Generation)? sdkElement;
+    private (string Id, long Generation)? sdkVisualRow;
 
     private async Task<CallToolResult> ConnectWinUi(string? choiceId, TargetScope scope, CancellationToken token)
     {
@@ -113,6 +114,7 @@ internal sealed partial class PreviewSession
             if (winSdk.Scrolling) sdk.Add("scrollToElement");
             if (winSdk.NestedScrolling) sdk.Add("nestedScroll");
             if (winSdk.VisualSubtrees) sdk.Add("visualSubtree");
+            if (winSdk.RepeaterVisualRows) sdk.Add("repeaterVisualRows");
             if (winSdk.VisualCounts) sdk.Add("sdkVisualCount");
             if (winSdk.WindowTitles) sdk.Add("windowTitle");
             if (winSdk.BindingSubtrees) sdk.Add("bindingSubtree");
@@ -137,7 +139,7 @@ internal sealed partial class PreviewSession
 
     public Task<CallToolResult> SelectWinUi(string targetId, CancellationToken cancellationToken,
         string? name = null, string? automationId = null, string? validationKey = null, string? rootKey = null,
-        string? sdkName = null, string? listName = null) =>
+        string? sdkName = null, string? listName = null, int? realizedIndex = null) =>
         WinUiOperation(targetId, async token =>
     {
         if (winApp?.ExternalMutation != null) return WinUiError("ExistingWindowOnly");
@@ -149,17 +151,31 @@ internal sealed partial class PreviewSession
         // A direct SDK reselect releases the previous field and decides if the
         // same instance can resume explicit row samples. Every other selection
         // retires the weak cohort, even when its last field ID already expired.
-        bool reselect = winSdk?.BindingRows == true && sdkName != null && listName == null &&
+        bool reselect = winSdk?.BindingRows == true && sdkName != null && listName == null && realizedIndex == null &&
             name == null && automationId == null && rootKey == null && validationKey == null &&
             WpfDevTools.Inspector.WinUiMessage.ValidName(sdkName);
-        if (!reselect && (sdkElement != null || winSdk?.BindingRows == true))
+        if (!reselect && (sdkElement != null || sdkVisualRow != null || winSdk?.BindingRows == true))
             await winSdk!.ClearElement(token);
         sdkElement = null;
+        sdkVisualRow = null;
         visualContinuation = null;
         validationSelection = null;
         fieldId = null;
         fieldPath = null;
         winApp?.ClearTree();
+        if (realizedIndex is { } index)
+        {
+            if (index < 0 || !WpfDevTools.Inspector.WinUiMessage.ValidName(sdkName) ||
+                listName != null || name != null || automationId != null || validationKey != null || rootKey != null)
+                return Failure("InvalidField", "Supply an ItemsRepeater sdkName and a zero-based realizedIndex alone.");
+            if (winSdk?.RepeaterVisualRows != true)
+                return Failure("Unsupported", "Use a WinUI 3 SDK that advertises repeaterVisualRows.");
+            var row = await winSdk.SelectRepeaterRow(sdkName!, index, token);
+            if (row.Error != null) return WinUiError(row.Error);
+            string elementId = Guid.NewGuid().ToString("N");
+            sdkVisualRow = (elementId, row.Generation!.Value);
+            return Result(new { success = true, targetId, elementId, source = "sdk", scope = "visualSubtree" });
+        }
         if ((listName ?? sdkName) is { } field)
         {
             if (name != null || automationId != null || validationKey != null || rootKey != null ||
@@ -197,7 +213,7 @@ internal sealed partial class PreviewSession
         await winApp.VerifyKey(fieldPath, token);
         fieldId = Guid.NewGuid().ToString("N");
         return Result(new { success = true, targetId, elementId = fieldId });
-    }, cancellationToken, fromSdk: validationKey != null || rootKey != null || sdkName != null || listName != null);
+    }, cancellationToken, fromSdk: validationKey != null || rootKey != null || sdkName != null || listName != null || realizedIndex != null);
 
     public Task<CallToolResult> ReadWinUi(string targetId, string elementId, string field,
         CancellationToken cancellationToken) => WinUiOperation(targetId, async token =>

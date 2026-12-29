@@ -424,6 +424,7 @@ internal sealed partial class PreviewSession : IDisposable
         validationSelection = null;
         stateRoot = null;
         sdkElement = null;
+        sdkVisualRow = null;
         visualContinuation = null;
         fieldId = null;
         fieldPath = null;

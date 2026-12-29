@@ -28,6 +28,8 @@
     <Compile Include="../WpfDevTools.Inspector/WinUiDefinition.cs" Link="Transport/WinUiDefinition.cs" />
     <Compile Include="../WpfDevTools.Inspector/WinUiStates.cs" Link="Transport/WinUiStates.cs" />
     <Compile Include="../WpfDevTools.Inspector/WinUiMessage.cs" Link="Transport/WinUiMessage.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiMessage.RepeaterRow.cs" Link="Transport/WinUiMessage.RepeaterRow.cs" />
+    <Compile Include="../WpfDevTools.Inspector/WinUiGeometryWire.cs" Link="Transport/WinUiGeometryWire.cs" />
     <Compile Include="../WpfDevTools.Inspector/WatchHistory.cs" Link="Transport/WatchHistory.cs" />
     <Compile Include="../WpfDevTools.Inspector/RouteLog.cs" Link="Transport/RouteLog.cs" />
     <Compile Include="../WpfDevTools.Inspector/FrameLog.cs" Link="Transport/FrameLog.cs" />

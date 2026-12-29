@@ -47,6 +47,11 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
             return;
         }
         if (endRows && (session == null || session == rows?.Session)) rows = null;
+        if (visualRow is { } row && (session == null || row.Session == session))
+        {
+            visualRow = null;
+            row.Dispose();
+        }
         if (selected is not { } active || session != null && active.Session != session) return;
         selected = null;
         active.Dispose();
@@ -100,6 +105,14 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
     internal WinUiMessage InspectTree(WinUiMessage request, Func<bool> connected, CancellationToken token)
     {
         var reply = request with { Query = null, Tree = TreeResult.Failure("StaleElement") };
+        if (request.Method == "visual" && visualRow is { } row &&
+            row.Session == request.Session && row.Generation == request.Generation)
+        {
+            bool RowCurrent() => connected() && row.Current();
+            return RowCurrent()
+                ? reply with { Tree = row.Tree.Inspect(row.Row, request.Query!, RowCurrent, token) }
+                : reply;
+        }
         if (selected is not { } active || active.Session != request.Session || active.Generation != request.Generation ||
             !connected()) return reply;
         bool visual = request.Method == "visual";
@@ -286,19 +299,6 @@ internal sealed partial class WinUiElements(FrameworkElement root, Func<bool> cu
         if (active.Current()) return request with { Status = "Added" };
         Release();
         return request with { Error = "StaleElement" };
-    }
-
-    private bool Visible(FrameworkElement element)
-    {
-        if (!element.IsLoaded || !ReferenceEquals(element.XamlRoot, root.XamlRoot)) return false;
-        DependencyObject? node = element;
-        for (int i = 0; node != null && i < 128; i++)
-        {
-            if (node is UIElement ui && (ui.Visibility != Visibility.Visible || !(ui.Opacity > 0))) return false;
-            if (ReferenceEquals(node, root)) return true;
-            node = VisualTreeHelper.GetParent(node);
-        }
-        return false;
     }
 
     private sealed class Selection : IDisposable

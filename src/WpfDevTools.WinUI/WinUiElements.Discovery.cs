@@ -9,7 +9,8 @@ internal sealed partial class WinUiElements
 {
     // A partial search cannot establish uniqueness. Do not realize templates
     // or call FindName, GetOrCreateElement or an application data provider.
-    private (FrameworkElement? Element, string? Error) Find(string name, out FrameworkElement? items, bool listsOnly = false)
+    private (FrameworkElement? Element, string? Error) Find(string name, out FrameworkElement? items,
+        bool listsOnly = false, bool repeatersOnly = false)
     {
         items = null;
         var stack = new Stack<(DependencyObject Node, FrameworkElement? Owner)>();
@@ -22,6 +23,15 @@ internal sealed partial class WinUiElements
             remaining--;
             // A list query stops before every items host, never at a generated
             // row or a control in its template. Normal sdkName discovery is unchanged.
+            if (repeatersOnly && node is (ItemsControl or ItemsRepeater))
+            {
+                if (node is ItemsRepeater { IsLoaded: true } repeater && repeater.Name == name)
+                {
+                    if (match != null) return (null, "AmbiguousElement");
+                    match = repeater;
+                }
+                continue;
+            }
             if (listsOnly && node is (ItemsControl or ItemsRepeater))
             {
                 if (node is (ListView or ListBox or ComboBox) &&
@@ -52,7 +62,7 @@ internal sealed partial class WinUiElements
                 if (owner != null) continue;
                 owner = (FrameworkElement)node;
             }
-            if (!listsOnly && owner == null && node is FrameworkElement { IsLoaded: true } element && element.Name == name)
+            if (!listsOnly && !repeatersOnly && owner == null && node is FrameworkElement { IsLoaded: true } element && element.Name == name)
             {
                 if (match != null) return (null, "AmbiguousElement");
                 match = element;
@@ -62,6 +72,19 @@ internal sealed partial class WinUiElements
             for (int i = 0; i < count; i++) stack.Push((VisualTreeHelper.GetChild(node, i), owner));
         }
         return match == null ? (null, "FieldNotFound") : (match, null);
+    }
+
+    private bool Visible(FrameworkElement element)
+    {
+        if (!element.IsLoaded || !ReferenceEquals(element.XamlRoot, root.XamlRoot)) return false;
+        DependencyObject? node = element;
+        for (int i = 0; node != null && i < 128; i++)
+        {
+            if (node is UIElement ui && (ui.Visibility != Visibility.Visible || !(ui.Opacity > 0))) return false;
+            if (ReferenceEquals(node, root)) return true;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return false;
     }
 
     private static bool PlainRoot(FrameworkElement row) =>

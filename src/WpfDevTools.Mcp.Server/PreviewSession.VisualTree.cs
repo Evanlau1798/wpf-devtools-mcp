@@ -28,6 +28,7 @@ internal sealed partial class PreviewSession
                 "and pageSize 1-64. Send only targetId and cursor for a continuation.");
         var started = Stopwatch.GetTimestamp();
         bool sdkVisual = false;
+        var sdkSelection = logical ? sdkElement : sdkVisualRow ?? sdkElement;
         if (!logical && HasWinUi)
         {
             if (query.Cursor is { } cursor)
@@ -35,12 +36,12 @@ internal sealed partial class PreviewSession
                 if (visualContinuation is not { } pending || pending.Cursor != cursor)
                     return Present("winui", TreeResult.Failure("StaleCursor"));
                 sdkVisual = pending.SdkGeneration != null;
-                if (sdkVisual && sdkElement?.Generation != pending.SdkGeneration)
+                if (sdkVisual && sdkSelection?.Generation != pending.SdkGeneration)
                     return WinUiError("StaleElement");
             }
             else
             {
-                sdkVisual = elementId != null && elementId == sdkElement?.Id;
+                sdkVisual = elementId != null && elementId == sdkSelection?.Id;
                 if (sdkVisual && winSdk?.VisualSubtrees != true)
                     return Failure("Unsupported", "Use a WinUI 3 SDK that advertises visualSubtree.");
                 if (!sdkVisual && winApp == null && winSdk?.VisualSubtrees == true)
@@ -52,7 +53,7 @@ internal sealed partial class PreviewSession
         {
             return await WithWinUiErrors(async limit =>
             {
-                if (sdkElement is not { } item || query.Cursor == null && elementId != item.Id)
+                if (sdkSelection is not { } item || query.Cursor == null && elementId != item.Id)
                     return WinUiError("StaleElement");
                 var tree = await winSdk!.Tree(item.Generation, query, logical, limit);
                 return logical ? Present("winui", tree) : VisualPage(tree, item.Generation);

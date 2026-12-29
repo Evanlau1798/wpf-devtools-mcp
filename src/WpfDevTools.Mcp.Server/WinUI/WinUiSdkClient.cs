@@ -30,6 +30,7 @@ internal sealed class WinUiSdkClient : IDisposable
     internal bool BindingSubtrees { get; private set; }
     internal bool VisualCounts { get; private set; }
     internal bool VisualSubtrees { get; private set; }
+    internal bool RepeaterVisualRows { get; private set; }
     internal bool ContentTrees { get; private set; }
     internal bool XamlSnippets { get; private set; }
     internal bool DeclaredNames { get; private set; }
@@ -81,6 +82,7 @@ internal sealed class WinUiSdkClient : IDisposable
             client.BindingSubtrees = hello.BindingSubtrees == true;
             client.VisualCounts = hello.VisualCounts == true;
             client.VisualSubtrees = hello.VisualSubtrees == true;
+            client.RepeaterVisualRows = hello.RepeaterVisualRows == true;
             client.ContentTrees = hello.ContentTrees == true;
             client.XamlSnippets = hello.XamlSnippets == true;
             client.DeclaredNames = hello.DeclaredNames == true;
@@ -126,6 +128,9 @@ internal sealed class WinUiSdkClient : IDisposable
 
     internal Task<WinUiMessage> SelectElement(string name, CancellationToken token, bool list = false) =>
         Exchange(list ? "selectList" : "selectElement", token, sdkName: name);
+
+    internal Task<WinUiMessage> SelectRepeaterRow(string name, int index, CancellationToken token) =>
+        Exchange("selectRepeaterRow", token, sdkName: name, realizedIndex: index);
 
     internal Task<WinUiMessage> ClearElement(CancellationToken token) => Exchange("clearElement", token);
 
@@ -209,13 +214,13 @@ internal sealed class WinUiSdkClient : IDisposable
         int? duration = null, string? property = null, CommandQuery? command = null, string? cursor = null,
         ModelReadRequest? read = null, ModelEditRequest? edit = null, BindingUpdateRequest? update = null,
         WatchRequest? watch = null, RouteRequest? trace = null, RetentionRequest? retention = null,
-        TreeQuery? treeQuery = null, string? registeredEvent = null)
+        TreeQuery? treeQuery = null, string? registeredEvent = null, int? realizedIndex = null)
     {
         if (!Window.IsCurrent()) throw new InvalidDataException();
         var request = new WinUiMessage(WinUiMessage.Current, ++sequence, endpoint.Registration, session, method,
             ValidationKey: key, Generation: generation, RootKey: rootKey, SdkName: sdkName, Duration: duration,
             PropertyName: property, ModelCursor: cursor, Command: command, ModelRead: read, Edit: edit, Update: update,
-            Watch: watch, Trace: trace, Retention: retention, Query: treeQuery) { RegisteredEvent = registeredEvent };
+            Watch: watch, Trace: trace, Retention: retention, Query: treeQuery) { RegisteredEvent = registeredEvent, RealizedIndex = realizedIndex };
         if (!request.ValidRequest(CustomValidation, VisualStates, NamedElements, LayoutGeometry, DataInspection,
             ModelCommands, CommandExecution, BindingUpdates, LayoutInvalidation, PropertyWatches, EventTracing, RenderStats,
             BindingRetention, Scrolling, ContentTrees, xamlSnippets: XamlSnippets, declaredNames: DeclaredNames,
@@ -224,7 +229,7 @@ internal sealed class WinUiSdkClient : IDisposable
             listBindings: ListBindings, bindingRows: BindingRows, nestedScrolling: NestedScrolling, buttonState: ButtonState,
             decimalCommandParameter: DecimalCommandParameter, visualSubtrees: VisualSubtrees,
             bindingSubtrees: BindingSubtrees, visualCounts: VisualCounts, booleanProperties: BooleanProperties,
-            thicknessProperties: ThicknessProperties))
+            thicknessProperties: ThicknessProperties, repeaterVisualRows: RepeaterVisualRows))
             throw new InvalidDataException();
         await request.Write(stream, token);
         var response = await WinUiMessage.Read(stream, token);

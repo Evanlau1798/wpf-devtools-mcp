@@ -276,6 +276,7 @@ var options = new McpServerOptions
         Tool("select_winui_field", "Use name and automationId together for a static WinApp TextBlock, or validationKey " +
             "alone for an SDK validation TextBox, or rootKey alone for a registered SDK visual state root. " +
             "Use sdkName alone for a unique, loaded SDK element. Check provider capabilities. " +
+            "With repeaterVisualRows, use the unique ItemsRepeater sdkName and zero-based realizedIndex for one unnamed realized direct Border, Grid or StackPanel. The ID is for get_visual_tree only. " +
             "With listBindings, listName alone selects a named ListView, ListBox or ComboBox for get_bindings only. " +
             "A realized ListViewItem or direct Border, Grid or StackPanel item in an ItemsRepeater supports scrolling and, with visualSubtree, structural visual reads. " +
             "Replaces the last field selection and clears visual IDs. No text is returned.", session.SelectWinUi, true),

@@ -186,7 +186,7 @@ WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 
 4. 呼叫 `get_dp_value_source(targetId, elementId, propertyName="Width")` 查目前生效的基礎來源。分別檢查 `isAnimated`、`isExpression`、`isCoerced`、`isCurrent`。例如本機寬度可能覆蓋樣式觸發條件，待應用程式清除本機值後，再查一次確認哪一層生效。
 5. 用相同參數呼叫 `get_dp_metadata`，核對實際衍生型別的預設值與旗標。旗標為 null 代表取不到。`owner` 可以是 `AddOwner` 加入的別名，`registeredOwner` 是最初的登錄型別。
 
-綁定模式與更新時機依宣告呈現，`Default` 交由 WPF 決定。`sourceKind` 可辨認現存的指定來源、ElementName 或 RelativeSource。`ImplicitOrUnknown` 包含顯式指定 null。只顯示簡單成員路徑。這三項查詢不回傳輸入文字、物件值、轉換參數或驗證訊息。可取回布林、數字及支援的列舉值。請查看 `valueState` 或 `defaultState`，區分 `Value`、`Null`、`NonFinite` 和 `Withheld`。
+綁定模式與更新時機依宣告呈現，`Default` 交由 WPF 決定。`sourceKind` 可辨認現存的指定來源、ElementName 或 RelativeSource。`ImplicitOrUnknown` 包含顯式指定 null。只顯示簡單成員路徑。這三項查詢不回傳輸入文字、物件值、轉換參數或驗證訊息。可取回布林、數字及支援的列舉值。請查看 `valueState` 或 `defaultState`，區分 `Value`、`Null`、`NonFinite` 和 `Withheld`。比較儲存值與具體型別預設值時，請參閱 [.NET 10 WPF 版面值格式](reference/tools/index.md#net-10-wpf-版面值)。
 
 判斷屬性是否沒有綁定前，請檢查 `unresolvedExpressions`。切換觸發條件後，WPF 可能保留兩個標示 Active 的運算式。在 .NET 10 上，Inspector 會核對已儲存的運算式與生效樣式層，避免讓 WPF 重跑判斷。例如標籤從 `Morning` 切換到 `Evening`，畫面可能仍顯示 125。`get_bindings` 會核對 `Trigger` 或 `MultiTrigger` 既有的屬性條件。若能核實所有相關條件與各自獨立的一般綁定宣告，會優先採用衍生樣式，並在同一樣式取最後符合的 setter。對應運算式須為 Active。判定過程不比對顯示文字。需要自訂比較、重用綁定宣告或涉及資源運算式時，仍可能無法解析。更新和摘要不採用這項額外判斷。計數只涵蓋這次檢查的屬性。`boundText` 或 `commands` 摘要遇到無法解析的運算式時，會標示 `truncated=true`。
 
@@ -198,7 +198,7 @@ WPF 和 WinUI SDK 在介面執行緒上計數。WinApp 每次都要驗證整個 
 
 `usingFallback` 是該綁定當下的旗標。請配合 `status` 判讀，轉換失敗也可能使用替代值。`Active` 無法證明目標剛剛收到更新。`resolutionState="Unavailable"` 表示無法取得可靠的分段資料，例如非作用中的優先綁定分支或非同步綁定。隱藏的路徑及廣域查詢不包含分段資料。這些欄位無法還原上次轉換前的值。
 
-在 .NET 10 上，`coverage="wpf-registered"` 會檢查已建立視覺節點上已登錄的屬性。遇到 `AmbiguousProperty`，省略篩選條件重新查詢綁定，選用回覆的 `qualifiedProperty`，例如 `Example.Meter.Rate`。若完整名稱仍有歧義，工具會拒絕選取。`UnsupportedProperty` 表示目前無法確認該名稱或其適用性。`Withheld` 也可能表示讀取數值會載入延遲資源。
+在 .NET 10 上，`coverage="wpf-registered"` 會檢查已建立視覺節點上已登錄的屬性。遇到 `AmbiguousProperty`，省略篩選條件重新查詢綁定，選用回覆的 `qualifiedProperty`，例如 `Example.Meter.Rate`。若完整名稱仍有歧義，工具會拒絕選取。`UnsupportedProperty` 表示目前無法確認該名稱或其適用性。`Withheld` 也可能表示讀取屬性值會載入延遲資源。
 
 若 `coverage="wpf-catalog"`，僅涵蓋[相容清單](reference/tools/index.md)。
 

@@ -150,7 +150,11 @@ internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool? Atta
         var value = type == typeof(Thickness) && LocalValues.FourEdges(Id)
             ? LocalValues.LayoutValue(StoredValue.Get(node, Id))
             : type == typeof(bool) || type == typeof(int) || type == typeof(double) || type.IsEnum
-            ? Scalar(StoredValue.Get(node, Id)) : ("Withheld", (JsonElement?)null);
+            ? Scalar(StoredValue.Get(node, Id))
+#if !NET8_0
+            : LayoutPropertyValue.Supports(type) ? LayoutPropertyValue.Present(type, StoredValue.Get(node, Id))
+#endif
+            : ("Withheld", (JsonElement?)null);
         return new(Owner.Name, Id.Name, source.BaseValueSource.ToString(), source.IsExpression,
             source.IsAnimated, source.IsCoerced, source.IsCurrent, value.Item1, value.Item2);
     }
@@ -160,10 +164,15 @@ internal sealed record WpfProperty(Type Owner, DependencyProperty Id, bool? Atta
         var type = node.GetType();
         var metadata = Id.GetMetadata(type);
         var fm = metadata as FrameworkPropertyMetadata;
+        var underlying = Nullable.GetUnderlyingType(Id.PropertyType);
+        var typeForValue = underlying ?? Id.PropertyType;
         var (state, value) = Id.PropertyType == typeof(Thickness) && LocalValues.FourEdges(Id)
-            ? LocalValues.LayoutValue(metadata.DefaultValue) : Scalar(metadata.DefaultValue);
-        var propertyType = Nullable.GetUnderlyingType(Id.PropertyType) is { } underlying
-            ? underlying.Name + "?" : Id.PropertyType.Name;
+            ? LocalValues.LayoutValue(metadata.DefaultValue)
+#if !NET8_0
+            : LayoutPropertyValue.Supports(typeForValue) ? LayoutPropertyValue.Present(typeForValue, metadata.DefaultValue)
+#endif
+            : Scalar(metadata.DefaultValue);
+        var propertyType = underlying == null ? typeForValue.Name : typeForValue.Name + "?";
         return new(Owner.Name, Id.OwnerType.Name, Id.Name, type.Name, propertyType, Attached,
             Id.ReadOnly, state, value, fm?.Inherits, fm?.AffectsMeasure, fm?.AffectsArrange,
             fm?.AffectsRender, fm?.BindsTwoWayByDefault, fm?.DefaultUpdateSourceTrigger.ToString(),

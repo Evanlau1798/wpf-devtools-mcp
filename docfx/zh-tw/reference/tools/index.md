@@ -37,7 +37,7 @@
 | `evaluate_commands` | `targetId`、`elementId`、`evaluationId`、`commandNames`，選填 `parameter` | 以最後一頁單次代號對指定名稱執行 getter 與 CanExecute。可能有外部副作用。支援 null、布林、Int32 或短字串。有 `decimalCommandParameter` 時可傳 `{"decimal":"12.30"}` 表示 Decimal。不會呼叫 Execute。失聯時禁止自動重送。 |
 | `execute_command` | `targetId`、`elementId`、`executionId`、`commandName`，選填 `parameter` | 先以精確唯一名稱查 `get_commands`。用最新頁的單次代號檢查後執行。參數型別同 `evaluate_commands`。可能造成不可逆的外部變更。另驗實際結果，勿自動重送。 |
 | `get_validation_errors` | `targetId`，可選 `elementId`、`observe` | WPF 視窗已建立的視覺節點或指定元素。`errors` 列出當下已公布的錯誤。`bindingIssues` 分列路徑、更新失敗和待更新狀態。單一 WPF 元素可用 `observe=true` 讀六次，兩次之間等待 200 毫秒。比較 `samples` 與最後一次的 `current`，不含連續追蹤。省略錯誤訊息，無法確認背景驗證是否結束。WinUI `customValidation` 只查登錄的 TextBox。用 `validationKey` 選取單一 WinUI 欄位後，也能傳 `observe=true` 讀取六次。比較每筆的 `state`、`revision`、`errors` 與最後一次的 `current`。只含應用程式公布給此欄位的問題。`Pending` 或 `Unobserved` 即使沒有錯誤也不代表驗證通過。不觸發重新驗證，不代表原生綁定診斷。中途換資料不回傳部分樣本。 |
-| `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，只提供支援的純量值。 可修改時另提供一次性 `changeId` 和 `propertyType`。 WinUI SDK `layoutValues` 分列可寫佈局屬性的現值、動畫基準值、本機值狀態與一般綁定，不推斷生效來源。WinApp 可查 Width 與 Visibility 的生效來源和值。`TextBlock.Width` 可辨識一般 `Binding`，`Local` 不排除 `x:Bind` 或資源。 Button 的 Style 和 Template 僅回來源。 Button 另支援本機 Height 及來源為 Animation 的 Width。 |
+| `get_dp_value_source` | `targetId`、`elementId`、`propertyName` | WPF 生效的基礎來源與修飾旗標，提供支援的純量值及 [.NET 10 WPF 版面值](#net-10-wpf-版面值)。 可修改時另提供一次性 `changeId` 和 `propertyType`。 WinUI SDK `layoutValues` 分列可寫佈局屬性的現值、動畫基準值、本機值狀態與一般綁定，不推斷生效來源。WinApp 可查 Width 與 Visibility 的生效來源和值。`TextBlock.Width` 可辨識一般 `Binding`，`Local` 不排除 `x:Bind` 或資源。 Button 的 Style 和 Template 僅回來源。 Button 另支援本機 Height 及來源為 Animation 的 Width。 |
 | `set_dp_value` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`value` | 設定 WPF 版面屬性的本機值。先查同一屬性取得代號與型別。可能執行應用程式碼。 |
 | `override_style_setter` | `targetId`、`elementId`、`propertyName`、`changeId`、`expectedValue`、`action`，套用需另給 `value` | WPF 單一元素。依最新觀測的 `styleAction` 套用樣式變體或還原原樣式。 |
 | `scroll_to_element` | `targetId`, `elementId`，選填 `nested` | 預設在單一捲動區內顯示已建立的 WPF 或 WinUI 3 SDK 元素。WPF Inspector 或 WinUI SDK 提供 `nestedScroll` 且剛好兩層時，傳入 `nested=true`，核對 `before` 和 `after` 的內層及 `outer` 外層位置。可能執行應用程式碼。 |
@@ -365,6 +365,21 @@ Streamable HTTP 的 [2026-07-28 訂閱](https://modelcontextprotocol.io/specific
 以正確大小寫輸入 `Width`、`FrameworkElement.Width` 或包含命名空間的完整名稱，最長 512 個字元。`get_bindings` 的 `qualifiedProperty` 可以直接當作下一次查詢的 `propertyName`。請使用原先選取的元素，子節點則要先取得該節點的代號。
 
 在已驗證的 .NET 10 WPF 登錄表結構上，`wpf-registered` 涵蓋已登錄的框架及自訂相依屬性。每個元素只檢查同一屬性一次，保留不同屬性的同名綁定。不讀取應用程式的靜態欄位來觸發登錄。尚未使用的附加屬性請加上擁有者名稱，並確認具有相符的公開 Get 和 Set 方法。只憑登錄資料無法判定時，`attached` 為 null。
+
+### .NET 10 WPF 版面值
+
+在 .NET 10 上使用 WPF 已登錄屬性查詢時，`get_dp_value_source` 的 `value` 呈現已儲存的版面值。`get_dp_metadata` 的 `metadata.defaultValue` 呈現所選元素具體型別的預設值。例如 `Border.CornerRadius` 的本機值可以是 `{"topLeft":1,"topRight":2,"bottomRight":3,"bottomLeft":4}`，而中繼資料的四個預設圓角都是零。
+
+| 宣告的 WPF 型別 | JSON 欄位 |
+| --- | --- |
+| `CornerRadius` | `topLeft`、`topRight`、`bottomRight`、`bottomLeft` |
+| `GridLength` | `unit`（`Auto`、`Pixel` 或 `Star`）與 `value`。`Auto` 的 WPF 值為 `1`。`Pixel` 的 `value` 是裝置獨立單位的長度，`Star` 的 `value` 是比例權重。 |
+| `Point`、`Vector` | `x`、`y` |
+| `Size` | `width`、`height` |
+| `Rect` | `x`、`y`、`width`、`height` |
+| `Thickness` | `left`、`top`、`right`、`bottom`。`Margin` 及原先支援的 `Padding`、`BorderThickness` 仍採 `[left,top,right,bottom]` 陣列。 |
+
+`Size.Empty` 和 `Rect.Empty` 回傳 `{"isEmpty":true}`，狀態為 `Value`。尺寸為零時以數字呈現。具名欄位可含字串 `"NaN"`、`"PositiveInfinity"` 或 `"NegativeInfinity"`，此時整個值的狀態為 `NonFinite`。可為 null 的屬性在值為 null 時回傳 `Null`。延遲值或無法取得的值回傳 `Withheld`。Inspector 依實際登錄的 WPF 型別呈現欄位，並略過延遲值。物件格式僅供讀取。[.NET 8 相容清單](#相容清單)適用原有屬性與格式。
 
 ### 相容清單
 

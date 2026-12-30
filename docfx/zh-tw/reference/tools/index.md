@@ -319,7 +319,11 @@ Streamable HTTP `2025-06-18` 和 `2025-11-25` 可在同一工作階段使用[資
 
 ### 透過 HTTP 持續接收屬性更新
 
-Streamable HTTP 的 [2026-07-28 訂閱](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) 允許保留一條監聽串流並使用其他工具。以下以 WPF SDK 視窗為例。
+Streamable HTTP 的 [2026-07-28 訂閱](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) 允許保留一條監聽串流並使用其他工具。
+
+搭配 `ModelContextProtocol.Core` 2.4.1 使用這版協定時，先登錄確認與更新通知的處理常式，再以 `SendRequestAsync` 送出 `subscriptions/listen`。收到確認即可讀取更新，停止監測後再等候監聽工作結束。WinUI SDK 實測中，`SubscribeToResourceAsync` 送出的是 `resources/subscribe`，收到 HTTP 404。同一方法在 2025-06-18 與 2025-11-25 兩版協定都能使用。
+
+以下以 WPF SDK 視窗為例。
 
 1. 以 `get_visual_tree` 找到元素。呼叫 `watch_dp_changes`，傳入 `targetId`、`elementId`、`propertyName: "Width"` 和 `action: "start"`。保留回傳的 `subscriptionId` 與初始值。
 2. 將這個代號填入 `resources/templates/list` 提供的 `xaml-devtools://observations/{subscriptionId}`。固定的 `resources/list` 是空清單。

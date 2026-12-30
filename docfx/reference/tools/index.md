@@ -316,7 +316,11 @@ For Streamable HTTP `2025-06-18` and `2025-11-25`, use [resource subscriptions](
 
 ### Follow a property over HTTP
 
-With [2026-07-28 subscriptions](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) on Streamable HTTP, one listener can stay open while you run other tools. For example, in a WPF SDK window:
+With [2026-07-28 subscriptions](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) on Streamable HTTP, one listener can stay open while you run other tools.
+
+If you use `ModelContextProtocol.Core` 2.4.1, send `subscriptions/listen` with `SendRequestAsync` for this protocol version. Register the acknowledgement and update handlers first. Wait for the acknowledgement before reading updates, then await the listen task after stopping the watch. In our WinUI SDK test, `SubscribeToResourceAsync` sent `resources/subscribe` and received HTTP 404. That helper worked with 2025-06-18 and 2025-11-25.
+
+For a WPF SDK window, follow these steps.
 
 1. Use `get_visual_tree` to identify the element. Call `watch_dp_changes` with `targetId`, `elementId`, `propertyName: "Width"` and `action: "start"`. Keep the returned `subscriptionId` and initial value.
 2. Substitute that ID into `xaml-devtools://observations/{subscriptionId}` from `resources/templates/list`. The static `resources/list` is empty.

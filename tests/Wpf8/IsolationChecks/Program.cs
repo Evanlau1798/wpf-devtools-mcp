@@ -9,7 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media.Animation;
 using WpfDevTools.Inspector;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     private static int Main()
@@ -36,9 +36,11 @@ internal static class Program
                 var json = typeof(JsonSerializer).Assembly;
                 Require(json.GetName().Version?.Major == 8);
                 var prior = JsonSerializer.Serialize(new { sample = 17 });
-                for (int i = 0; i < 2; i++)
+                (bool Launch, bool? Reuse, bool Expiry)[] profiles =
+                    [(false, null, true), (false, null, false), (true, null, false), (false, false, false), (false, true, false)];
+                foreach (var profile in profiles)
                 {
-                    var reference = await Exercise(window, model);
+                    var reference = await Exercise(window, model, profile.Expiry, profile.Launch, profile.Reuse);
                     for (int attempt = 0; attempt < 12 && reference.IsAlive; attempt++)
                     {
                         await Task.Delay(100);
@@ -177,9 +179,9 @@ internal static class Program
         finally { parent.Children.Remove(host); }
     }
 
-    private static async Task<WeakReference> Exercise(Window window, Model model)
+    private static async Task<WeakReference> Exercise(Window window, Model model, bool checkExpiry, bool launch, bool? reuse)
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(110));
         var path = Path.Join(AppContext.BaseDirectory, "WpfDevTools.Mcp.Server.exe");
         var listener = WpfInspectionHost.ListenAsync(window, path, stop.Token);
         try
@@ -196,12 +198,17 @@ internal static class Program
             using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, options);
             using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, options);
             await Task.WhenAll(pipe.WaitForConnectionAsync(stop.Token), client.ConnectAsync(stop.Token));
-            var serving = (Task)method.Invoke(null, [pipe, window, (Func<bool>)(() => true), stop.Token, false, null])!;
+            var serving = (Task)method.Invoke(null, [pipe, window, (Func<bool>)(() => true), stop.Token, launch, reuse])!;
             int id = 0;
             Guid targetId = Guid.Empty;
             var hello = await Send("connect");
             targetId = hello.GetProperty("targetId").GetGuid();
-            Require(targetId != Guid.Empty && hello.GetProperty("mode").GetString() == "wpf-sdk-net8");
+            string expectedMode = reuse.HasValue ? "wpf-attach-net8" : launch ? "wpf-launch-net8" : "wpf-sdk-net8";
+            Require(targetId != Guid.Empty && hello.GetProperty("mode").GetString() == expectedMode);
+            Require(reuse.HasValue ? hello.GetProperty("reusedExistingHost").GetBoolean() == reuse :
+                hello.GetProperty("reusedExistingHost").ValueKind == JsonValueKind.Null);
+            Require(!hello.TryGetProperty("bindingStatusWatches", out _) && !hello.TryGetProperty("bindingPartWatches", out _));
+            Require(hello.TryGetProperty("synchronousBindingStatusWatches", out var synchronous) && synchronous.GetBoolean());
             Require(context.Assemblies.Single(a => a.GetName().Name == "System.Text.Json").GetName().Version?.Major == 10);
             var counts = (model.Reads, model.Evaluations);
             var item = (await Send("summary")).GetProperty("summary").GetProperty("elements").EnumerateArray().Single();
@@ -238,27 +245,39 @@ internal static class Program
                 routed: new { eventName = "Click", ownerType = (string?)null, dispatchId = (string?)null })).GetProperty("events");
             Require(handlers.GetProperty("status").GetString() == "Observed" &&
                 handlers.GetProperty("dispatchId").ValueKind == JsonValueKind.Null);
-            await CheckRoutes((Grid)window.Content, key, Send);
+            await CheckRoutes((Grid)window.Content, key, (method, element, property, routed, trace) => Send(method, element, property, routed, trace));
+            await CheckBindingStatuses((Grid)window.Content, (method, element, watch) => Send(method, element, watch: watch), checkExpiry);
             var fields = (await Send("fields")).GetProperty("summary");
             Require(fields.GetProperty("elements").GetArrayLength() == 0);
             var again = (await Send("summary")).GetProperty("summary").GetProperty("elements").EnumerateArray().Single();
             string next = again.GetProperty("elementId").GetString()!;
+            var expression = ((Button)((Grid)window.Content).Children[0]).GetBindingExpression(ContentControl.ContentProperty)!;
+            int priorListeners = ListenerCount(expression);
+            var bindingWatch = await Send("watchBinding", next, watch: new
+            {
+                propertyName = "Content", action = "start", subscriptionId = (string?)null, afterSequence = 0
+            });
+            Require(bindingWatch.GetProperty("bindingStatuses").GetProperty("status").GetString() == "started" &&
+                ListenerCount(expression) == priorListeners + 1);
             var trace = await Send("traceRoute", next, trace: new
             {
                 eventName = "Click", ownerType = (string?)null, action = "start",
                 subscriptionId = (string?)null, afterSequence = 0
             });
             Require(trace.GetProperty("route").GetProperty("status").GetString() == "started");
-            // Leave the trace active. Disconnect must remove its handlers and let the context unload.
+            // Leave the route and binding watches active. Disconnect must release both and the context.
             Require(counts == (model.Reads, model.Evaluations));
             client.Close();
             await serving.WaitAsync(stop.Token);
+            for (int attempt = 0; attempt < 100 && ListenerCount(expression) != priorListeners; attempt++) await Task.Delay(10);
+            Require(ListenerCount(expression) == priorListeners);
+            Console.WriteLine($"In-process session {expectedMode}, reuse={reuse} passed and disconnected.");
             return new WeakReference(context);
 
             async Task<JsonElement> Send(string method, string? elementId = null, object? property = null,
-                object? routed = null, object? trace = null)
+                object? routed = null, object? trace = null, object? watch = null)
             {
-                var body = JsonSerializer.SerializeToUtf8Bytes(new { id = ++id, method, targetId, elementId, property, routed, trace });
+                var body = JsonSerializer.SerializeToUtf8Bytes(new { id = ++id, method, targetId, elementId, property, routed, trace, watch });
                 await client.WriteAsync(BitConverter.GetBytes(body.Length), stop.Token);
                 await client.WriteAsync(body, stop.Token);
                 byte[] header = new byte[4];

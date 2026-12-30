@@ -102,10 +102,7 @@ internal sealed partial class PreviewSession : IDisposable
                     ButtonLocalBindings: reply.NamedButtons == true && reply.ButtonLocalBindings == true ? true : null,
                     ButtonVisualCount: reply.NamedButtons == true && reply.ButtonVisualCount == true ? true : null) ||
                 !limited && !legacy && reply.Mode is not ("wpf-sdk" or "wpf-launch" or "wpf-attach") ||
-                limited && reply != InspectionProtocol.Wpf8Hello(reply.TargetId,
-                    reply.Mode == InspectionProtocol.Wpf8LaunchMode, reply.ReusedExistingHost,
-                    reply.CatalogBindings == true, reply.BooleanWatches == true, reply.CatalogProperties == true,
-                    reply.PassiveSummaries == true, reply.WindowTitles == true, reply.PassiveEvents == true, reply.VisibilityWatches == true) ||
+                limited && !ValidWpf8Hello(reply) ||
                 !limited && (reply.CatalogBindings != null || reply.CatalogProperties != null ||
                     reply.PassiveSummaries != null || reply.PassiveEvents != null) ||
                 (reply.Mode is "wpf-attach" or InspectionProtocol.Wpf8AttachMode) != selected.SelectedServer.HasValue ||
@@ -115,8 +112,7 @@ internal sealed partial class PreviewSession : IDisposable
                 reply.Image != null || reply.Command != null || reply.Reading != null || reply.Edited != null ||
                 reply.Updated != null || reply.Changed != null ||
                 reply.Invalidation != null || reply.LayoutInvalidation == false ||
-                reply.BindingStatuses != null || reply.BindingStatusWatches == false ||
-                reply.BindingPartWatches != null && (reply.BindingPartWatches != true || reply.BindingStatusWatches != true) ||
+                !ValidBindingWatchCapabilities(reply, limited) ||
                 reply.Route != null || reply.History != null || reply.PropertyWatches == false ||
                 !ValidWatchCapabilities(reply) ||
                 reply.Events != null || reply.RoutedEvents == false ||
@@ -183,10 +179,7 @@ internal sealed partial class PreviewSession : IDisposable
             if (wpfInvalidation) capabilities = [.. capabilities, "invalidateLayout"];
             wpfWatches = reply.PropertyWatches == true;
             if (wpfWatches) capabilities = [.. capabilities, "watchDpChanges"];
-            wpfBindingStatuses = reply.BindingStatusWatches == true;
-            if (wpfBindingStatuses) capabilities = [.. capabilities, "watchBindingStatus"];
-            wpfBindingParts = reply.BindingPartWatches == true;
-            if (wpfBindingParts) capabilities = [.. capabilities, "watchBindingPart"];
+            capabilities = BindingWatchCapabilities(reply, capabilities);
             capabilities = WatchCapabilities(reply, capabilities);
             wpfEvents = reply.RoutedEvents == true || reply.PassiveEvents == true;
             if (wpfEvents) capabilities = [.. capabilities, limited ? "passiveEvents" : "routedEvents"];
@@ -310,7 +303,7 @@ internal sealed partial class PreviewSession : IDisposable
                 _ => false
             }))
             throw new UnsupportedProfileMethod();
-        if (wpf8 && (!InspectionProtocol.SupportsWpf8(method) || method == "bindings" && !catalogBindings ||
+        if (wpf8 && (!InspectionProtocol.SupportsWpf8(method, wpfBindingStatuses) || method == "bindings" && !catalogBindings ||
             method is "source" or "metadata" && !catalogProperties ||
             method is "traceRoute" or "eventHandlers" && !wpfEvents ||
             method is "fields" or "binding" or "commands" or "listCommands" && !passiveSummaries))
@@ -334,7 +327,7 @@ internal sealed partial class PreviewSession : IDisposable
             (method == "count") != (reply.Visuals != null) || (method is "tree" or "logical") != (reply.Tree != null) ||
             InspectionProtocol.IsPropertyRead(method) != (reply.Property != null) ||
             reply.LayoutInvalidation != null || (method == "invalidateLayout") != (reply.Invalidation != null) ||
-            reply.BindingPartWatches != null || reply.BindingStatusWatches != null ||
+            reply.BindingPartWatches != null || reply.BindingStatusWatches != null || reply.SynchronousBindingStatusWatches != null ||
             (method == "watchBinding") != (reply.BindingStatuses != null) ||
             reply.PropertyWatches != null || reply.BooleanWatches != null || reply.VisibilityWatches != null || (method == "watchProperty") != (reply.History != null) ||
             !ValidEventReply(method, reply, wpf8) ||

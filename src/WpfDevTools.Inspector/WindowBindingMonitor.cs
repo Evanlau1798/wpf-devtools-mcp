@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Data;
@@ -20,7 +21,7 @@ internal sealed record BindingHistory(string Status, string? SubscriptionId = nu
         request.PropertyName is { Length: > 0 and <= 512 } name && !string.IsNullOrWhiteSpace(name) &&
         (request.BindingPartId == null || ModelPages.Key(request.BindingPartId)) && request.ValidCursor();
 
-    internal bool Valid(WatchRequest request)
+    internal bool Valid(WatchRequest request, bool synchronousOnly = false)
     {
         if (!Available(request)) return false;
         if (Changes == null)
@@ -30,6 +31,8 @@ internal sealed record BindingHistory(string Status, string? SubscriptionId = nu
                 "StaleSubscription" or "InvalidSequence" => request.Action != "start",
                 _ => false
             };
+        if (synchronousOnly && (BindingPartId != null || Initial == "AsyncRequestPending" || Current == "AsyncRequestPending" ||
+            Changes.Any(c => c?.BindingStatus == "AsyncRequestPending"))) return false;
         if (!ModelPages.Key(SubscriptionId) || PropertyName != request.PropertyName ||
             BindingPartId != request.BindingPartId ||
             (BindingPartId == null ? PartIndex != null : PartIndex is not (>= 1 and <= 63)) ||
@@ -62,6 +65,8 @@ public sealed partial class WindowInspection
 {
     private BindingMonitor? bindingMonitor;
 
+    internal static bool SynchronousBindingStatusAvailable => BindingMonitor.SynchronousOnly && BindingMonitor.Supported;
+
     internal BindingHistory WatchBinding(string id, WatchRequest request, CancellationToken token)
     {
         window.VerifyAccess();
@@ -80,7 +85,7 @@ public sealed partial class WindowInspection
             return new("StaleElement");
         try
         {
-            if (!BindingMonitor.Supported ||
+            if (!BindingMonitor.Supported || BindingMonitor.SynchronousOnly && request.BindingPartId != null ||
                 PropertyIndex.Open(request.PropertyName, token, out var properties) != null)
                 return new("WatchUnavailable");
             if (properties.Resolve(element, out var resolved) == "AmbiguousProperty") return new("AmbiguousProperty");
@@ -88,7 +93,7 @@ public sealed partial class WindowInspection
             var part = request.BindingPartId == null ? null : SelectPart(id, element, resolved.Id, request);
             if (request.BindingPartId != null && part == null) return new("WatchUnavailable");
             if (SelectedExpression(element, resolved.Id, part) is not { } expression ||
-                !BindingHistory.Known(expression.Status.ToString()) ||
+                !BindingMonitor.Accepts(expression) ||
                 properties.Verify(token) != null) return new("WatchUnavailable");
             var next = new BindingMonitor(this, id, path, request.PropertyName, resolved.Id, expression, element.Dispatcher, part);
             bindingMonitor = next;
@@ -132,18 +137,38 @@ public sealed partial class WindowInspection
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         private static readonly EventInfo? Notification;
         private static readonly Func<BindingExpressionBase, bool>? Fallback;
+#if NET8_0
+        internal const bool SynchronousOnly = true;
+#else
+        internal const bool SynchronousOnly = false;
+#endif
 
         static BindingMonitor()
         {
             try
             {
                 var type = typeof(BindingExpressionBase);
-                if (type.Assembly.GetName().Version?.Major != 10 ||
-                    type.GetEvent("ValueChanged", Flags) is not
-                        { AddMethod: not null, RemoveMethod: not null, EventHandlerType: { } handler } changed ||
+#if NET8_0
+                if (RuntimeInformation.ProcessArchitecture != Architecture.X64 || Environment.Version != new Version(8, 0, 34) ||
+                    type.Assembly.GetName().Version != new Version(8, 0, 0, 0) ||
+                    type.Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                        .StartsWith("8.0.34-servicing.", StringComparison.Ordinal) != true) return;
+#else
+                if (type.Assembly.GetName().Version?.Major != 10) return;
+#endif
+                if (type.GetEvent("ValueChanged", Flags) is not
+                        { AddMethod: { IsStatic: false, IsVirtual: false }, RemoveMethod: { IsStatic: false, IsVirtual: false },
+                          EventHandlerType: { } handler } changed ||
                     !handler.IsGenericType || handler.GetGenericTypeDefinition() != typeof(EventHandler<>) ||
-                    !typeof(EventArgs).IsAssignableFrom(handler.GenericTypeArguments[0])) return;
+                    !typeof(EventArgs).IsAssignableFrom(handler.GenericTypeArguments[0]) ||
+                    handler.GenericTypeArguments[0] != type.Assembly.GetType("MS.Internal.Data.BindingValueChangedEventArgs")) return;
+#if NET8_0
+                if (type.GetProperty("UsingFallbackValue", Flags)?.GetMethod is not { IsVirtual: false, IsStatic: false } reader ||
+                    reader.ReturnType != typeof(bool) || reader.GetParameters().Length != 0) return;
+                Fallback = reader.CreateDelegate<Func<BindingExpressionBase, bool>>();
+#else
                 Fallback = StoredPath.FallbackReader;
+#endif
                 Notification = changed;
             }
             catch (Exception ex) when (ex is not (OutOfMemoryException or AccessViolationException))
@@ -153,6 +178,9 @@ public sealed partial class WindowInspection
         }
 
         internal static bool Supported => Notification != null && Fallback != null;
+
+        internal static bool Accepts(BindingExpression binding) => BindingHistory.Known(binding.Status.ToString()) &&
+            (!SynchronousOnly || !binding.ParentBinding.IsAsync && binding.Status != BindingStatus.AsyncRequestPending);
 
         private readonly WindowInspection owner;
         private readonly VisualAddress path;
@@ -226,14 +254,14 @@ public sealed partial class WindowInspection
         internal bool Current() => !invalid && Environment.TickCount64 - started < WatchHistory.Lifetime &&
             !path.RequiresCustomChildren() && owner.ResolveVisual(path, visible: true) is FrameworkElement { IsLoaded: true } element &&
             owner.TreeRoot(Id)?.Identity == element && expression.TryGetTarget(out var binding) &&
-            ReferenceEquals(SelectedExpression(element, property, part), binding) && BindingHistory.Known(binding.Status.ToString());
+            ReferenceEquals(SelectedExpression(element, property, part), binding) && Accepts(binding);
 
         private void Changed(object? sender, EventArgs args)
         {
             long elapsed = Environment.TickCount64 - started;
             if (invalid || owner.bindingMonitor != this || elapsed >= WatchHistory.Lifetime) return;
             if (!expression.TryGetTarget(out var binding) || !ReferenceEquals(sender, binding) ||
-                !BindingHistory.Known(binding.Status.ToString()))
+                !Accepts(binding))
             {
                 invalid = true;
                 return;

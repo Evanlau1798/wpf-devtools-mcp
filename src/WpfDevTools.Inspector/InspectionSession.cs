@@ -44,10 +44,11 @@ internal static class InspectionSession
             scope = new WindowInspection(window) { IncludeResourceReports = reports };
             pending = ReceiveAsync();
 #if NET8_0
+            bool offerSynchronousBindingStatus = WindowInspection.SynchronousBindingStatusAvailable;
             await ReplyAsync(InspectionProtocol.Wpf8Hello(targetId, debugLaunch, attachedReuse,
                 catalogBindings: true, booleanWatches: true, catalogProperties: true, passiveSummaries: true,
-                windowTitles: true, passiveEvents: true, visibilityWatches: true))
-                .ConfigureAwait(false);
+                windowTitles: true, passiveEvents: true, visibilityWatches: true,
+                synchronousBindingStatusWatches: offerSynchronousBindingStatus)).ConfigureAwait(false);
             const bool offerSourceRead = false;
 #else
             bool offerSourceRead = !attachedReuse.HasValue;
@@ -73,7 +74,7 @@ internal static class InspectionSession
 
                 pending = ReceiveAsync();
 #if NET8_0
-                if (!InspectionProtocol.SupportsWpf8(request.Method))
+                if (!InspectionProtocol.SupportsWpf8(request.Method, offerSynchronousBindingStatus))
 #else
                 if (attachedReuse.HasValue && !InspectionProtocol.SupportsAttach(request.Method))
 #endif
@@ -162,6 +163,9 @@ internal static class InspectionSession
                 }, DispatcherPriority.Background, action.Token).Task.WaitAsync(action.Token).ConfigureAwait(false);
                 action.Token.ThrowIfCancellationRequested();
                 if (request.Method == "windowTitle" && response.Caption == null) return;
+#if NET8_0
+                if (request.Method == "watchBinding" && response.BindingStatuses?.Valid(request.Watch!, synchronousOnly: true) != true) return;
+#endif
                 await InspectionProtocol.WriteAsync(pipe, response, action.Token).ConfigureAwait(false);
                 if (response.Error != null) return;
             }

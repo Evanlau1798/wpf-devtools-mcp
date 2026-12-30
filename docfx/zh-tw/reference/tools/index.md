@@ -43,7 +43,7 @@
 | `scroll_to_element` | `targetId`, `elementId`，選填 `nested` | 預設在單一捲動區內顯示已建立的 WPF 或 WinUI 3 SDK 元素。WPF Inspector 或 WinUI SDK 提供 `nestedScroll` 且剛好兩層時，傳入 `nested=true`，核對 `before` 和 `after` 的內層及 `outer` 外層位置。可能執行應用程式碼。 |
 | `invalidate_layout` | `targetId`、`elementId`（WPF 可省略） | 要求重新測量一次。WPF 預設為已連線視窗，WinUI 3 SDK 須選取具名元素。請另查穩定尺寸。 |
 | `find_binding_leaks` | `targetId`、`elementId`、`propertyName`，可選 `action`、`observationId`、`threshold`、`processId`、`sampleRows` | 取樣指定 WPF 或 WinUI 3 SDK 綁定的來源留存情況，預設門檻 100 個。重新整理 WPF 摘要或視覺樹前須先停止預設定時觀察。若連線提供 `bindingRows`，每次可傳 `sampleRows=true`，換列後重新選取同一個控制項。WinUI 用同一個 `sdkName` 直接重選，改選其他欄位會結束觀察，清單自動產生的列不適用。這個模式只在呼叫時取樣。 |
-| `watch_binding_status` | `targetId`、`elementId`、`propertyName`，選填 `bindingPartId`、`action`、`subscriptionId`、`afterSequence` | 在 WPF .NET 10 [監看綁定狀態與回退值](#尺寸不變時如何判讀綁定)，限單一本機綁定或選定的子綁定。 |
+| `watch_binding_status` | `targetId`、`elementId`、`propertyName`，選填 `bindingPartId`、`action`、`subscriptionId`、`afterSequence` | 在 WPF [監看綁定狀態與回退值](#尺寸不變時如何判讀綁定)。.NET 8 限相容清單內的單一本機同步綁定，.NET 10 有 `watchBindingPart` 時也可監看選定的子綁定。 |
 | `watch_dp_changes` | `targetId`、`elementId`、`propertyName`，可選 `action`、`subscriptionId`、`afterSequence` | 開始、讀取或停止單一屬性的監看。有 `watchBooleanChanges` 時可監看 `IsEnabled`（WinUI 僅限 Control）和 `IsHitTestVisible`。另見[監看 Visibility](#監看-visibility)。用 `follow` 接收通知。WPF 及 WinUI 3 SDK 支援，最多 60 秒、64 筆紀錄。持續通知見 [舊版 SSE 訂閱](#透過舊版-sse-接收更新)、[2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `trace_routed_events` | `targetId`、`elementId`、`eventName`，可選 `ownerType`（WPF）、`action`、`subscriptionId`、`afterSequence` | 追蹤從選取元素發出的路由事件。WinUI 提供 `focusRoutes` 時，可追蹤 `GettingFocus`、`LosingFocus` 及查詢處理常式。每筆焦點回呼記錄當時的 `handled` 和 `cancel`。用 `follow` 接收通知。最多 60 秒，保留 64 筆節點回呼。持續通知見 [舊版 SSE 訂閱](#透過舊版-sse-接收更新)、[2025 訂閱](#在-2025-工作階段接收更新) 與 [2026 監聽](#透過-http-持續接收屬性更新)。 |
 | `get_event_handlers` | `targetId`、`elementId`、`eventName`，可選 `ownerType`、`declarationOnly`（預設 false） | 列出 WPF 單一元素的事件註冊，或 WinUI 3 SDK 持有的部分。請查 `complete` 和 `unavailable`。WinApp 有 `eventDeclaration` 時，`declarationOnly=true` 只查所選 TextBlock 是否明寫 `BringIntoViewRequested` 屬性，不能判斷目前的註冊。 |
@@ -82,9 +82,9 @@ SDK 公告 `thicknessProperties` 時，用 `sdkName` 選取單一內建元素。
 
 ## 尺寸不變時如何判讀綁定
 
-寬度一直是 100，可能是來源回傳 100，也可能是 WPF 採用了 100 這個回退值。透過 STDIO 連上 WPF .NET 10 後，先確認能力清單含 `watchBindingStatus`。請搭配同版 SDK 和 Server。分開升級時先更新 Server，舊版 SDK 仍可連線，但不提供這項能力。
+寬度一直是 100，可能是來源回傳 100，也可能是 WPF 採用了 100 這個回退值。透過 STDIO 連線後，WPF .NET 10 請確認能力清單含 `watchBindingStatus`，支援的 .NET 8.0.34 x64 執行階段則確認 `watchSynchronousBindingStatus`。請搭配同版 SDK 和 Server。分開升級時先更新 Server，舊版 SDK 仍可連線並使用原有查詢。新版握手欄位可能遭舊版 Server 拒絕。
 
-1. 從目前視覺樹或摘要選取一個可見元素。用 `get_bindings` 確認要觀測的屬性（例如 `Text`、`ItemsSource` 或 `Width`）使用直接設在元素上的單一 `Binding`。收到 `AmbiguousProperty` 時選用查詢列出的完整名稱，例如 `FrameworkElement.Width`，後續都沿用該名稱。此監看不涵蓋樣式、模板及複合綁定的根。使用 `IsAsync` 時請配對目前版本的 Inspector。舊 Inspector 即使公告 `watchBindingStatus`，也可能對非同步綁定回覆 `WatchUnavailable`。
+1. 從目前視覺樹或摘要選取一個可見元素。用 `get_bindings` 確認要觀測的屬性（例如 `Text`、`ItemsSource` 或 `Width`）使用直接設在元素上的單一 `Binding`。收到 `AmbiguousProperty` 時選用查詢列出的完整名稱，例如 `FrameworkElement.Width`，後續都沿用該名稱。此監看不涵蓋樣式、模板及複合綁定的根。.NET 8 限相容清單內的屬性及單一普通本機同步 `Binding`，非同步、複合綁定與 `bindingPartId` 均不支援。.NET 10 使用 `IsAsync` 時請配對目前版本的 Inspector。舊 Inspector 即使公告 `watchBindingStatus`，也可能對非同步綁定回覆 `WatchUnavailable`。
    若有 `watchBindingPart` 能力，也可以監看本機 `MultiBinding` 或 `PriorityBinding` 底下一個直接子 `Binding`。指定元素和屬性呼叫 `get_bindings`，不開遞迴。從 `parts` 依路徑選擇分支，複製其 `bindingPartId`。在 60 秒內、下次掃描前開始監看。**每次**呼叫監看工具都帶相同代號及屬性名稱。`partIndex` 是該次快照中從零起算的位置。重新掃描不會改變已開始監看的分支。重新綁定後請重新選取。沒有這項能力或代號時，使用快照。
 
    根仍為 Active 時，子綁定可能已經是 Inactive。優先分支切換可能比通知早或晚，有些變化沒有通知。即使 `changes` 為空也要核對 `current`。子綁定的回退旗標只描述該分支。如需知道目前作用的分支，請再查一次快照。
@@ -264,7 +264,7 @@ await WpfDevTools.Inspector.WpfInspectionHost.ListenAsync(this, serverExecutable
 
 有 `commands` 時，呼叫 `get_ui_summary(targetId, kind="commands")`，將回傳的按鈕代號交給 `get_interaction_readiness` 查看綁定路徑與狀態。有 `boundText` 時，改用 `kind="boundText"`，將具名 TextBlock 的代號交給 `get_binding` 查看目標文字和簡單路徑。每次摘要都取代先前選取。來源無法解析時可能僅提供一次綁定資訊。.NET 8 不提供額外來源讀取。
 
-.NET 8 僅查下方相容清單內的屬性，回報 `coverage="wpf-catalog"`。先核對 `unresolvedExpressions` 與 `skippedBranches`。樣式中的綁定可能無法辨識，空結果無法排除其他綁定。可查看現有運算式的狀態、模式與簡單路徑。路徑各段與備援值的使用情形仍未知。查詢不提供更新代號或編輯功能。
+.NET 8 僅查下方相容清單內的屬性，回報 `coverage="wpf-catalog"`。先核對 `unresolvedExpressions` 與 `skippedBranches`。樣式中的綁定可能無法辨識，空結果無法排除其他綁定。可查看現有運算式的狀態、模式與簡單路徑。這些查詢中，路徑各段與備援值的使用情形仍未知。查詢不提供更新代號或編輯功能。透過 STDIO 取得 `watchSynchronousBindingStatus` 時，可另用[綁定狀態監看](#尺寸不變時如何判讀綁定)，在相容清單內選定單一本機同步綁定，即使生效值相同也能觀察狀態及回退旗標。
 
 檢查按鈕為何停用時，先呼叫 `get_ui_summary(targetId)`，用名稱和位置確認按鈕，再將它的 `elementId` 傳給 `get_interaction_readiness(targetId, elementId)`。從 `path` 的按鈕往父層查找。即使按鈕的 `localValue=true`，父層的 `localValue=false` 仍可能讓它停用。
 

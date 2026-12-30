@@ -101,6 +101,17 @@ SDK 公告 `thicknessProperties` 時，用 `sdkName` 選取單一內建元素。
 
 使用 SDK 時，以同一程序及視窗呼叫 `connect`，再執行 `ping` 和 `get_visual_count`。此流程已在 .NET 10 x64 的 WPF 和 WinUI 3 [外部位置套件](https://learn.microsoft.com/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps)開發樣本驗證，尚未涵蓋完整 MSIX 安裝。若 WinUI 在 `OnLaunched` 前因缺少主題資源而停止，請先核對應用程式的資源建置和部署。我們的 Windows App SDK 自含式樣本將含有套件資源對應表的 `resources.pri` 放在執行檔旁後，就能正常啟動。
 
+## 選取同程序的多個 WinUI SDK 視窗
+
+未封裝、自含式的 WinUI 3 .NET 10 x64 開發程式可分別登錄每個可見視窗。請在各視窗的 UI 執行緒，等內容根載入後，以同一安裝版伺服器的完整路徑及各自的取消權杖啟動 `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken)`。保留監聽 Task，取消後等待其結束。關窗或內容根卸載時，該登錄會結束。若仍需診斷，請等新根載入後重新登錄。
+
+1. 呼叫 `get_processes(framework="winui", processId=knownPid)`，將各已公告的 SDK 視窗與已知 HWND 核對。兩窗都啟用時，只指定 PID 的 `connect` 會回 `AmbiguousTarget`。
+2. 呼叫 `connect(framework="winui", processId=knownPid, windowHandle=knownHwnd)`，也可在收到歧義回覆 60 秒內呼叫 `connect(framework="winui", processId=knownPid, choiceId=knownChoice)`。確認 SDK 來源，再用 `ping(targetId)` 核對所選 PID 及 HWND。
+3. 呼叫 `select_winui_field(targetId, sdkName="SaveButton")`。名稱必須在所選視窗內唯一且已載入，另一個已登錄視窗可有相同名稱。依能力，以取得的 `elementId` 呼叫 `get_visual_tree(targetId, elementId)` 查結構，或 `get_dp_value_source(targetId, elementId, propertyName="Width")` 查單一版面屬性。
+4. 切換視窗前先斷線，取得新的 `targetId` 與元素代號。取消監聽再登錄時，即使 HWND 相同也須重新取得候選。關閉另一個已登錄視窗，所選 SDK 視窗仍可用。關閉所選視窗或替換其內容根，原連線會失效。
+
+此流程已驗證 SDK 單獨透過 STDIO 使用的情境。WinApp 多窗診斷仍未通過驗收。
+
 ## 檢查執行中的 WinApp 視窗
 
 重啟會讓問題消失時，可選取**已啟用 WinApp DevTools** 的既有視窗。請使用可信任、未封裝的 WinUI 3 應用程式與完整的 [WinApp 0.9.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.9.0) 或 [WinApp 0.8.0 x64 套件](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0)。先啟動 MCP 主機，在偵錯工具核對程序與主視窗。用 PowerShell 7.4 以上版本執行 Server 旁的腳本，將範例數字換成實際 PID 和 HWND。 請讓 `winapp.exe` 和兩個 DevTools DLL 來自同一份套件。`connect` 回覆的 `providers` 中，`winapp` 的 `version` 代表所用的 CLI 版本。既有視窗請使用原先啟用它的套件。

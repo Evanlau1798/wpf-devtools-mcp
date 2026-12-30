@@ -101,6 +101,17 @@ Call `get_processes` with the framework and the PID from your debugger. Check th
 
 With the SDK, use the same process and window for `connect`, then call `ping` and `get_visual_count`. We verified this sequence in .NET 10 x64 WPF and WinUI 3 development apps with [external location](https://learn.microsoft.com/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps). This check does not cover a full MSIX install. If a WinUI app fails before `OnLaunched` with a missing theme resource, check how the app builds and deploys its resources. In our self-contained Windows App SDK sample, the package resource map in `resources.pri` next to the executable resolved the startup error.
 
+## Select one of several WinUI SDK windows
+
+For an unpackaged, self-contained WinUI 3 .NET 10 x64 development app, register each visible window separately. On its UI thread, after its content root has loaded, start `WinUiInspectionHost.ListenAsync(window, serverPath, stopToken)` with the full path to the same installed server and a separate cancellation token for each window. Keep the listener tasks and await them after cancellation. Closing a window or unloading its content root ends that registration. Register the newly loaded root again if inspection is needed.
+
+1. Use `get_processes(framework="winui", processId=knownPid)`. Match each advertised SDK window to its known HWND. A process-only `connect` reports `AmbiguousTarget` when both windows are enabled.
+2. Use `connect(framework="winui", processId=knownPid, windowHandle=knownHwnd)`, or `connect(framework="winui", processId=knownPid, choiceId=knownChoice)` within 60 seconds of the ambiguity response. Check the SDK provider and use `ping(targetId)` to verify the selected PID and HWND.
+3. Use `select_winui_field(targetId, sdkName="SaveButton")`. The loaded name must be unique within the selected window. The same name may exist in the other registered window. Use the returned `elementId` with `get_visual_tree(targetId, elementId)` or `get_dp_value_source(targetId, elementId, propertyName="Width")` if supported.
+4. Disconnect before selecting another window. Obtain a fresh `targetId` and fresh element IDs. After a listener is cancelled and registered again, request fresh choices even if its HWND is unchanged. Closing another registered window leaves the selected SDK window available. Closing the selected window or replacing its content root invalidates its connection.
+
+This workflow was exercised with STDIO and the SDK alone. Multi-window WinApp inspection has yet to pass acceptance.
+
 ## Inspect a running WinApp window
 
 Keep the current fault visible in one trusted, unpackaged WinUI 3 window with WinApp DevTools **already enabled**. Start your MCP host first. Check the process ID and main window handle in your debugger. Use PowerShell 7.4 or later, the script beside the registered server and the complete [WinApp 0.9.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.9.0) or [WinApp 0.8.0 x64 package](https://github.com/microsoft/WinAppCli/releases/tag/v0.8.0). Replace the sample IDs. Keep `winapp.exe` and both DevTools DLLs from the same package. The `winapp` entry in `connect` → `providers` reports the CLI version. For an existing window, use the same package that enabled it.
